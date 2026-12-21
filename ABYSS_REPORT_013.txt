@@ -1,0 +1,274 @@
+ARTSBACK DEVELOPER TOOL
+ABYSS KNIGHT 0.13 — PREPARATION
+Read-only inspection
+Node: v24.13.1
+Platform: win32
+Architecture: x64
+
+==========================================================
+01. PROJECT FILES
+==========================================================
+package.json | 1 KB | 45 lines | ebea9bbe1baf
+main.cjs | 5 KB | 281 lines | e06a6ee3ca80
+migrate.cjs | 7 KB | 416 lines | c0ccdd2954a2
+install011.cjs | 4 KB | 211 lines | 7c324d686c9d
+install012.cjs | 7 KB | 349 lines | 85412d460ae8
+update010.js | 57 KB | 3784 lines | a0cbfafe62aa
+update011.js | 159 KB | 11156 lines | 9868c8e9af11
+update012.js | 78 KB | 5622 lines | 4cfca29c4f64
+source/game.html | 580 KB | 31953 lines | 25f0fa031ad0
+source/index.html | MISSING OR EMPTY
+game/index.html | 796 KB | 46900 lines | 670d64a81b66
+
+==========================================================
+02. PROJECT CONFIGURATION
+==========================================================
+Name: abyss-knight
+Version: 0.12.0
+Main: main.cjs
+Scripts: migrate, start, dev, dist, portable
+Electron: ^45.8.2
+Electron Builder: ^26.18.0
+Build files: ["main.cjs","game/**/*","package.json"]
+ws: NOT INSTALLED
+electron: INSTALLED
+Node networking: OK
+
+==========================================================
+03. SYNTAX
+==========================================================
+main.cjs: OK
+migrate.cjs: OK
+install011.cjs: OK
+install012.cjs: OK
+update010.js: OK
+update011.js: OK
+update012.js: OK
+source/game.html: 2/2 valid
+game/index.html: 2/2 valid
+
+==========================================================
+04. BUILD PIPELINE
+==========================================================
+source: YES (21)
+game.html: YES (2)
+index.html: YES (2)
+update010.js: YES (4)
+update011.js: YES (1)
+update012.js: NO (0)
+ARTSBACK_011_LOADER: YES (1)
+THE FALLEN SOVEREIGN: YES (2)
+ECHOES OF THE FALLEN: YES (2)
+source/index.html identical to source/game.html: false
+source/index.html identical to generated: false
+012 embedded in 011: true
+012 embedded in generated: true
+
+==========================================================
+05. ENGINE VERSIONS
+==========================================================
+visualEngine05: YES (1)
+expansion06: YES (1)
+shatteredRealm07: YES (1)
+betweenWorlds08: YES (1)
+echoes09: YES (1)
+royalAtlas091: YES (1)
+livingKingdom095: NO (0)
+fallenSovereign010: YES (1)
+divinity011: YES (4)
+fallenSeraph012: YES (1)
+VERSION012_SERAPH: YES (1)
+artsback-arsenal-012: YES (2)
+ARTSBACK_012_BEGIN: YES (1)
+ARTSBACK_012_END: YES (1)
+
+==========================================================
+06. TRANSFORMATION ENGINE
+==========================================================
+demon011: 1 | L2539 | function demon011(ctx,x,y,t,scale=1)
+wings011: 1 | L2904 | function wings011(ctx,x,y,t,scale=1)
+halo011: 1 | L3035 | function halo011(ctx,x,y,t,broken=false)
+drawPlayer: 2 | L10288 | drawPlayer=function(...args)
+drawHero07: 2 | L10318 | drawHero07=function(...args)
+cinematic011: 2 | L10346 | cinematic011=function()
+updateForm011: 2 | L10156 | updateForm011=function(dt)
+activateMythic011: 2 | L10091 | activateMythic011=function()
+finishTransformation011: 2 | L10101 | finishTransformation011=function()
+playerPoint011: 1 | L3082 | function playerPoint011()
+mythicCapacity011: 1 | L2227 | function mythicCapacity011()
+activateSeraph012: 1 | L10000 | function activateSeraph012()
+seraphSprite012: 1 | L9486 | function seraphSprite012(ctx,x,y,t,scale=1)
+drawHUD: 2 | L10704 | drawHUD=function(...args)
+drawWorld: 2 | L10589 | drawWorld=function(...args)
+
+==========================================================
+07. INVENTORY
+==========================================================
+gear012: 1 | L2158 | function gear012()
+gearSlot012: NOT FOUND
+knightPreview012: 1 | L1929 | function knightPreview012(ctx,t)
+preview012: 1 | L3602 | function preview012(t)
+render012: 1 | L3492 | function render012()
+refresh012: 1 | L3720 | function refresh012()
+open012: 1 | L3649 | function open012(tab="gear")
+close012: 1 | L3689 | function close012()
+changeTab012: 1 | L3633 | function changeTab012(tab)
+seraphView012: 1 | L3385 | function seraphView012()
+seraphRequirements012: 1 | L3343 | function seraphRequirements012()
+mythics012: 1 | L3241 | function mythics012()
+data012: 1 | L1534 | function data012()
+detail012: 1 | L2289 | function detail012({ type, id, name, color, description, state, button, action, argument, disabled=f
+paint012: 1 | L1896 | function paint012()
+root012: YES (6)
+host012: YES (4)
+tabs012: YES (2)
+launcher012: YES (6)
+content012: YES (5)
+data-action: YES (14)
+gearSelect: YES (2)
+upgrade: YES (5)
+seraphTab: YES (2)
+attachShadow: YES (1)
+THE FALLEN SERAPH: YES (3)
+
+==========================================================
+08. CAMPAIGN AND ENDLESS MODE
+==========================================================
+initialize07: 2 | L22502 | initialize07=function( type="normal", customSeed=null, continued=null )
+campaignRead07: 1 | L14954 | function campaignRead07()
+persist07: 1 | L14997 | function persist07(show=false)
+loadMap07: 4 | L31717 | loadMap07=function( region, inside, position=null )
+gotoRegion07: 1 | L17969 | function gotoRegion07(next)
+ending07: 1 | L17995 | function ending07()
+enterHall08: 3 | L31692 | enterHall08=function( id, from="bottom", position=null )
+travelHall08: 1 | L20867 | function travelHall08(d)
+snapshot08: 1 | L19396 | function snapshot08()
+commit08: 1 | L19454 | function commit08(show=false)
+bossHall08: 1 | L19288 | function bossHall08()
+completeRoom08: 1 | L21719 | function completeRoom08()
+spawnEnemy: 2 | L13147 | spawnEnemy=function(type,x=null,y=null)
+spawnMapEnemy07: 1 | L15267 | function spawnMapEnemy07(type,x,y,id,variant=null)
+kill: 5 | L21935 | kill=function(e)
+die: 4 | L22612 | die=function()
+
+==========================================================
+09. COMBAT AND MULTIPLAYER
+==========================================================
+update: 8 | L40169 | update=function(dt)
+updatePlayer: 3 | L30787 | updatePlayer=function(dt)
+updateHero07: 2 | L23787 | updateHero07=function(dt)
+updateMobs07: 1 | L17192 | function updateMobs07(dt)
+updateEnemies: 2 | L13420 | updateEnemies=function(dt)
+updateShots: 2 | L14114 | updateShots=function(dt)
+updateCastle08: 1 | L21803 | function updateCastle08(dt)
+sword: 6 | L36993 | sword=function(...args)
+waveAttack: 5 | L37046 | waveAttack=function(...args)
+jump: 1 | L5117 | function jump()
+dash: 4 | L37072 | dash=function(...args)
+hurt: 2 | L37307 | hurt=function(amount,reason,...args)
+hit: 4 | L37101 | hit=function(e,value,kind=0,knock=0,a=0)
+damage: 3 | L45791 | damage=function(...args)
+drawKnight: 2 | L9511 | drawKnight=function(x,y,z=0,alpha=1)
+drawSword05: 1 | L9441 | function drawSword05(x,y,a,level)
+drawEnemy: 3 | L13899 | drawEnemy=function(e)
+drawMob07: 1 | L18214 | function drawMob07(e)
+drawPlayer: 4 | L45938 | drawPlayer=function(...args)
+drawHero07: 4 | L45968 | drawHero07=function(...args)
+mainMenu: 10 | L46606 | mainMenu=function(...args)
+statsMenu: 2 | L12918 | statsMenu=function()
+resume: 1 | L7011 | function resume()
+
+==========================================================
+10. NETWORK READINESS
+==========================================================
+castleEngine08: YES (13)
+outdoor08: YES (20)
+worldSeed07: YES (16)
+hall08: YES (67)
+region07: YES (172)
+inside07: YES (38)
+home07: YES (49)
+travel07: YES (17)
+realmFrame07: YES (8)
+fixedDt: YES (4)
+requestAnimationFrame: YES (5)
+WebSocket: NO (0)
+Math.random(): YES (60)
+playerPoint011: YES (12)
+
+==========================================================
+11. IMPORTANT SHORT EXCERPTS
+==========================================================
+
+ending07 / L17995
+function ending07(){ persist07(true); menu("КОРОНА ВОЗВРАЩЕНА",` <div class="box"> <h3>Пять правителей повержены</h3> <p> Над разрушенным королевством впервые за долгие годы появляется рассвет. </p> <div class="small"> Побеждено существ: ${runKills}<br> Уровень рыцаря: ${player.level}<br> Найдено реликвий: ${held
+
+gotoRegion07 / L17969
+function gotoRegion07(next){ travel07(()=>{ if(debt>0&&!contractPaid){ player.max=Math.max(1,player.max-1); player.hp=Math.min(player.max,player.hp); bossDebt=true; contractPaid=true; } loadMap07(next,false,{x:100,y:410}); checkpoint07={ region:next, inside:false, map:mapID07, id:"start", x:115,y:410 };
+
+drawSword05 / L9441
+function drawSword05(x,y,a,level){ let colors=[ ["#637e9d","#b9d1e4","#f0fbff"], ["#456e9b","#6cdbf7","#e0ffff"], ["#6245ad","#b68bff","#f4d8ff"], ["#ac3e42","#ff8255","#fff1aa"], ["#a77337","#ffcc60","#fff9d6"] ]; let tier=Math.min(4,Math.floor((level+1)/2)); let col=colors[tier]; let L=17+Math.min(6,level); c.save(); c.translate(Math.round(x),Math.round(y)); c.rotate(a); rect(
+
+drawKnight / L9511
+drawKnight=function(x,y,z=0,alpha=1){ let s=project(x,y,z); let face=player.facing; let bob=player.moving? Math.round(Math.sin(player.walk)*1.5): Math.round(Math.sin(visualTime*3)*.65); let X=Math.round(s.x); let Y=Math.round(s.y); c.save(); c.globalAlpha=alpha; let pal={...heroPalette05}; if(player.ult>0){ pal.c="#ff465e"; pal.C="#fff4b7"; pal.g="#df553a"; pal.G="#ff9
+
+statsMenu / L12918
+statsMenu=function(){ const daily=runType==="daily"; const available=meta.gold+currentGold; menu("КУЗНИЦА РЫЦАРЯ",` <div class="row"> <span>Уровень ${player.level}</span> <span class="gold"> ${training?"БЕСПЛАТНО":"◆ "+available} </span> </div> <div class="box" style="margin-top:15px"> <div class="small"> Клинок +${weaponLevel}<br>
+
+gear012 / L2158
+function gear012(){ const s=data012(); const index=Math.max( 0, Math.min(7,selection012) ); const slot=i=>` <button class="gearSlot" data-action="gearSelect" data-id="${i}" > ${icon012("gear",i)} <div> <strong>${equipment011[i][0]}</strong> <small>УРОВЕНЬ ${s.gear[i
+
+preview012 / L3602
+function preview012(t){ const knight=get012("knightPreview"); if(knight){ knightPreview012( knight.getContext("2d"), t ); } const seraph=get012("seraphPreview"); if(seraph){ const ctx=seraph.getContext("2d"); ctx.clearRect(0,0,160,160); glow010(ctx,80,78,70,"#ae5bba"); seraphSprite012( ctx,80,127,t,1.42
+
+render012 / L3492
+function render012(){ if(!opened012)return; const s=data012(); const views={ gear:gear012, swords:swords012, relics:relics012, runes:runes012, tech:techniques012, boss:bosses012, myth:mythics012, seraph:seraphView012 }; const pending=Object.values( s.bossRewards ).filter(v=>v?.pending).length; get012("na
+
+mythics012 / L3241
+function mythics012(){ const s=data012(); const available= mythicCapacity011()> s.mythics.length; return ` ${heading012( "Мифические реликвии", s.mythics.length+" / 2" )} <div class="dual"> ${mythics011.slice(0,2).map((item,id)=>{ const owned=s.mythics.includes(id); const active=s.mythic
+
+seraphRequirements012 / L3343
+function seraphRequirements012(){ const s=data012(); return [ [ "Победить трёх правителей", new Set(s.bossKills).size>=3 ], [ "Пробудить Сердце Бездны", s.mythics.includes(0) ], [ "Пробудить Небесный престол", s.mythics.includes(1) ], [ "Изучить руны всех пят
+
+demon011 / L2539
+function demon011(ctx,x,y,t,scale=1){ const { b,l,disk,gem,polygon }=painter010(ctx); const K="#08091a"; const D="#21142e"; const M="#43203e"; const R="#b42850"; const C="#ff365d"; const H="#ffb19d"; ctx.save(); ctx.translate( Math.round(x), Math.round(y) ); ctx.scale(scale,scale); glow01
+
+wings011 / L2904
+function wings011(ctx,x,y,t,scale=1){ const { b,l,gem,star,polygon }=painter010(ctx); ctx.save(); ctx.translate( Math.round(x), Math.round(y) ); ctx.scale(scale,scale); glow010( ctx, 0,-22, 34, "#ffc869" ); for(const side of [-1,1]){ const flap=Math.sin(t*3)*4;
+
+drawPlayer / L10288
+drawPlayer=function(...args){ if( form011?.type===2&& castleMode08() ){ const p=playerPoint011(); seraphSprite012( c,p.x,p.y, visualTime, 1 ); return; } return old012.player.apply( this,args ); }; drawHero07=function(...args){ if(form011?.type===2){
+
+drawHero07 / L10318
+drawHero07=function(...args){ if(form011?.type===2){ const p=playerPoint011(); seraphSprite012( c,p.x,p.y, visualTime, 1 ); return; } return old012.hero.apply( this,args ); }; /* ========================================================= SERAPH CINEMATIC ==================
+
+==========================================================
+12. ELECTRON
+==========================================================
+BrowserWindow: YES (3)
+nodeIntegration: YES (1)
+contextIsolation: YES (1)
+sandbox: YES (1)
+webSecurity: YES (1)
+loadFile: YES (1)
+requestSingleInstanceLock: YES (1)
+before-input-event: YES (1)
+setWindowOpenHandler: YES (1)
+
+==========================================================
+13. SUMMARY
+==========================================================
+OK | Original game
+OK | Desktop extension
+OK | Divinity extension
+OK | Inventory extension
+OK | Generated game
+OK | 011 loader
+OK | 012 installation
+OK | Hybrid gameplay
+OK | Campaign save
+OK | Inventory host
+
+Detected: 10/10
+Inspection finished.
+No game source files were modified.

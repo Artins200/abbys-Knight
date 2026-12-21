@@ -1,0 +1,58 @@
+{
+  "name": "abyss-knight",
+  "version": "0.17.3-alpha.1",
+  "description": "Abyss Knight — ArtsBack Engine Reborn",
+  "author": "ArtsBack",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "migrate": "node tools/build.cjs",
+    "start": "node tools/build.cjs && electron .",
+    "dev": "node tools/build.cjs && electron . --dev",
+    "dist": "node tools/build.cjs && electron-builder --win nsis",
+    "portable": "node tools/build.cjs && electron-builder --win portable",
+    "build": "node tools/build.cjs",
+    "safe": "node tools/build.cjs --safe && electron . --dev",
+    "doctor": "node tools/doctor.cjs",
+    "restore:legacy": "node tools/restore.cjs",
+    "server": "node server/server.cjs",
+    "server:lan": "node -e \"process.env.HOST='0.0.0.0';require('./server/server.cjs')\""
+  },
+  "build": {
+    "appId": "com.artsback.abyssknight",
+    "productName": "Abyss Knight",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "game/**/*",
+      "package.json",
+      "preload015.cjs",
+      "server/**/*",
+      "multiplayer/client/**/*",
+      "config/network.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Abyss-Knight-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Abyss Knight"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}
