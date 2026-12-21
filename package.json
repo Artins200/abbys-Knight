@@ -16,7 +16,8 @@
     "doctor": "node tools/doctor.cjs",
     "restore:legacy": "node tools/restore.cjs",
     "server": "node server/server.cjs",
-    "server:lan": "node -e \"process.env.HOST='0.0.0.0';require('./server/server.cjs')\""
+    "server:lan": "node -e \"process.env.HOST='0.0.0.0';require('./server/server.cjs')\"",
+    "accept-upload": "node tools/accept-upload.cjs"
   },
   "build": {
     "appId": "com.artsback.abyssknight",

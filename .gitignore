@@ -1,0 +1,8 @@
+node_modules/
+backups/
+upload/
+upload/project/
+upload/archive/
+*.tmp
+.DS_Store
+Thumbs.db
