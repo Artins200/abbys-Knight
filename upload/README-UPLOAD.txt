@@ -2,35 +2,32 @@
   ПЕСОЧНИЦА ДЛЯ ЗАГРУЗКИ ПРОЕКТА ABYSS KNIGHT
 ════════════════════════════════════════════════════════════════
 
-Куда кидать файлы (в рабочей области репозитория abyss-Knight):
+Запуск портала:   node tools/sandbox-server.cjs   (или npm run sandbox)
+Портал:           http://0.0.0.0:8080/  (открывается как live-preview)
 
-  upload/archive/   ← СЮДА кидай ZIP-архив(ы) всей папки проекта
-                      (можно несколько частей: part1.zip, part2.zip …)
+Что умеет портал:
+  • добавить СРАЗУ МНОГО папок и файлов:
+      – кнопка «+ Папки»  — в диалоге Ctrl/Cmd+клик по нескольким папкам;
+      – кнопка «+ Файлы»  — несколько файлов сразу;
+      – кнопка «+ ZIP-архивы» — один или несколько архивов;
+  • перетаскивание (drag&drop) нескольких папок / файлов / архивов в область;
+  • очередь на отправку: видно каждую папку/файл, можно убрать (✕),
+    поменять порядок (▲▼), очистить всю очередь;
+  • кнопка «Отправить всё» — заливает очередь и показывает прогресс;
+  • zip-архивы автоматически распаковываются в upload/project/;
+  • если проект распакован в папку-обёртку (abbys-Knight-main/…),
+    она поднимается наверх: файлы оказываются в upload/project/…;
+  • справа — статус ключевых файлов (source/game.html, legacy/…,
+    tools/build.cjs, config/*.json, integration/…, engine/**);
+  • поле для текста: вставить содержимое файла и сохранить по пути;
+  • кнопки «Проверить шкаф» и «Очистить upload/project».
 
-  upload/project/   ← ИЛИ/ТАКЖЕ сюда кидай папки и файлы напрямую —
-                      структура папок сохранится как есть.
-                      Пример: upload/project/source/game.html
-                              upload/project/engine/...
-                              upload/project/legacy/...
-                              upload/project/tools/build.cjs
+Альтернатива без портала:
+  • закинуть zip в upload/archive/ или в корень — npm run accept-upload
+    распакует и проверит;
+  • или скопировать папки прямо в upload/project/.
 
-После того как закинешь — напиши «готово», и я:
-  1) распакую всё из upload/archive/ в upload/project/ (если это архивы);
-  2) пройду по дереву и проверю, что на месте ключевые файлы:
-     source/game.html, legacy/engine/base.html, legacy/extensions/*.js,
-     tools/build.cjs, config/modules.json, config/engine2.json, engine/**,
-     integration/LegacyAdapter.js, update0xx.js / *.cjs, package.json;
-  3) соберу (tools/build.cjs) и проверю game/index.html;
-  4) начну делать обновление 0.18 по 9 пунктам ТЗ.
-
-Что важно не потерять при сборе архива:
-  - папку source/ (там game.html — базовый движок)
-  - папки legacy/, engine/, integration/, tools/, config/
-  - все *.js и *.cjs из корня
-  - package.json, package-lock.json
-
-Если репозиторий слишком большой для загрузки — собери архив БЕЗ
-node_modules/ и backups/ и без тяжёлых assets (или загрузи по частям).
-
-Если хочешь — можно закинуть и просто git-репозиторий проекта целиком
-(папка .git), я его подхвачу.
+Папки-заготовки внутри upload/project/:
+  source/  legacy/engine/  legacy/extensions/  engine/core/
+  engine/graphics/  engine/animation/  engine/debug/  integration/
+  tools/  config/  assets/

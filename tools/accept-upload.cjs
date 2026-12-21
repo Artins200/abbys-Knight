@@ -98,7 +98,15 @@ function looksLikeProjectRoot(dir) {
     fs.existsSync(path.join(dir, "tools"));
 }
 
+function containsProject(sub) {
+  return fs.existsSync(path.join(sub, "source", "game.html")) ||
+    fs.existsSync(path.join(sub, "legacy", "engine", "base.html")) ||
+    (fs.existsSync(path.join(sub, "tools", "build.cjs")) &&
+     fs.existsSync(path.join(sub, "package.json")));
+}
+
 function normalizeProject() {
+  // 1) Обёртка: всё распаковалось в одну папку (abbys-Knight-main/…).
   for (let guard = 0; guard < 8; guard++) {
     if (!isDir(TARGET)) break;
     const entries = fs.readdirSync(TARGET, { withFileTypes: true })
@@ -109,6 +117,20 @@ function normalizeProject() {
     const sub = path.join(TARGET, dirs[0]);
     if (!looksLikeProjectRoot(sub)) break;
     mergeDir(sub, TARGET);
+  }
+  // 2) Проект внутри подпапки при уже существующих заготовках-папках.
+  if (!isDir(TARGET)) return;
+  for (const e of fs.readdirSync(TARGET, { withFileTypes: true })) {
+    if (!e.isDirectory()) continue;
+    const sub = path.join(TARGET, e.name);
+    if (sub === path.resolve(TARGET)) continue;
+    // не трогаем служебную папку upload
+    if (e.name === "upload") continue;
+    if (!containsProject(sub)) continue;
+    // не поднимаем, если на верхнем уровне уже есть настоящий source/game.html
+    if (fs.existsSync(path.join(TARGET, "source", "game.html"))) continue;
+    mergeDir(sub, TARGET);
+    break;
   }
 }
 
@@ -304,6 +326,8 @@ module.exports = {
   audit,
   printReport,
   normalizeProject,
+  unpackArchive,
+  mergeDir,
   ROOT,
   SANDBOX,
   ARCHIVE,
