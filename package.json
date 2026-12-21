@@ -17,8 +17,8 @@
     "restore:legacy": "node tools/restore.cjs",
     "server": "node server/server.cjs",
     "server:lan": "node -e \"process.env.HOST='0.0.0.0';require('./server/server.cjs')\"",
-    "accept-upload": "node tools/accept-upload.cjs",
-    "sandbox": "node tools/sandbox-server.cjs"
+    "sandbox": "node upload/sandbox-server.cjs",
+    "accept-upload": "node upload/accept-upload.cjs"
   },
   "build": {
     "appId": "com.artsback.abyssknight",

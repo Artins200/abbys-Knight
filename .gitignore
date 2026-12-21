@@ -1,13 +1,10 @@
 node_modules/
-backups/
 dist/
 *.tmp
 .DS_Store
 Thumbs.db
 
-# Песочница загрузки: содержимое не коммитим, только структуру папок и README
-upload/archive/*
-!upload/archive/.gitkeep
-upload/project/**
-!upload/project/**/
-!upload/project/**/.gitkeep
+# Песочница загрузки: содержимое не коммитим, скрипты портала — да
+upload/project/
+upload/archive/
+backups/
