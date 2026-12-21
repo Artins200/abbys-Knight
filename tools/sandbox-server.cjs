@@ -121,14 +121,35 @@ function json(res, code, data) {
 
 const UI_FILE = path.join(__dirname, "sandbox-ui.html");
 
+/* Учёт принятого — чтобы страница могла показать, что сервер реально получил файлы */
+const received = {
+  count: 0,
+  bytes: 0,
+  lastPath: null,
+  lastTime: null,
+  errors: []
+};
+
 function htmlPage() {
   return fs.readFileSync(UI_FILE, "utf8");
 }
 
 const server = http.createServer(async (req, res) => {
   try {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "*");
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     const url = new URL(req.url, "http://" + (req.headers.host || "localhost"));
     const p = url.pathname;
+    if (p.startsWith("/api/") && !(req.method === "GET" && p === "/api/audit")) {
+      console.log("[REQ] " + req.method + " " + p + " " + (url.searchParams.get("path") || "") +
+        " (" + (req.headers["content-length"] || "?") + " б)");
+    }
 
     if (req.method === "GET" && (p === "/" || p === "/index.html")) {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -143,6 +164,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "POST" && p === "/api/upload") {
       const rel = safeRel(url.searchParams.get("path"));
+      console.log("[REQ] POST /api/upload path=" + rel + " ua=" + String(req.headers["user-agent"] || "").slice(0, 80));
       const abs = writeFileSafe(rel);
       const chunks = [];
       let size = 0;
@@ -158,7 +180,11 @@ const server = http.createServer(async (req, res) => {
       });
       if (aborted) return;
       fs.writeFileSync(abs, Buffer.concat(chunks));
-      console.log("[UPLOAD] " + rel + "  (" + size + " б)");
+      received.count++;
+      received.bytes += size;
+      received.lastPath = rel;
+      received.lastTime = Date.now();
+      console.log("[UPLOAD] " + rel + "  (" + size + " б) from " + (req.socket && req.socket.remoteAddress || "?") + " @ " + new Date().toISOString());
       let unpacked = null;
       if (url.searchParams.get("unpack") === "1") {
         unpacked = unpackArchive(abs);
@@ -198,7 +224,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && p === "/api/health") {
-      json(res, 200, { ok: true, target: TARGET, root: ROOT });
+      json(res, 200, { ok: true, target: TARGET, root: ROOT, received });
+      return;
+    }
+
+    if (req.method === "GET" && p === "/api/stats") {
+      json(res, 200, received);
       return;
     }
 
