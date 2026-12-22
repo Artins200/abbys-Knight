@@ -379,6 +379,49 @@
             }
         }
 
+        /* ARTSBACK_ABYSS_018 */
+
+        {
+
+            const abyss018 = read(
+                "legacy/extensions/abyss018.js"
+            );
+
+            check(abyss018, "abyss018.js");
+
+            if(
+                !abyss018.includes(
+                    "VERSION018_ABYSS"
+                ) ||
+                !abyss018.includes(
+                    "window.artsBack018"
+                )
+            ){
+                throw new Error(
+                    "Неполный abyss018.js"
+                );
+            }
+
+            const point018 =
+
+                /console\.info\s*\(\s*["'\x60]%c\s*ABYSS KNIGHT 0\.13\s*[—–-]\s*ETERNAL ABYSS/i;
+
+            eternal = inject(
+
+                eternal,
+
+                point018,
+
+                abyss018,
+
+                "Abyss 0.18"
+            );
+
+            log(
+                "Abyss 0.18 (Abyssal Wings) connected"
+            );
+        }
+
     arsenal=inject(
             arsenal,
 

@@ -11,7 +11,7 @@
 
         version: "2.0.0-stage.1",
 
-        gameVersion: "0.17.3-alpha.1",
+        gameVersion: "0.18.0-alpha.1",
 
         startedAt: performance.now(),
 

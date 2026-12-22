@@ -149,7 +149,7 @@ for(const [name,map] of Object.entries(maps)){
 
 const swords=[
 
-    ["#f4fbff","#9abfdf","#354a72","#74dfff",15,2],
+    ["#f8fcff","#a8cbe8","#2f4468","#67c9f0",20,2],
 
     ["#fff3b2","#efbb57","#89502b","#ffe579",17,2],
 
@@ -1026,6 +1026,19 @@ function weapon(c,d,p,a){
 
     B(c,4,0,1,1,w[3]);
 
+    if(d.sword===0){
+        /* Новый базовый меч 0.18: широкая гарда, дол, звёздный самоцвет */
+        B(c,3,-6,3,2,"#e9c273");
+        B(c,3,4,3,2,"#e9c273");
+        B(c,3,-6,1,12,"#8a6a3e");
+        B(c,4,-5,1,10,"#f4d68f");
+        B(c,5,-1,1,3,"#6fd3f5");
+        B(c,6,-2,4,1,"#bfe9fa");
+        B(c,6,1,4,1,"#bfe9fa");
+        for(let bi=8;bi<length-3;bi+=4){
+            B(c,5+bi,0,1,1,"#e2f6ff");
+        }
+    }
     if(d.sword===1){
 
         B(c,6,-3,3,1,"#ffdb79");
@@ -1368,7 +1381,7 @@ record.module={
     }
 };
 
-record.version="0.17.3-TINY-KNIGHT";
+record.version="0.18.0-ABYSSAL-WINGS";
 
 record.disabled=false;
 
@@ -1378,7 +1391,7 @@ record.failures=0;
 
 record.totalTime=0;
 
-E.gameVersion="0.17.3-alpha.1";
+E.gameVersion="0.18.0-alpha.1";
 
 E.config.newKnight=true;
 
