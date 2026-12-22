@@ -47,15 +47,7 @@
                 return false;
             }
 
-            if (
-                data.castle &&
-                data.jumping
-            ) {
-
-                counters.jumpFallbacks++;
-
-                return false;
-            }
+            /* 0.18: новый рыцарь рисуется и в замке, и в прыжке */
 
             if (
                 !Number.isFinite(data.x) ||

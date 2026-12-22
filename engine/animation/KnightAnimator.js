@@ -22,8 +22,10 @@
         clothSpeed: 0,
 
         swing: 0,
-
+        swingReturn: 0,
+        swingEnd: 0,
         swingDirection: 1,
+        idle: 0,
 
         attackCount: 0,
 
@@ -67,8 +69,10 @@
             animation.clothSpeed = 0;
 
             animation.swing = 0;
-
+            animation.swingReturn = 0;
+            animation.swingEnd = 0;
             animation.previousSwing = 0;
+            animation.idle = 0;
 
             animation.previousHP = data.hp;
 
@@ -230,11 +234,35 @@
 
             a.previousSwing =
                 data.swing;
-
+            const swingBefore =
+                a.swing;
             a.swing = Math.max(
                 0,
                 a.swing - dt
             );
+            /* Плавный возврат клинка вместо мгновенного щелчка */
+            if (
+                swingBefore > 0 &&
+                a.swing <= 0
+            ) {
+                a.swingReturn = .16;
+                a.swingEnd =
+                    1.3 *
+                    a.swingDirection;
+            }
+            a.swingReturn = Math.max(
+                0,
+                a.swingReturn - dt
+            );
+            /* Таймер простоя — для мелких деталей характера */
+            const idleNow =
+                data.movement < .08 &&
+                !(data.dash > 0) &&
+                !(data.swing > 0) &&
+                data.hp > 0;
+            a.idle = idleNow
+                ? Math.min(30, a.idle + dt)
+                : 0;
 
             if (
                 a.previousHP !== null &&
@@ -337,21 +365,28 @@
                 progress *
                 (3 - 2 * progress);
 
-            const swingAngle =
-
-                a.swing > 0
-
-                    ?
-
+            let swingAngle = 0;
+            if (a.swing > 0) {
+                swingAngle =
                     (
                         eased * 2.6 -
                         1.3
                     ) *
-                    a.swingDirection
-
-                    :
-
-                    0;
+                    a.swingDirection;
+            } else if (a.swingReturn > 0) {
+                const back = E.clamp(
+                    1 - a.swingReturn / .16,
+                    0, 1
+                );
+                const soften =
+                    1 -
+                    (1 - back) *
+                    (1 - back) *
+                    (1 - back);
+                swingAngle =
+                    a.swingEnd *
+                    (1 - soften);
+            }
 
             return {
 
@@ -374,8 +409,9 @@
                 cloth: a.cloth,
 
                 swing: a.swing,
-
+                swingReturn: a.swingReturn,
                 swingAngle,
+                idle: a.idle,
 
                 swingDirection:
                     a.swingDirection,

@@ -1,7 +1,7 @@
 {
   "architecture": "REBORN-II-STAGE-1",
   "enabled": true,
-  "version": "0.18.0",
+  "version": "0.18.1",
   "core": [
     "engine/core/EngineKernel.js",
     "engine/core/ModuleRegistry.js",

@@ -701,15 +701,26 @@ function torso(c,d,p){
 
 function head(c,d,p,attack){
 
-    const tilt=
-
+    const idle=p.idle||0;
+    let tilt=
         p.stride*.045+
-
         attack.power*.09+
-
         (
             d.dash>0?.10:0
         );
+    if(idle>1.6){
+        /* осматривается: плавные повороты шлема */
+        tilt+=
+            Math.sin(idle*.85)*.055+
+            Math.sin(idle*.31)*.022;
+    }
+    if(idle>5&&idle%4.2<.55){
+        /* редкий быстрый взгляд в сторону */
+        tilt+=
+            Math.sin(
+                (idle%4.2)/.55*PI
+            )*.12*d.facing;
+    }
 
     c.save();
 
@@ -783,97 +794,101 @@ function getAttack(d,p){
         )%5;
 
     const smooth=
-
         progress*progress*
-
         (3-2*progress);
-
     const power=active?
-
         Math.sin(progress*PI):0;
-
+    /* вход в замах — не мгновенный щелчок, а быстрый увод клинка */
+    const entry=
+        Math.min(1,progress/.18);
+    const entrySmooth=
+        entry*entry*
+        (3-2*entry);
     let angle=d.angle;
-
     let extension=0;
-
     if(active){
-
         switch(index){
-
             case 0:
-
                 angle+=
-
-                    (-1.18+smooth*2.36)*
-
+                    (-1.18*entrySmooth+
+                    smooth*2.36)*
                     d.facing;
-
                 extension=power*2;
-
                 break;
-
             case 1:
-
                 angle+=
-
-                    (1.18-smooth*2.36)*
-
+                    (1.18*entrySmooth-
+                    smooth*2.36)*
                     d.facing;
-
                 extension=power*2;
-
                 break;
-
             case 2:
-
                 extension=power*5;
-
                 break;
-
             case 3:
-
                 angle+=
-
-                    (1.4-smooth*2.8)*
-
+                    (1.4*entrySmooth-
+                    smooth*2.8)*
                     d.facing;
-
                 extension=power*2;
-
                 break;
-
             case 4:
-
                 angle+=
-
-                    (-1.5+smooth*3)*
-
+                    (-1.5*entrySmooth+
+                    smooth*3)*
                     d.facing;
-
                 extension=power*3;
-
                 break;
         }
-
-    }else{
-
+    }else if((p.swingReturn||0)>0){
+        /* плавный возврат клинка к прицелу после удара */
+        const back=
+            1-Math.min(1,p.swingReturn/.16);
+        const soften=
+            back*back*
+            (3-2*back);
+        const endOffset=
+            index===0?1.18:
+            index===1?-1.18:
+            index===3?-1.4:
+            index===4?1.5:0;
         angle+=
-
+            endOffset*
+            d.facing*
+            (1-soften);
+    }else{
+        const idle=p.idle||0;
+        angle+=
             Math.sin(
                 p.time*2.8
             )*.035;
+        if(idle>1.2){
+            /* лёгкое покачивание клинка в стойке */
+            angle+=
+                Math.sin(
+                    p.time*1.7
+                )*.028;
+        }
+        if(idle>4.5){
+            /* раз в несколько секунд рыцарь крутит клинок */
+            const cycle=idle%6.4;
+            if(cycle>5){
+                const f=(cycle-5);
+                const swing=
+                    f*f*(3-2*f);
+                angle+=
+                    swing*TAU*
+                    d.facing;
+                extension+=
+                    Math.sin(f*PI)*3;
+            }
+        }
     }
-
     return {
-
         active,
-
         index,
-
         angle,
-
         extension,
-
         power
     };
 }
@@ -1192,13 +1207,20 @@ function drawKnight(c,d,p){
     /* Cartoon walking cycle */
 
     c.save();
-
     c.scale(d.facing,1);
-
-    leg(c,-1,-p.stride);
-
-    leg(c,1,p.stride);
-
+    const idle=p.idle||0;
+    if(idle>3){
+        /* притопывание ногой, когда рыцарь заскучал */
+        const beat=(idle%2.6)/2.6;
+        const tap=beat<.35
+            ?Math.sin(beat/.35*PI)*.62
+            :0;
+        leg(c,-1,-p.stride);
+        leg(c,1,p.stride+tap);
+    }else{
+        leg(c,-1,-p.stride);
+        leg(c,1,p.stride);
+    }
     c.restore();
 
     /* Squash and stretch */
@@ -1381,7 +1403,7 @@ record.module={
     }
 };
 
-record.version="0.18.0-ABYSSAL-WINGS";
+record.version="0.18.1-ABYSSAL-WINGS";
 
 record.disabled=false;
 
@@ -1391,7 +1413,7 @@ record.failures=0;
 
 record.totalTime=0;
 
-E.gameVersion="0.18.0-alpha.1";
+E.gameVersion="0.18.1-alpha.1";
 
 E.config.newKnight=true;
 

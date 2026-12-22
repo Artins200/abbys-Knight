@@ -1,17 +1,18 @@
 /* ============================================================
-   ABYSS KNIGHT 0.18 — ABYSSAL WINGS
-   9 пунктов обновления (слой-патч поверх 0.13):
-     1. Инвентарь: убраны вкладки «Снаряжение», «Правители»,
-        «Мифические» (и скрытая «Вознесение»).
-     2. Старые формы (демон / ангел / серафим) отключены,
-        их HUD-элементы и шкала истощения убраны.
-     3. Переработка формы/ультимейта (R): «Форма Бездны».
-     4. Полёт на Space (удержание) с запасом крыльев.
-     5. Новый базовый меч (id 0).
-     6. Скелет-спутник — постоянный союзник.
-     7. Ребаланс ИИ боссов (телеграфы, меньше спама).
-     8. Баланс чисел (урон, выносливость, ярость, HP врагов).
-     9. Диагностика window.artsBack018 + баннер версии.
+   ABYSS KNIGHT 0.18 — ABYSSAL WINGS (build 2)
+   Слой-патч поверх 0.13:
+     1. Инвентарь: только «Мечи / Реликвии / Руны / Техники»,
+        панель переведена в пиксельный стиль.
+     2. Боссы: больше HP, броня, расширенные наборы атак.
+     3. Старые формы-мифики стали одноразовыми ультами
+        (демон: прыжок + череп + волна; ангел: крылья + нимб).
+     4. Меч id 0 — новый клинок.
+     5. Скелет-спутник — слабая поддержка, а не убийца всего.
+     6. Награды: меч + способность сразу за босса,
+        мифики — редкий дроп из сундуков (одноразовые).
+     7. Баланс: убрана неуязвимость в воздухе, слабее сплэш
+        и электричество, злее враги.
+     8. Диагностика window.artsBack018.
    ============================================================ */
 (function abyssalWings018(){
 "use strict";
@@ -20,7 +21,7 @@ const TAG018="[ABYSS 018]";
 let bootError018=null;
 try{
 /* =========================================================
-   СНИМКИ ФУНКЦИЙ (все слои уже выполнены выше)
+   СНИМКИ ФУНКЦИЙ
    ========================================================= */
 const OLD018={
     update,
@@ -37,20 +38,28 @@ const OLD018={
     render:render012,
     sword:drawSword05,
     main:mainMenu,
-    physics:physics07,
-    updateHero:updateHero07,
-    requestJump:requestJump07,
     enemyAttack:enemyAttack07,
     bossSpecial:bossSpecial06,
     danger:danger06,
     spawnMap:spawnMapEnemy07,
+    spawn:spawnEnemy,
     cost:cost011,
     prepareEnemy:prepareEnemy011,
     activateMythic:activateMythic011
 };
 /* =========================================================
-   СОСТОЯНИЕ 0.18
+   СОСТОЯНИЕ
    ========================================================= */
+const counters018={
+    baseSword:0,
+    legacySword:0,
+    bossSpecial:0,
+    bossAttack:0,
+    hazards:0,
+    mythicCasts:0,
+    bossKills:0,
+    chestMythic:0
+};
 const FORM018_DUR=8;
 const form018={
     active:false,
@@ -59,29 +68,21 @@ const form018={
     pulse:0,
     hits:0
 };
-const fly018={
-    active:false,
-    fuel:100,
-    max:100,
-    hold:false,
-    holdT:0,
-    drain:34,
-    regen:26,
-    lift:-112
+const myth018={
+    id:-1,
+    timer:0,
+    dur:0,
+    kind:"",
+    x:0,
+    y:0,
+    wave:0,
+    spikes:[]
 };
 const companion018={
-    cd:0,
     shots:0
 };
-const counters018={
-    baseSword:0,
-    legacySword:0,
-    bossSpecial:0,
-    bossAttack:0,
-    hazards:0
-};
 /* =========================================================
-   1. ИНВЕНТАРЬ — УБИРАЕМ ЛИШНИЕ ВКЛАДКИ
+   1. ИНВЕНТАРЬ — ВКЛАДКИ И ПИКСЕЛЬНЫЙ СТИЛЬ
    ========================================================= */
 const REMOVED_TABS018=["gear","boss","myth","seraph"];
 const KEPT_TABS018=["swords","relics","runes","tech"];
@@ -97,6 +98,95 @@ function normalizeTab018(tab){
         return "swords";
     }
     return value;
+}
+const PIXEL_CSS018=`
+:host{
+    font-family:"Courier New",Courier,monospace!important;
+    color:#dfe9ff!important;
+}
+*{
+    border-radius:0!important;
+    transition:none!important;
+    text-shadow:none!important;
+    font-family:"Courier New",Courier,monospace!important;
+}
+#screen,#launcher{
+    background:
+        repeating-linear-gradient(
+            0deg,
+            #0a1020 0 3px,
+            #0c1428 3px 6px
+        )!important;
+    border:2px solid #5b7099!important;
+    box-shadow:
+        0 0 0 2px #111a2c,
+        0 0 0 4px #2a3c5c,
+        0 8px 0 #070b16!important;
+}
+header{
+    border-bottom:2px solid #5b7099!important;
+    background:#101a2e!important;
+}
+h1,strong,small,.heading strong{
+    letter-spacing:1px!important;
+    font-weight:700!important;
+    color:#ffe6a8!important;
+}
+button{
+    background:#1b2740!important;
+    border:2px solid #5b7099!important;
+    box-shadow:
+        inset -2px -2px 0 #0b1322,
+        inset 2px 2px 0 #3d5478!important;
+    padding:8px!important;
+}
+button:hover:not(:disabled){
+    background:#243356!important;
+    transform:none!important;
+}
+button:active:not(:disabled){
+    transform:translateY(2px)!important;
+    box-shadow:
+        inset 2px 2px 0 #0b1322!important;
+}
+button.active,button.slot.active{
+    border-color:#ffd479!important;
+    background:#2b2740!important;
+}
+button:disabled{
+    filter:none!important;
+    opacity:.45!important;
+}
+nav button{
+    text-align:left!important;
+}
+.slot,.grid button,.weaponGrid button,.filters button{
+    image-rendering:pixelated;
+}
+canvas{
+    image-rendering:pixelated;
+}
+.corner{
+    display:none!important;
+}
+.badge,.state,.money{
+    background:#101a2e!important;
+    border:2px solid #5b7099!important;
+    padding:2px 5px!important;
+}
+#footer{
+    border-top:2px solid #5b7099!important;
+}
+`;
+function pixelPanel018(){
+    if(!root012)return;
+    try{
+        if(root012.getElementById("pixel018"))return;
+        const style=document.createElement("style");
+        style.id="pixel018";
+        style.textContent=PIXEL_CSS018;
+        root012.appendChild(style);
+    }catch(error){}
 }
 function sanitize018(){
     if(!root012)return;
@@ -117,12 +207,14 @@ function sanitize018(){
             '[data-action="bossRelic"],'+
             '[data-action="filter"][data-value="myth"]'
         ).forEach(element=>element.remove());
+        pixelPanel018();
     }catch(error){}
 }
 changeTab012=function(tab){
     return OLD018.change.call(this,normalizeTab018(tab));
 };
 open012=function(tab="swords"){
+    pixelPanel018();
     return OLD018.open.call(this,normalizeTab018(tab));
 };
 render012=function(...args){
@@ -139,257 +231,353 @@ window.openArsenal012=function(tab="swords"){
 window.inventory011=function(tab="swords"){
     return open012(normalizeTab018(tab));
 };
+pixelPanel018();
 /* =========================================================
    2. СТАРЫЕ ФОРМЫ ОТКЛЮЧЕНЫ
    ========================================================= */
+function disableOldForms018(){
+    try{
+        if(typeof form011!=="undefined"&&form011){
+            form011=null;
+        }
+    }catch(error){}
+    try{
+        if(typeof exhaustion011!=="undefined"&&exhaustion011){
+            exhaustion011=0;
+        }
+    }catch(error){}
+}
 activateMythic011=function(){
     try{
-        message011(
-            "Мифические формы отключены с 0.18 · R — Форма Бездны",
-            "#ffb37a"
-        );
+        message011("Формы больше не включаются · R — ультимейт");
     }catch(error){}
+    return false;
 };
-try{
-    const saved018=state011();
-    if(saved018){
-        if(saved018.mythic>=0)saved018.mythic=-1;
-        saved018.exhaustion=0;
-        saved018.cooldown=0;
-    }
-}catch(error){}
-function disableOldForms018(){
-    if(typeof form011!=="undefined"&&form011){
-        form011=null;
-    }
-    if(typeof exhaustion011!=="undefined"&&exhaustion011>0){
-        exhaustion011=0;
-    }
-}
 /* =========================================================
-   3. ФОРМА БЕЗДНЫ (УЛЬТИМЕЙТ R)
+   3. УЛЬТИМЕЙТ R — ФОРМА БЕЗДНЫ
    ========================================================= */
-ultimate=function(){
-    if(home07||mode!=="play"||transition07)return;
-    if(form018.active)return;
-    if(player.rage<100){
-        try{
-            notice(
-                "ЯРОСТЬ "+Math.floor(player.rage)+" / 100",
-                "#d98ba4"
-            );
-        }catch(error){}
-        return;
-    }
-    player.rage=0;
+function startForm018(){
+    if(home07||mode!=="play"||transition07)return false;
+    if(form018.active)return false;
+    if((player.rage||0)<100)return false;
     form018.active=true;
-    form018.time=form018.max;
-    form018.pulse=.18;
+    form018.time=FORM018_DUR;
+    form018.pulse=0;
     form018.hits=0;
-    player.ult=Math.max(player.ult||0,form018.max);
-    player.inv=Math.max(player.inv||0,.85);
-    player.waveCD=0;
-    player.jumpCD=0;
+    player.rage=0;
+    player.ult=FORM018_DUR;
     try{
-        stamina011=Math.min(100,(stamina011||0)+40);
+        blast(player.x,player.y,140,"#ff2d55");
+        ring(player.x,player.y,180,"#ff5d7c",.5);
+        area(player.x,player.y,150,damage()*2.2,3,220);
+        sound(90,.5,"sawtooth",.05,60);
+        notice("ФОРМА БЕЗДНЫ","#ff8aa4");
     }catch(error){}
-    try{
-        blast(player.x,player.y,150,"#ff2d55");
-        ring(player.x,player.y,72,"#ff7d9a",.52);
-        area(player.x,player.y,150,damage()*2.4,-1,230);
-        sparkBurst09(player.x,player.y-12,"#ff7d9a",26,190);
-    }catch(error){}
-    shake=Math.max(shake||0,7);
-    sound(96,.9,"sawtooth",.05,28);
-    sound(420,.5,"triangle",.04,880);
-    try{
-        notice("ФОРМА БЕЗДНЫ","#ff7d9a");
-    }catch(error){}
-};
+    return true;
+}
 function tickForm018(dt){
     if(!form018.active)return;
     form018.time-=dt;
-    player.ult=Math.max(player.ult||0,form018.time);
-    player.swordCD=Math.max(0,(player.swordCD||0)-dt*.35);
     form018.pulse-=dt;
     if(form018.pulse<=0){
-        form018.pulse=.65;
-        let targets=[];
+        form018.pulse=.62;
         try{
-            targets=nearby011(player.x,player.y,115);
-        }catch(error){}
-        for(const e of targets.slice(0,5)){
-            if(!e||e.dead)continue;
-            try{
-                extraHit011(
+            let hitCount=0;
+            for(const e of enemies){
+                if(e.dead)continue;
+                const d=Math.hypot(e.x-player.x,e.y-player.y);
+                if(d>118)continue;
+                hit(
                     e,
-                    damage()*.55,
-                    70,
+                    damage()*.5,
+                    3,60,
                     Math.atan2(e.y-player.y,e.x-player.x)
                 );
-            }catch(error){}
-        }
-        try{
-            ring(player.x,player.y,58,"#ff4d73",.32);
-            sparkBurst09(player.x,player.y-12,"#ff86a3",5,90);
+                hitCount++;
+                if(hitCount>=5)break;
+            }
+            ring(player.x,player.y,116,"#ff6b86",.28);
         }catch(error){}
     }
     if(form018.time<=0){
         form018.active=false;
-        player.ult=0;
+        form018.time=0;
         try{
-            blast(player.x,player.y,120,"#ff2d55");
-            area(player.x,player.y,120,damage()*1.6,-1,190);
-        }catch(error){}
-        try{
+            player.ult=0;
+            blast(player.x,player.y,130,"#ff2d55");
+            area(player.x,player.y,124,damage()*1.6,3,200);
             notice("ФОРМА УГАСЛА","#c792a8");
+            sound(70,.5,"sawtooth",.035,30);
         }catch(error){}
-        sound(70,.5,"sawtooth",.035,30);
     }
 }
-/* =========================================================
-   4. ПОЛЁТ НА SPACE
-   ========================================================= */
-window.addEventListener("keyup",event=>{
-    if(
-        event.code==="Space"||
-        event.code==="KeyW"||
-        event.code==="ArrowUp"
-    ){
-        fly018.hold=false;
-        fly018.holdT=0;
-    }
-},true);
-window.addEventListener("blur",()=>{
-    fly018.hold=false;
-    fly018.holdT=0;
-});
-requestJump07=function(){
-    /* Нажатие всегда даёт обычный прыжок; полёт — при удержании в воздухе */
-    fly018.hold=true;
-    return OLD018.requestJump.apply(this,arguments);
-};
-function stopFlight018(){
-    fly018.active=false;
-    fly018.holdT=0;
-}
-function flightPhysics018(a,dt){
-    const target=fly018.lift;
-    a.vy=(Number(a.vy)||0)+((target-(Number(a.vy)||0))*Math.min(1,dt*9));
-    let minX=10;
-    let maxX=worldW-10;
+ultimate=function(...args){
     try{
-        if(encounter08&&!inside07){
-            minX=encounter08.left+8;
-            maxX=encounter08.right-8;
+        const st=state011();
+        if(st&&Array.isArray(st.mythics)&&st.mythics.length){
+            const id=st.mythics.includes(st.mythic)?st.mythic:st.mythics[0];
+            if(castMythic018(id))return true;
         }
     }catch(error){}
-    a.x=clamp(a.x+(a.vx||0)*dt,minX,maxX);
-    const oldY=a.y;
-    a.y+=a.vy*dt;
-    if(a.y<26){
-        a.y=26;
-        if(a.vy<0)a.vy=0;
+    if(startForm018())return true;
+    return OLD018.ultimate.apply(this,args);
+};
+/* =========================================================
+   4. МИФИКИ — ОДНОРАЗОВЫЕ УЛЬТЫ
+   ========================================================= */
+function autoEquipMythic018(){
+    try{
+        const st=state011();
+        if(!st||!Array.isArray(st.mythics))return;
+        if(st.mythics.length&&!st.mythics.includes(st.mythic)){
+            st.mythic=st.mythics[0];
+        }
+        if(!st.mythics.length)st.mythic=-1;
+    }catch(error){}
+}
+function grantMythic018(id=null){
+    try{
+        const st=state011();
+        if(!st)return false;
+        if(!Array.isArray(st.mythics))st.mythics=[];
+        const pick=id===null?(Math.random()<.5?0:1):id;
+        st.mythics.push(pick);
+        st.mythic=pick;
+        try{
+            persist011();
+        }catch(error){}
+        try{
+            message011(
+                pick===0?
+                    "Мифик: ДЕМОНИЧЕСКАЯ ЯРОСТЬ (R)":
+                    "Мифик: АНГЕЛЬСКАЯ БЛАГОДАТЬ (R)",
+                pick===0?"#ff8aa4":"#ffe6a8"
+            );
+        }catch(error){}
+        counters018.chestMythic++;
+        return true;
+    }catch(error){
+        return false;
     }
-    let landed=null;
-    if(a.vy>=0){
-        for(const b of blocks07){
-            if(
-                a.x+6>b.x&&
-                a.x-6<b.x+b.w&&
-                oldY<=b.y+2&&
-                a.y>=b.y
-            ){
-                if(!landed||b.y<landed.y)landed=b;
+}
+function castMythic018(id){
+    if(home07||mode!=="play"||transition07)return false;
+    if(myth018.timer>0)return false;
+    let st=null;
+    try{
+        st=state011();
+    }catch(error){}
+    if(!st||!Array.isArray(st.mythics))return false;
+    const index=st.mythics.indexOf(id);
+    if(index<0)return false;
+    st.mythics.splice(index,1);
+    st.mythic=st.mythics.length?st.mythics[0]:-1;
+    myth018.id=id;
+    myth018.timer=1.45;
+    myth018.dur=1.45;
+    myth018.wave=0;
+    myth018.spikes=[];
+    counters018.mythicCasts++;
+    try{
+        if(id===0){
+            myth018.kind="demon";
+            player.vy=-330;
+            player.jump=0;
+            player.dash=0;
+            ring(player.x,player.y,40,"#ff5f7a",.3);
+            sound(120,.3,"sawtooth",.05,70);
+        }else{
+            myth018.kind="angel";
+            ring(player.x,player.y,60,"#ffe6a8",.4);
+            sound(540,.35,"sine",.05,1180);
+        }
+    }catch(error){}
+    return true;
+}
+function tickMythic018(dt){
+    if(myth018.timer<=0)return;
+    const before=myth018.timer;
+    myth018.timer=Math.max(0,myth018.timer-dt);
+    const elapsed=myth018.dur-myth018.timer;
+    if(myth018.kind==="demon"){
+        if(before>.62&&myth018.timer<=.62){
+            try{
+                const p=playerPoint011();
+                myth018.x=p.x;
+                myth018.y=p.y-68;
+                blast(player.x,player.y-20,120,"#ff385f");
+                sound(90,.4,"square",.05,50);
+            }catch(error){}
+        }
+        if(before>.42&&myth018.timer<=.42){
+            try{
+                myth018.wave=.5;
+                const skullY=player.y-46;
+                blast(player.x,skullY,150,"#ff5d7c");
+                ring(player.x,skullY,90,"#ff8aa4",.5);
+                ring(player.x,skullY,150,"#ff5d7c",.7);
+                area(player.x,skullY,150,damage()*5.2,3,300);
+                area(player.x,player.y,120,damage()*2.2,3,220);
+                shake=Math.max(shake||0,10);
+                sound(70,.55,"sawtooth",.06,32);
+            }catch(error){}
+        }
+    }else if(myth018.kind==="angel"){
+        if(before>.55&&myth018.timer<=.55){
+            try{
+                myth018.wave=.5;
+                const p=playerPoint011();
+                myth018.x=p.x;
+                myth018.y=p.y-40;
+                blast(player.x,player.y,170,"#ffe6a8");
+                ring(player.x,player.y,120,"#fff3c0",.55);
+                ring(player.x,player.y,190,"#ffe6a8",.8);
+                area(player.x,player.y,175,damage()*2.6,3,180);
+                try{
+                    heal011(2);
+                }catch(error){}
+                sound(660,.45,"sine",.05,1240);
+            }catch(error){}
+        }
+    }
+    if(myth018.wave>0)myth018.wave=Math.max(0,myth018.wave-dt);
+    if(myth018.timer<=0){
+        myth018.id=-1;
+        myth018.kind="";
+    }
+}
+function drawMythic018(){
+    if(myth018.timer<=0&&myth018.wave<=0)return;
+    const p=playerPoint011();
+    const t=visualTime;
+    if(myth018.kind==="demon"){
+        /* дьявольские рога у героя */
+        c.save();
+        c.globalAlpha=.95;
+        for(const side of [-1,1]){
+            c.strokeStyle="#ff5d7c";
+            c.lineWidth=2;
+            c.beginPath();
+            c.moveTo(p.x+side*4,p.y-26);
+            c.quadraticCurveTo(
+                p.x+side*9,p.y-33,
+                p.x+side*7,p.y-40
+            );
+            c.stroke();
+            c.strokeStyle="#ffd0da";
+            c.lineWidth=1;
+            c.beginPath();
+            c.moveTo(p.x+side*4,p.y-27);
+            c.quadraticCurveTo(
+                p.x+side*8,p.y-33,
+                p.x+side*6,p.y-38
+            );
+            c.stroke();
+        }
+        glow013(c,p.x,p.y-30,34,"#ff385f",.28);
+        c.restore();
+        /* череп над ареной */
+        if(myth018.x||myth018.y){
+            const float=Math.sin(t*7)*3;
+            const sx=myth018.x-12;
+            const sy=myth018.y-24+float;
+            c.save();
+            c.globalAlpha=.92;
+            glow013(c,sx+12,sy+12,44,"#ff2d55",.3);
+            try{
+                pixelArt(c,skullMap,{
+                    k:"#2a0b16",
+                    w:"#ffd9d0",
+                    W:"#fff2ee",
+                    r:"#ff4d6b",
+                    b:"#7c1d33",
+                    g:"#ffb3a0"
+                },sx,sy,1);
+            }catch(error){}
+            c.restore();
+        }
+        /* волна от черепа */
+        if(myth018.wave>0){
+            const k=1-myth018.wave/.5;
+            c.save();
+            c.globalAlpha=.6*(1-k);
+            c.strokeStyle="#ff5d7c";
+            c.lineWidth=3;
+            c.beginPath();
+            c.ellipse(
+                p.x,p.y-40,
+                40+k*130,
+                18+k*58,
+                0,0,TAU
+            );
+            c.stroke();
+            c.strokeStyle="#ffd0da";
+            c.lineWidth=1;
+            c.beginPath();
+            c.ellipse(
+                p.x,p.y-40,
+                24+k*96,
+                12+k*44,
+                0,0,TAU
+            );
+            c.stroke();
+            c.restore();
+        }
+    }
+    if(myth018.kind==="angel"){
+        /* крылья за спиной */
+        c.save();
+        c.globalAlpha=.8;
+        for(const side of [-1,1]){
+            const flap=Math.sin(t*6)*.18;
+            for(let i=0;i<5;i++){
+                const len=26+i*10;
+                const ang=(-1.15+flap+i*.2);
+                c.fillStyle=i%2?"#fff6d8":"#ffe6a8";
+                c.beginPath();
+                c.moveTo(p.x,p.y-18);
+                c.quadraticCurveTo(
+                    p.x+side*len*.7,
+                    p.y-30-Math.sin(ang)*len*.5,
+                    p.x+side*len,
+                    p.y-6-Math.sin(ang)*len*.3
+                );
+                c.quadraticCurveTo(
+                    p.x+side*len*.6,
+                    p.y-2,
+                    p.x,p.y-14
+                );
+                c.closePath();
+                c.fill();
             }
         }
+        /* нимб */
+        const haloY=p.y-40+Math.sin(t*3)*1.5;
+        c.strokeStyle="#fff3c0";
+        c.lineWidth=3;
+        c.beginPath();
+        c.ellipse(p.x,haloY,13,4.5,0,0,TAU);
+        c.stroke();
+        c.strokeStyle="#ffffff";
+        c.lineWidth=1;
+        c.beginPath();
+        c.ellipse(p.x,haloY,10,3.2,0,0,TAU);
+        c.stroke();
+        glow013(c,p.x,haloY,30,"#ffe6a8",.3);
+        c.restore();
+        if(myth018.wave>0){
+            const k=1-myth018.wave/.55;
+            c.save();
+            c.globalAlpha=.5*(1-k);
+            c.strokeStyle="#ffe6a8";
+            c.lineWidth=3;
+            c.beginPath();
+            c.arc(p.x,p.y-16,30+k*150,0,TAU);
+            c.stroke();
+            c.restore();
+        }
     }
-    if(landed){
-        a.y=landed.y;
-        a.vy=0;
-        grounded07=true;
-        platform07=landed;
-        coyote07=.105;
-        doubleJump07=false;
-        stopFlight018();
-        return true;
-    }
-    grounded07=false;
-    platform07=null;
-    return false;
 }
-physics07=function(a,dt,isPlayer=false){
-    if(
-        isPlayer&&
-        fly018.active&&
-        typeof outdoorMode09==="function"&&
-        outdoorMode09()
-    ){
-        return flightPhysics018(a,dt);
-    }
-    return OLD018.physics.apply(this,arguments);
-};
-updateHero07=function(dt){
-    const result=OLD018.updateHero.apply(this,arguments);
-    let outdoor=false;
-    try{
-        outdoor=outdoorMode09();
-    }catch(error){}
-    if(!outdoor||mode!=="play"){
-        stopFlight018();
-        fly018.hold=false;
-        return result;
-    }
-    if(
-        !fly018.hold||
-        grounded07||
-        player.jump>0
-    ){
-        if(fly018.active)stopFlight018();
-        return result;
-    }
-    if(skyStrike07>0||player.dash>0){
-        if(fly018.active)stopFlight018();
-        return result;
-    }
-    fly018.holdT+=dt;
-    if(!fly018.active&&fly018.holdT>.12){
-        if(fly018.fuel>4){
-            fly018.active=true;
-            if(player.vy>60)player.vy=60;
-            try{
-                ring(player.x,player.y-10,30,"#9fe6ff",.3);
-                sparkBurst09(player.x,player.y-12,"#bfefff",10,95);
-            }catch(error){}
-        }else{
-            fly018.holdT=0;
-        }
-    }
-    if(fly018.active){
-        fly018.fuel=Math.max(0,fly018.fuel-fly018.drain*dt);
-        if(Math.random()<.5){
-            try{
-                particle09(
-                    player.x+(Math.random()-.5)*14,
-                    player.y-4+Math.random()*8,
-                    (Math.random()-.5)*18,
-                    30+Math.random()*30,
-                    "#a9e7ff",
-                    .22+Math.random()*.16,
-                    1,
-                    20
-                );
-            }catch(error){}
-        }
-        if(fly018.fuel<=0){
-            stopFlight018();
-            try{
-                notice("КРЫЛЬЯ УСТАЛИ","#9fcbe6");
-            }catch(error){}
-        }
-    }
-    return result;
-};
 /* =========================================================
    5. НОВЫЙ БАЗОВЫЙ МЕЧ (id 0)
    ========================================================= */
@@ -401,24 +589,20 @@ function drawBaseSword018(x,y,a,level){
     try{
         c.translate(Math.round(x),Math.round(y));
         c.rotate(a);
-        /* рукоять */
         box013(c,-7,-1,5,2,"#46301f");
         box013(c,-6,-1,1,2,"#8a5c34");
         box013(c,-4,-1,1,2,"#8a5c34");
         box013(c,-8,-2,2,4,"#8a6a3e");
         box013(c,-8,-2,2,1,"#e4c079");
-        /* гарда */
         box013(c,2,-5,3,10,"#6f5432");
         box013(c,3,-4,2,8,"#c9a25a");
         box013(c,1,-6,2,2,"#c9a25a");
         box013(c,1,4,2,2,"#c9a25a");
         box013(c,2,-6,2,1,"#ffe6a8");
         box013(c,2,5,2,1,"#ffe6a8");
-        /* самоцвет в гарде */
         disk013(c,4,0,1.8,"#7e1f33");
         disk013(c,4,0,1.1,"#ff5d76");
         disk013(c,3.6,-.5,.45,"#ffd9c0");
-        /* клинок */
         for(let i=0;i<L;i++){
             const f=i/L;
             const hw=Math.max(.7,2.5*Math.pow(1-f,.72));
@@ -429,7 +613,6 @@ function drawBaseSword018(x,y,a,level){
                 box013(c,5+i,-.5,1,1,"#33506f");
             }
         }
-        /* острие */
         box013(c,5+L,-.8,1.6,1.6,"#e9f7ff");
         box013(c,5+L+.6,-.4,1.2,.8,"#ffffff");
         if(lv>0){
@@ -464,7 +647,7 @@ drawSword05=function(x,y,a,level){
     return OLD018.sword.apply(this,arguments);
 };
 /* =========================================================
-   6. СКЕЛЕТ-СПУТНИК (ПОСТОЯННЫЙ СОЮЗНИК)
+   6. СКЕЛЕТ-СПУТНИК — СЛАБАЯ ПОДДЕРЖКА
    ========================================================= */
 const SKULL_PALETTE018={
     k:"#111329",
@@ -474,76 +657,6 @@ const SKULL_PALETTE018={
     b:"#3d6c97",
     g:"#dca45c"
 };
-function companionTarget018(){
-    let castle=false;
-    try{
-        castle=castleMode08();
-    }catch(error){}
-    if(castle){
-        return {
-            x:player.x-22,
-            y:player.y+15
-        };
-    }
-    return {
-        x:player.x-(player.facing||1)*23,
-        y:player.y-15
-    };
-}
-function updateCompanion018(dt){
-    if(home07||transition07||mode!=="play")return;
-    if(has(6)){
-        /* Костяное яйцо: базовая логика двигает и стреляет сама,
-           мы только ускоряем перезарядку выстрела. */
-        if(companion.cd>0){
-            companion.cd=Math.max(0,companion.cd-dt*.55);
-        }
-        return;
-    }
-    const target=companionTarget018();
-    const far=Math.hypot(companion.x-target.x,companion.y-target.y);
-    if(far>420){
-        companion.x=target.x;
-        companion.y=target.y;
-    }else{
-        const rate=Math.min(1,dt*5);
-        companion.x+=(target.x-companion.x)*rate;
-        companion.y+=(target.y-companion.y)*rate;
-    }
-    companion018.cd-=dt;
-    if(companion018.cd<=0){
-        let nearest=null;
-        let best=1e9;
-        for(const e of enemies){
-            if(e.dead||e.hp<=0)continue;
-            if(!e.awake&&e.type==="mimic")continue;
-            const d=Math.hypot(e.x-companion.x,e.y-companion.y);
-            if(d<300&&d<best){
-                best=d;
-                nearest=e;
-            }
-        }
-        if(nearest){
-            try{
-                fireShot(
-                    companion.x,
-                    companion.y,
-                    Math.atan2(
-                        nearest.y-companion.y,
-                        nearest.x-companion.x
-                    ),
-                    225,true,
-                    damage()*.55,
-                    "#cfe9ff"
-                );
-            }catch(error){}
-            companion018.shots++;
-            companion018.cd=.95;
-        }else{
-            companion018.cd=.25;
-        }
-    }
-}
 function drawCompanion018(){
     if(home07||transition07)return;
     if(has(6))return;
@@ -562,270 +675,515 @@ function drawCompanion018(){
                 Math.sin(visualTime*5)*2
             );
         }
-        glow013(c,s.x,s.y-8,19,"#72ceff",.28);
-        pixelArt(
-            c,
-            skullMap,
-            SKULL_PALETTE018,
-            s.x,
-            s.y,
-            1
-        );
-    }catch(error){}
-}
-function drawWings018(){
-    if(!fly018.active)return;
-    try{
-        const p=playerPoint011();
-        const flap=Math.sin(visualTime*16)*.4;
-        glow013(c,p.x,p.y-16,44,"#7fd4ff",.22);
-        c.save();
-        c.translate(p.x,p.y-16);
-        c.globalAlpha=.75;
-        for(const side of [-1,1]){
-            for(let i=0;i<4;i++){
-                const len=16+i*7;
-                const ang=(-.62+flap*.5+i*.16)*side;
-                c.strokeStyle=i%2?"#d8f4ff":"#8ed8ff";
-                c.lineWidth=2-i*.3;
-                c.beginPath();
-                c.moveTo(0,-2);
-                c.lineTo(
-                    Math.cos(ang)*len*side*(side<0?-1:1),
-                    -Math.abs(Math.sin(ang))*len*.55
-                );
-                c.stroke();
-            }
-        }
-        c.restore();
+        glow013(c,s.x,s.y-8,16,"#72ceff",.2);
+        pixelArt(c,skullMap,SKULL_PALETTE018,s.x,s.y,1);
     }catch(error){}
 }
 /* =========================================================
-   7. РЕБАЛАНС ИИ БОССОВ
+   7. БОССЫ — БОЛЬШЕ HP, БРОНЯ, БОЛЬШЕ АТАК
    ========================================================= */
+function bossHealth018(region){
+    let level=1;
+    try{
+        level=Math.max(1,player.level||1);
+    }catch(error){}
+    return Math.round(
+        950+
+        (region||0)*330+
+        (level-1)*70
+    );
+}
+function scaleBoss018(e){
+    if(!e||e.type!=="boss")return e;
+    let region=0;
+    try{
+        region=Number(region07)||0;
+    }catch(error){}
+    const target=bossHealth018(region);
+    const ratio=e.max>0?e.hp/e.max:1;
+    e.max=target;
+    e.hp=Math.max(1,Math.round(target*ratio));
+    e.cd=Math.max(.9,Number(e.cd)||1.4);
+    return e;
+}
+spawnEnemy=function(type,...rest){
+    const e=OLD018.spawn.apply(this,[type,...rest]);
+    if(e&&e.type==="boss")scaleBoss018(e);
+    return e;
+};
+spawnMapEnemy07=function(type,...rest){
+    const e=OLD018.spawnMap.apply(this,[type,...rest]);
+    if(e&&e.type==="boss")scaleBoss018(e);
+    return e;
+};
 danger06=function(x,y,r,delay,col,type,amount=1){
-    if(bossHazards06.length>=14)return;
+    if(bossHazards06.length>=12)return;
     counters018.hazards++;
     return OLD018.danger(
         x,y,
-        Math.min(r,52),
-        Math.max(delay,.5),
+        Math.min(r,50),
+        Math.max(delay,.48),
         col,
         type,
         Math.min(amount,2)
     );
 };
+function bossFan018(e,count,spread,speed,col){
+    for(let i=0;i<count;i++){
+        const a=e.aim+(i-(count-1)/2)*spread;
+        fireShot(e.x,e.y-10,a,speed,false,1,col);
+    }
+}
 bossSpecial06=function(e){
     counters018.bossSpecial++;
     const phase=e.phase===2;
     const id=e.bossID06||0;
     e.specialCount06=(e.specialCount06||0)+1;
+    const step=e.specialCount06%3;
     if(id===0){
-        const a=Math.atan2(player.y-e.y,player.x-e.x);
-        for(let i=0;i<3;i++){
+        if(step===0){
+            const a=Math.atan2(player.y-e.y,player.x-e.x);
+            for(let i=0;i<3;i++){
+                danger06(
+                    e.x+Math.cos(a)*(46+i*40),
+                    e.y+Math.sin(a)*(46+i*40),
+                    22,.8+i*.18,
+                    "#ff9c61","regent",1
+                );
+            }
+        }else if(step===1){
+            bossFan018(e,phase?5:3,.22,phase?170:140,"#ffb15c");
+        }else{
+            e.rush06=.55;
+            e.rushDir06=player.x<e.x?-1:1;
             danger06(
-                e.x+Math.cos(a)*(50+i*44),
-                e.y+Math.sin(a)*(50+i*44),
-                24,.82+i*.2,
-                "#ff9c61","regent",1
+                e.x+e.rushDir06*70,e.y,
+                26,.62,"#ff9c61","regent",1
             );
         }
     }
     if(id===1){
-        const count=phase?5:3;
-        for(let i=0;i<count;i++){
-            const a=i*TAU/count+gameTime;
-            const d=i===0?0:random(40,100);
-            danger06(
-                player.x+Math.cos(a)*d,
-                player.y+Math.sin(a)*d,
-                phase?28:23,
-                .95+i*.11,
-                "#8bff69","poison",1
-            );
-        }
-        if(enemies.length<12){
-            for(let i=0;i<(phase?2:1);i++){
-                spawnEnemy(
-                    "small",
-                    e.x+random(-26,26),
-                    e.y+random(-20,20)
+        if(step===0){
+            const count=phase?4:3;
+            for(let i=0;i<count;i++){
+                const a=i*TAU/count+gameTime;
+                danger06(
+                    player.x+Math.cos(a)*(i===0?0:62),
+                    player.y+Math.sin(a)*(i===0?0:62),
+                    phase?26:22,
+                    .95+i*.1,
+                    "#8bff69","poison",1
+                );
+            }
+        }else if(step===1){
+            if(enemies.filter(q=>q.type==="small").length<4){
+                for(let i=0;i<(phase?2:1);i++){
+                    const m=OLD018.spawn.call(this,"small",
+                        e.x+random(-24,24),e.y+random(-16,16));
+                    if(m){
+                        m.vy=-170;
+                        m.homeX07=e.x;
+                        m.homeY07=e.y;
+                    }
+                }
+            }
+            ring(e.x,e.y,60,"#8bff69",.5);
+        }else{
+            for(let i=-1;i<=1;i++){
+                danger06(
+                    player.x+i*46,
+                    floorAt07(player.x+i*46,player.y),
+                    18,.85,"#a8ff7a","spore",1
                 );
             }
         }
     }
     if(id===2){
-        const a=Math.atan2(player.y-e.y,player.x-e.x);
-        for(const side of phase?[-.42,0,.42]:[0]){
-            for(let j=1;j<=5;j++){
-                const ang=a+side;
+        if(step===0){
+            const a=Math.atan2(player.y-e.y,player.x-e.x);
+            for(const side of phase?[-.4,0,.4]:[0]){
+                for(let j=1;j<=4;j++){
+                    const ang=a+side;
+                    danger06(
+                        e.x+Math.cos(ang)*j*40,
+                        e.y+Math.sin(ang)*j*40,
+                        21,.5+j*.16,
+                        "#ff6233","fire",1
+                    );
+                }
+            }
+        }else if(step===1){
+            bossFan018(e,phase?7:5,.16,phase?200:165,"#ff8a3d");
+        }else{
+            e.rush06=.7;
+            e.rushDir06=player.x<e.x?-1:1;
+            for(let i=1;i<=3;i++){
                 danger06(
-                    e.x+Math.cos(ang)*j*38,
-                    e.y+Math.sin(ang)*j*38,
-                    23,.55+j*.17,
+                    e.x+e.rushDir06*46*i,
+                    e.y,
+                    20,.28+i*.14,
                     "#ff6233","fire",1
                 );
             }
         }
     }
     if(id===3){
-        const count=phase?14:9;
-        for(let i=0;i<count;i++){
-            fireShot(
-                e.x,e.y,
-                i*TAU/count+gameTime*.18,
-                phase?122:98,
-                false,1,"#88eaff"
-            );
+        if(step===0){
+            const count=phase?14:9;
+            for(let i=0;i<count;i++){
+                fireShot(
+                    e.x,e.y,
+                    i*TAU/count+gameTime*.18,
+                    phase?122:98,
+                    false,1,"#88eaff"
+                );
+            }
+            ring(e.x,e.y,86,"#8deaff",.5);
+        }else if(step===1){
+            for(let i=0;i<4;i++){
+                const a=i*TAU/4+gameTime*.4;
+                danger06(
+                    player.x+Math.cos(a)*54,
+                    player.y+Math.sin(a)*54,
+                    22,1.0,
+                    "#8eeaff","ice",1
+                );
+            }
+        }else{
+            for(let i=0;i<(phase?5:4);i++){
+                const a=-PI/2+(i-(phase?2:1.5))*.22;
+                fireShot(e.x,e.y-16,a,phase?150:130,false,1,"#b6f4ff");
+            }
         }
-        for(let i=0;i<4;i++){
-            const a=i*TAU/4+gameTime*.4;
-            danger06(
-                player.x+Math.cos(a)*54,
-                player.y+Math.sin(a)*54,
-                23,1.05,
-                "#8eeaff","ice",1
-            );
-        }
-        ring(e.x,e.y,86,"#8deaff",.5);
     }
     if(id===4){
-        e.gravity06=phase?1.4:1.0;
-        e.spiral06=phase?1.9:1.4;
-        e.spiralTimer06=0;
-        ring(e.x,e.y,150,"#cb79ff",.7);
+        if(step===0){
+            e.gravity06=phase?1.4:1.0;
+            e.spiral06=phase?1.9:1.4;
+            e.spiralTimer06=0;
+            ring(e.x,e.y,150,"#cb79ff",.7);
+        }else if(step===1){
+            for(let i=0;i<(phase?10:7);i++){
+                fireShot(
+                    e.x,e.y-18,
+                    i*TAU/(phase?10:7)+gameTime*.3,
+                    phase?130:110,
+                    false,1,"#ce79ff"
+                );
+            }
+        }
         danger06(
             e.x,e.y,
-            46,1.8,
+            44,1.6,
             "#ce79ff","void",2
         );
     }
+    return;
 };
-enemyAttack07=function(e){
-    if(!e||e.attackKind07!=="boss"){
-        return OLD018.enemyAttack.apply(this,arguments);
-    }
-    counters018.bossAttack++;
-    const dir=e.direction07;
-    const phase=e.phase===2;
-    const id=e.bossID06||0;
-    const col=BOSSES06[id].color;
-    e.weak=1.65;
-    e.attackIndex++;
+function bossSpecialPattern018(e,id,phase){
+    const col=[
+        "#ff9960","#7df574","#ff5934","#6edfff","#c373ff"
+    ][clamp(id,0,4)];
     if(id===0){
-        for(let i=-1;i<=1;i++){
-            fireShot(
-                e.x,e.y-10,
-                e.aim+i*.24,
-                140,false,1,col
-            );
-        }
-        for(let i=1;i<=3;i++){
+        const step=(e.attackIndex||0)%3;
+        if(step===0){
+            const a=Math.atan2(player.y-e.y,player.x-e.x);
+            for(let i=0;i<3;i++){
+                danger06(
+                    e.x+Math.cos(a)*(44+i*38),
+                    e.y+Math.sin(a)*(44+i*38),
+                    22,.72+i*.16,
+                    "#ff9c61","regent",1
+                );
+            }
+        }else if(step===1){
+            for(let i=0;i<(phase?5:3);i++){
+                fireShot(
+                    e.x,e.y-10,
+                    e.aim+(i-(phase?2:1))*.22,
+                    phase?175:150,
+                    false,1,col
+                );
+            }
+        }else{
+            e.rush06=.5;
+            e.rushDir06=player.x<e.x?-1:1;
             danger06(
-                e.x+dir*i*52,
-                e.y,
-                24,.42+i*.2,
-                col,"regent",1
+                e.x+e.rushDir06*64,e.y,
+                24,.55,col,"regent",1
             );
         }
     }
     if(id===1){
-        for(let i=-1;i<=1;i++){
-            danger06(
-                player.x+i*58,
-                floorAt07(player.x+i*58,player.y),
-                21,.9+Math.abs(i)*.12,
-                col,"poison",1
-            );
-        }
-        if(enemies.filter(q=>q.type==="small").length<4){
-            for(let i=0;i<(phase?2:1);i++){
-                const m=originalSpawn07(
-                    "small",e.x+i*14,e.y
+        const step=(e.attackIndex||0)%3;
+        if(step===0){
+            const n=phase?4:3;
+            for(let i=0;i<n;i++){
+                const a=i*TAU/n+gameTime;
+                danger06(
+                    player.x+Math.cos(a)*(i===0?0:58),
+                    player.y+Math.sin(a)*(i===0?0:58),
+                    phase?26:22,
+                    .9+i*.1,
+                    col,"poison",1
                 );
-                if(!m)continue;
-                m.homeX07=e.x;
-                m.homeY07=e.y;
-                m.vy=-150;
             }
+        }else if(step===1){
+            if(enemies.filter(q=>q.type==="small").length<4){
+                for(let i=0;i<(phase?2:1);i++){
+                    const m=OLD018.spawn.call(this,"small",
+                        e.x+random(-24,24),e.y+random(-16,16));
+                    if(m){
+                        m.vy=-170;
+                        m.homeX07=e.x;
+                        m.homeY07=e.y;
+                    }
+                }
+            }
+            ring(e.x,e.y,60,col,.5);
+        }else{
+            danger06(
+                player.x,player.y,
+                phase?32:26,.75,col,"spore",1
+            );
         }
     }
     if(id===2){
-        for(let i=1;i<=5;i++){
-            danger06(
-                e.x+dir*40*i,
-                e.y,
-                21,.3+i*.17,
-                col,"fire",1
-            );
-        }
-        if(phase){
+        const step=(e.attackIndex||0)%3;
+        if(step===0){
+            const a=Math.atan2(player.y-e.y,player.x-e.x);
+            for(const side of phase?[-.4,0,.4]:[0]){
+                for(let j=1;j<=4;j++){
+                    const ang=a+side;
+                    danger06(
+                        e.x+Math.cos(ang)*j*38,
+                        e.y+Math.sin(ang)*j*38,
+                        20,.46+j*.15,
+                        col,"fire",1
+                    );
+                }
+            }
+        }else if(step===1){
             for(let i=1;i<=4;i++){
                 danger06(
-                    e.x-dir*36*i,
+                    e.x+e.direction07*36*i,
                     e.y,
-                    20,.42+i*.18,
+                    18,.24+i*.13,
                     col,"fire",1
+                );
+            }
+        }else{
+            for(let i=-1;i<=1;i++){
+                fireShot(
+                    e.x,e.y-14,
+                    -PI/2+i*.3,
+                    phase?210:185,
+                    false,1,col
                 );
             }
         }
     }
     if(id===3){
-        const n=phase?11:7;
-        for(let i=0;i<n;i++){
-            fireShot(
-                e.x,e.y-8,
-                PI+i*PI/(n-1),
-                phase?140:118,
-                false,1,col
-            );
-        }
-        for(let i=-1;i<=1;i++){
-            danger06(
-                player.x+i*58,
-                floorAt07(player.x+i*58,player.y),
-                20,1.0,
-                col,"ice",1
-            );
+        const step=(e.attackIndex||0)%3;
+        if(step===0){
+            const n=phase?14:9;
+            for(let i=0;i<n;i++){
+                fireShot(
+                    e.x,e.y,
+                    i*TAU/n+gameTime*.18,
+                    phase?122:98,
+                    false,1,col
+                );
+            }
+            ring(e.x,e.y,86,col,.5);
+        }else if(step===1){
+            for(let i=0;i<4;i++){
+                const a=i*TAU/4+gameTime*.4;
+                danger06(
+                    player.x+Math.cos(a)*52,
+                    player.y+Math.sin(a)*52,
+                    21,.95,col,"ice",1
+                );
+            }
+        }else{
+            for(let i=0;i<(phase?5:4);i++){
+                const a=-PI/2+(i-(phase?2:1.5))*.2;
+                fireShot(e.x,e.y-16,a,phase?155:135,false,1,"#b6f4ff");
+            }
         }
     }
     if(id===4){
-        e.gravity06=phase?1.5:1.05;
-        e.spiral06=phase?1.7:1.3;
-        e.spiralTimer06=0;
-        danger06(
-            e.x,e.y,
-            48,1.85,
-            col,"void",2
-        );
+        const step=(e.attackIndex||0)%3;
+        if(step===0){
+            e.gravity06=phase?1.4:1.0;
+            e.spiral06=phase?1.9:1.4;
+            e.spiralTimer06=0;
+            ring(e.x,e.y,150,col,.7);
+        }else if(step===1){
+            const n=phase?10:7;
+            for(let i=0;i<n;i++){
+                fireShot(
+                    e.x,e.y-18,
+                    i*TAU/n+gameTime*.3,
+                    phase?130:110,
+                    false,1,col
+                );
+            }
+        }
+        danger06(e.x,e.y,44,1.5,col,"void",2);
     }
-    if(
-        phase&&
-        e.attackIndex%3===0
-    ){
+}
+enemyAttack07=function(e){
+    if(!e||e.attackKind07!=="boss"){
+        return OLD018.enemyAttack.apply(this,arguments);
+    }
+    counters018.bossAttack++;
+    const phase=e.phase===2;
+    const id=e.bossID06||0;
+    const col=BOSSES06[id].color;
+    e.weak=1.65;
+    e.attackIndex++;
+    const pattern=e.attackIndex%4;
+    if(id===0){
+        if(pattern===0){
+            bossFan018(e,3,.24,150,col);
+        }else if(pattern===1){
+            for(let i=1;i<=3;i++){
+                danger06(
+                    player.x+Math.cos(i*2.1)*40,
+                    player.y+Math.sin(i*2.1)*40,
+                    24,.5+i*.22,
+                    col,"regent",1
+                );
+            }
+        }else if(pattern===2){
+            const dir=e.direction07;
+            e.rush06=.42;
+            e.rushDir06=dir;
+            danger06(e.x+dir*60,e.y,24,.4,col,"regent",1);
+        }else{
+            bossFan018(e,phase?5:3,.2,phase?185:155,col);
+        }
+    }
+    if(id===1){
+        if(pattern===0){
+            for(let i=-1;i<=1;i++){
+                danger06(
+                    player.x+i*46,
+                    floorAt07(player.x+i*46,player.y),
+                    19,.8+Math.abs(i)*.1,
+                    col,"poison",1
+                );
+            }
+        }else if(pattern===1){
+            for(let i=0;i<(phase?2:1);i++){
+                const m=OLD018.spawn.call(this,"small",e.x+i*14,e.y);
+                if(m){
+                    m.homeX07=e.x;
+                    m.homeY07=e.y;
+                    m.vy=-150;
+                }
+            }
+        }else if(pattern===2){
+            danger06(
+                player.x,player.y,
+                phase?34:28,.7,col,"spore",1
+            );
+        }else{
+            bossFan018(e,3,.2,130,"#8bff69");
+        }
+    }
+    if(id===2){
+        if(pattern===0){
+            for(let i=1;i<=4;i++){
+                danger06(
+                    e.x+e.direction07*38*i,
+                    e.y,
+                    19,.26+i*.14,
+                    col,"fire",1
+                );
+            }
+        }else if(pattern===1){
+            bossFan018(e,phase?6:4,.18,phase?200:165,col);
+        }else if(pattern===2){
+            for(let i=-1;i<=1;i++){
+                fireShot(
+                    e.x,e.y-14,
+                    -PI/2+i*.32,
+                    phase?210:180,
+                    false,1,col
+                );
+            }
+        }else{
+            e.rush06=.45;
+            e.rushDir06=e.direction07;
+        }
+    }
+    if(id===3){
+        if(pattern===0){
+            const n=phase?11:7;
+            for(let i=0;i<n;i++){
+                fireShot(
+                    e.x,e.y-8,
+                    PI+i*PI/(n-1),
+                    phase?140:118,
+                    false,1,col
+                );
+            }
+        }else if(pattern===1){
+            for(let i=0;i<(phase?6:5);i++){
+                const a=-PI/2+(i-(phase?2.5:2))*.2;
+                fireShot(e.x,e.y-16,a,phase?160:140,false,1,"#b6f4ff");
+            }
+        }else if(pattern===2){
+            for(let i=-1;i<=1;i++){
+                danger06(
+                    player.x+i*44,
+                    floorAt07(player.x+i*44,player.y),
+                    18,.95,col,"ice",1
+                );
+            }
+        }else{
+            ring(e.x,e.y,70,"#8eeaff",.45);
+            bossFan018(e,phase?5:3,.3,phase?150:130,"#b6f4ff");
+        }
+    }
+    if(id===4){
+        if(pattern===0){
+            e.gravity06=phase?1.5:1.05;
+            e.spiral06=phase?1.7:1.3;
+            e.spiralTimer06=0;
+        }else if(pattern===1){
+            for(let i=0;i<(phase?8:6);i++){
+                fireShot(
+                    e.x,e.y-18,
+                    i*TAU/(phase?8:6)+gameTime*.4,
+                    phase?125:105,
+                    false,1,"#ce79ff"
+                );
+            }
+        }
+        danger06(e.x,e.y,44,1.6,col,"void",2);
+    }
+    if(e.attackIndex%3===0){
+        try{
+            bossSpecialPattern018(e,id,phase);
+        }catch(error){}
+    }
+    if(phase&&e.attackIndex%3===0){
         e.resistant=e.frequency.indexOf(
             Math.max(...e.frequency)
         );
     }
     blast(e.x,e.y,38,col);
 };
-spawnMapEnemy07=function(type,x,y,id,variant=null){
-    const e=OLD018.spawnMap.apply(this,arguments);
-    if(e&&e.type==="boss"){
-        const target=Math.floor(735*(1+region07*.26));
-        const ratio=e.max>0?e.hp/e.max:1;
-        e.max=target;
-        e.hp=Math.max(1,Math.round(target*ratio));
-    }
-    return e;
-};
 /* =========================================================
-   8. БАЛАНС ЧИСЕЛ
+   8. БАЛАНС
    ========================================================= */
 const prevCost018=cost011;
 cost011=function(amount){
-    const value=prevCost018(amount)*.92;
-    return form018.active?value*.55:value;
+    const value=prevCost018(amount)*.9;
+    return form018.active?value*.6:value;
 };
 prepareEnemy011=function(e){
     if(!castleMode08())return;
@@ -836,19 +1194,18 @@ prepareEnemy011=function(e){
     const boss=e.type==="boss";
     const elite=e.elite;
     const scale=boss
-        ?1.32+region07*.1
-        :1.12+region07*.085+(elite?.14:0);
+        ?1
+        :1.1+region07*.07+(elite?.12:0);
     const ratio=e.max>0?e.hp/e.max:1;
     e.max=Math.ceil(e.max*scale);
     e.hp=Math.max(1,Math.round(e.max*ratio));
-    e.speed*=1.05+region07*.028;
+    e.speed*=1.06+region07*.03;
     if(region07===0&&!boss){
-        e.shield=(e.shield||0)+Math.ceil(e.max*.1);
+        e.shield=(e.shield||0)+Math.ceil(e.max*.08);
     }
 };
 damage=function(...args){
-    let value=OLD018.damage.apply(this,args);
-    if(!home07)value*=1.12;
+    const value=OLD018.damage.apply(this,args);
     return value;
 };
 hit=function(e,value,kind=0,knock=0,a=0){
@@ -871,21 +1228,93 @@ onAttack=function(...args){
     if(!home07&&(player.rage||0)>before){
         player.rage=Math.min(
             100,
-            player.rage+(player.rage-before)*.25
+            player.rage+(player.rage-before)*.2
         );
     }
     return result;
 };
 /* =========================================================
-   9. ОБНОВЛЕНИЕ, ОТРИСОВКА, HUD
+   9. НАГРАДЫ ЗА БОССА И МИФИКИ ИЗ СУНДУКОВ
+   ========================================================= */
+function grantBossLoadout018(){
+    try{
+        const st=state011();
+        if(!st)return;
+        let region=0;
+        try{
+            region=Number(region07)||0;
+        }catch(error){}
+        if(!Array.isArray(st.bossKills))st.bossKills=[];
+        if(!st.bossKills.includes(region)){
+            st.bossKills.push(region);
+        }
+        const swordId=region+1;
+        if(!Array.isArray(st.swords))st.swords=[0];
+        if(!st.swords.includes(swordId))st.swords.push(swordId);
+        st.sword=swordId;
+        const relicId=36+region;
+        if(!Array.isArray(st.owned))st.owned=[];
+        if(!st.owned.includes(relicId))st.owned.push(relicId);
+        if(st.bossRewards&&st.bossRewards[region]){
+            st.bossRewards[region]={pending:false,chosen:"both"};
+        }
+        counters018.bossKills++;
+        try{
+            message011(
+                "ТРОФЕЙ: МЕЧ + СПОСОБНОСТЬ",
+                "#ffe6a8"
+            );
+            persist011();
+        }catch(error){}
+    }catch(error){}
+}
+kill=function(e){
+    const result=OLD018.kill.apply(this,arguments);
+    if(e&&e.type==="boss"&&!e.__reward018){
+        e.__reward018=true;
+        grantBossLoadout018();
+    }
+    return result;
+};
+/* мифики из сундуков: перехватываем takeChest07 */
+let chestTake018=null;
+try{
+    Object.defineProperty(window,"takeChest07",{
+        configurable:true,
+        get(){
+            return function(index){
+                try{
+                    if(Math.random()<.1&&chestTake018){
+                        grantMythic018();
+                    }
+                }catch(error){}
+                if(chestTake018)return chestTake018(index);
+            };
+        },
+        set(fn){
+            chestTake018=fn;
+        }
+    });
+}catch(error){}
+/* =========================================================
+   10. ОБНОВЛЕНИЕ И ОТРИСОВКА
    ========================================================= */
 function hygiene018(){
     try{
         const st=state011();
         if(st){
-            if(st.mythic>=0)st.mythic=-1;
             if(st.exhaustion)st.exhaustion=0;
             if(st.cooldown)st.cooldown=0;
+        }
+    }catch(error){}
+    autoEquipMythic018();
+}
+function bossCadence018(){
+    try{
+        for(const e of enemies){
+            if(e.dead||e.type!=="boss")continue;
+            const cap=e.phase===2?.95:1.3;
+            if(e.cd>cap)e.cd=cap;
         }
     }catch(error){}
 }
@@ -893,17 +1322,9 @@ update=function(dt){
     const result=OLD018.update.call(this,dt);
     disableOldForms018();
     hygiene018();
+    bossCadence018();
     tickForm018(dt);
-    if(!fly018.active){
-        let grounded=false;
-        try{
-            grounded=grounded07;
-        }catch(error){}
-        fly018.fuel=Math.min(
-            fly018.max,
-            fly018.fuel+dt*(grounded?26:7)
-        );
-    }
+    tickMythic018(dt);
     if(home07||!player||player.hp<=0){
         if(form018.active||player?.ult>0){
             form018.active=false;
@@ -911,6 +1332,9 @@ update=function(dt){
             form018.hits=0;
             if(player)player.ult=0;
         }
+        myth018.timer=0;
+        myth018.wave=0;
+        myth018.kind="";
     }
     try{
         if(typeof stamina011!=="undefined"){
@@ -918,26 +1342,10 @@ update=function(dt){
             stamina011=Math.min(100,(stamina011||0)+dt*extra);
         }
     }catch(error){}
-    try{
-        updateCompanion018(dt);
-    }catch(error){}
     if(form018.active&&Math.random()<.5){
         try{
             burst(player.x,player.y,"#ff4d73",1,40);
         }catch(error){}
-    }
-    let outdoorNow=false;
-    try{
-        outdoorNow=outdoorMode09();
-    }catch(error){}
-    if(
-        home07||
-        transition07||
-        mode!=="play"||
-        !outdoorNow
-    ){
-        if(fly018.active||fly018.hold)stopFlight018();
-        fly018.hold=false;
     }
     return result;
 };
@@ -946,7 +1354,6 @@ drawWorld=function(...args){
     if(!home07&&!transition07){
         try{
             drawCompanion018();
-            drawWings018();
             if(form018.active){
                 const p=playerPoint011();
                 glow013(
@@ -963,22 +1370,25 @@ drawWorld=function(...args){
 };
 drawHero07=function(...args){
     const result=OLD018.drawHero07.apply(this,args);
-    if(!home07&&!transition07&&form018.active){
+    if(!home07&&!transition07){
         try{
-            const p=playerPoint011();
-            c.save();
-            c.globalAlpha=.5;
-            c.strokeStyle="#ff8aa4";
-            c.lineWidth=1;
-            c.beginPath();
-            c.arc(
-                p.x,
-                p.y-12,
-                24+Math.sin(visualTime*7)*3,
-                0,TAU
-            );
-            c.stroke();
-            c.restore();
+            if(form018.active){
+                const p=playerPoint011();
+                c.save();
+                c.globalAlpha=.5;
+                c.strokeStyle="#ff8aa4";
+                c.lineWidth=1;
+                c.beginPath();
+                c.arc(
+                    p.x,
+                    p.y-12,
+                    24+Math.sin(visualTime*7)*3,
+                    0,TAU
+                );
+                c.stroke();
+                c.restore();
+            }
+            drawMythic018();
         }catch(error){}
     }
     return result;
@@ -991,63 +1401,52 @@ drawHUD=function(...args){
         c.font="bold 7px monospace";
         c.textAlign="left";
         c.textBaseline="top";
-        /* запас крыльев — только на дорогах */
-        let outdoor=false;
-        try{
-            outdoor=outdoorMode09();
-        }catch(error){}
-        if(outdoor&&!home07){
-            c.fillStyle="#0b1125";
-            c.fillRect(8,45,82,4);
-            c.fillStyle="#23324a";
-            c.fillRect(9,46,80,2);
-            const fuelW=Math.round(
-                80*clamp(fly018.fuel/fly018.max,0,1)
-            );
-            c.fillStyle=fly018.active?"#9fe6ff":"#5a93b5";
-            c.fillRect(9,46,fuelW,2);
-            c.fillStyle="#bfe4f7";
+        const st=state011();
+        const charge=st&&Array.isArray(st.mythics)?st.mythics.length:0;
+        c.fillStyle="#0b1125";
+        c.fillRect(7,45,74,6);
+        c.fillStyle=charge?"#3a2740":"#1a2133";
+        c.fillRect(8,46,72,4);
+        if(charge){
+            c.fillStyle=st.mythics[0]===0?"#ff5d7c":"#ffe6a8";
+            c.fillRect(8,46,72,4);
+            c.fillStyle="#f7e9ff";
             c.fillText(
-                fly018.active?
-                    "ПОЛЁТ "+
-                    Math.ceil(fly018.fuel):
-                    "КРЫЛЬЯ",
-                9,50
+                (st.mythics[0]===0?"ДЕМОН":"АНГЕЛ")+" · R",
+                8,53
             );
+        }else{
+            c.fillStyle="#5c6f92";
+            c.fillText("МИФИК · НЕТ",8,53);
         }
-        /* шкала формы бездны */
         if(form018.active){
             const w=96;
             c.fillStyle="#120a16";
-            c.fillRect(7,56,w+2,6);
+            c.fillRect(7,62,w+2,6);
             c.fillStyle="#3a1e2c";
-            c.fillRect(8,57,w,4);
+            c.fillRect(8,63,w,4);
             c.fillStyle="#ff4d73";
             c.fillRect(
-                8,57,
+                8,63,
                 Math.round(w*clamp(form018.time/form018.max,0,1)),
                 4
             );
             c.fillStyle="#ffd0da";
-            c.fillText(
-                "ФОРМА БЕЗДНЫ "+
-                Math.ceil(form018.time),
-                8,64
-            );
+            c.fillText("ФОРМА БЕЗДНЫ "+Math.ceil(form018.time),8,70);
         }
         c.restore();
     }catch(error){}
     return result;
 };
 /* =========================================================
-   ГЛАВНОЕ МЕНЮ И ЗАГОЛОВОК
+   11. МЕНЮ И ЗАГОЛОВОК
    ========================================================= */
 function decorate018(){
     try{
         const subtitle018=document.querySelector(".subtitle06");
         if(subtitle018)subtitle018.textContent="ABYSSAL WINGS";
         const version018=document.querySelector(".version06");
-        if(version018)version018.textContent="ARTSBACK · 0.18.0";
+        if(version018)version018.textContent="ARTSBACK · 0.18.1";
         document.title="Abyss Knight — Abyssal Wings";
     }catch(error){}
 }
@@ -1059,7 +1458,7 @@ mainMenu=function(...args){
     return result;
 };
 /* =========================================================
-   ДИАГНОСТИКА
+   12. ДИАГНОСТИКА
    ========================================================= */
 window.artsBack018=function(){
     let player018=null;
@@ -1072,11 +1471,8 @@ window.artsBack018=function(){
             level:player.level,
             rage:Math.round(player.rage),
             stamina:Math.round(stamina011),
-            vx:Math.round(player.vx),
-            vy:Math.round(player.vy),
             grounded:grounded07,
-            swordId:Number(data012().sword)||0,
-            stats:meta&&Array.isArray(meta.stats)?meta.stats.slice():null
+            swordId:Number(data012().sword)||0
         };
     }catch(error){}
     let enemyInfo018=null;
@@ -1090,47 +1486,82 @@ window.artsBack018=function(){
                 hp:Math.round(boss.hp),
                 max:Math.round(boss.max),
                 phase:boss.phase,
-                x:Math.round(boss.x),
-                y:Math.round(boss.y),
-                specialCD:Math.round(boss.specialCD06*10)/10,
                 resistant:boss.resistant
             }:null
         };
     }catch(error){}
+    let myth=null;
+    try{
+        const st=state011();
+        myth={
+            charges:Array.isArray(st.mythics)?st.mythics.slice():[],
+            equipped:st.mythic
+        };
+    }catch(error){}
     return {
-        version:"0.18.0-alpha.1",
-        title:"ABYSSAL WINGS",
-        form:form018.active?
-            Math.round(form018.time*10)/10:
-            0,
-        formDuration:form018.max,
-        flight:{
-            active:fly018.active,
-            fuel:Math.round(fly018.fuel),
-            hold:fly018.hold
-        },
-        companion:{
-            hasEgg:has(6),
-            shots:companion018.shots,
-            x:Math.round(companion.x),
-            y:Math.round(companion.y)
-        },
+        version:"0.18.1-alpha.1",
+        form:form018.active?Math.round(form018.time*10)/10:0,
+        mythics:myth,
+        mythicCast:myth018.kind||null,
         tabs:tabs012.map(t=>t[0]),
-        removedTabs:REMOVED_TABS018.slice(),
-        oldFormsDisabled:true,
-        bossHazards:typeof bossHazards06!=="undefined"?
-            bossHazards06.length:
-            0,
+        bossHazards:typeof bossHazards06!=="undefined"?bossHazards06.length:0,
         player:player018,
         enemies:enemyInfo018,
         counters:Object.assign({},counters018),
         bootError:bootError018
     };
 };
+/* Отладочный доступ (F9 / консоль) */
+try{
+    window.artsBack018Dev={
+        grant:grantMythic018,
+        cast:castMythic018,
+        state(){
+            try{
+                return state011();
+            }catch(error){
+                return null;
+            }
+        },
+        rage(value=100){
+            try{
+                player.rage=clamp(Number(value)||0,0,100);
+                return player.rage;
+            }catch(error){
+                return null;
+            }
+        },
+        slay(){
+            try{
+                const b=enemies.find(e=>e.type==="boss"&&!e.dead);
+                if(!b)return false;
+                hit(b,9e9,0);
+                return true;
+            }catch(error){
+                return false;
+            }
+        },
+        boss(id=0){
+            try{
+                const e=spawnEnemy(
+                    "boss",
+                    player.x+150,
+                    player.y
+                );
+                if(e){
+                    e.bossID06=id;
+                    e.cd=.2;
+                    e.specialCD06=.2;
+                }
+                return !!e;
+            }catch(error){
+                return false;
+            }
+        }
+    };
+}catch(error){}
 }catch(error){
-    bootError018=error&&error.message?
-        error.message:
-        String(error);
+    bootError018=error&&error.message?error.message:String(error);
     try{
         console.error(TAG018,"Ошибка инициализации:",error);
     }catch(inner){}
@@ -1142,7 +1573,7 @@ try{
     }
 }catch(error){}
 console.info(
-    "%c ABYSS KNIGHT 0.18 — ABYSSAL WINGS ",
+    "%c ABYSS KNIGHT 0.18.1 — ABYSSAL WINGS ",
     "background:#1b1430;color:#9fe6ff;padding:15px;"+
     "border:1px solid #ff7d9a;font-weight:bold"
 );
