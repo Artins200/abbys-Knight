@@ -33,6 +33,18 @@
 
     let qualityTimer = 0;
 
+    /* 0.21: состояние полёта для позы «клинок вниз» и приземления */
+    const airState019 = {
+
+        air:false,
+
+        airT:0,
+
+        landT:0,
+
+        fall:false
+    };
+
     function getData() {
         /* Прыжок-телепорт: считаем визуальную точку так же,
            как это делал старый drawPlayer, чтобы новый рыцарь
@@ -137,6 +149,12 @@
                 !(player.jump > 0) &&
                 !castle &&
                 player.vy < -90,
+
+            airT: airState019.airT,
+
+            landT: airState019.landT,
+
+            falling: airState019.fall,
 
             transformed:
                 Boolean(
@@ -259,6 +277,46 @@
                                 );
                         }
                     }
+                }
+
+                const vy019 = Number(player.vy) || 0;
+
+                const teleport019 = Number(player.jump) > 0;
+
+                const airborne019 = teleport019 || Math.abs(vy019) > 55;
+
+                if (airborne019) {
+
+                    airState019.air = true;
+
+                    airState019.airT += dt;
+
+                    airState019.landT = 0;
+
+                    airState019.fall = vy019 > 110;
+
+                } else {
+
+                    if (airState019.air) {
+
+                        airState019.landT = .3;
+                    }
+
+                    airState019.air = false;
+
+                    airState019.airT = 0;
+
+                    airState019.fall = false;
+                }
+
+                if (airState019.landT > 0) {
+
+                    airState019.landT = Math.max(
+
+                        0,
+
+                        airState019.landT - dt
+                    );
                 }
 
                 E.pipeline.update(

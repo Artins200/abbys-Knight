@@ -723,9 +723,9 @@ function power018(){
 function bossHealth018(region){
     const regionScale=Math.max(0,Number(region)||0);
     return Math.round(
-        760+
-        regionScale*240+
-        power018()*46
+        900+
+        regionScale*300+
+        power018()*56
     );
 }
 function scaleBoss018(e){
@@ -1257,16 +1257,16 @@ prepareEnemy011=function(e){
     const elite=e.elite;
     /* мягкая адаптация: +сила игрока, но с потолком */
     const adaptive=Math.min(
-        .35,
-        power018()*.012
+        .5,
+        power018()*.016
     );
     const scale=boss
         ?1
-        :1+region07*.045+adaptive+(elite?.1:0);
+        :1.08+region07*.07+adaptive+(elite?.14:0);
     const ratio=e.max>0?e.hp/e.max:1;
     e.max=Math.ceil(e.max*scale);
     e.hp=Math.max(1,Math.round(e.max*ratio));
-    e.speed*=1.03+region07*.02;
+    e.speed*=1.05+region07*.028;
     if(region07===0&&!boss){
         e.shield=(e.shield||0)+Math.ceil(e.max*.06);
     }
@@ -1380,8 +1380,27 @@ function bossCadence018(){
     try{
         for(const e of enemies){
             if(e.dead||e.type!=="boss")continue;
-            const cap=e.phase===2?1.15:1.6;
+            const cap=e.phase===2?1.0:1.4;
             if(e.cd>cap)e.cd=cap;
+        }
+    }catch(error){}
+}
+/* 0.21: враги бьют ощутимее (мягко, чтобы не «перекрутить») */
+try{
+    if(typeof hurt==="function"){
+        const OLD_HURT018=hurt;
+        hurt=function(amount,...rest){
+            const scaled=Math.max(1,Math.round((Number(amount)||0)*1.18));
+            return OLD_HURT018.call(this,scaled,...rest);
+        };
+        window.__OLD_HURT018=OLD_HURT018;
+    }
+}catch(error){}
+function pressure018(dt){
+    try{
+        for(const e of enemies){
+            if(e.dead||e.type==="boss")continue;
+            if(e.cd>0)e.cd=Math.max(0,e.cd-dt*.14);
         }
     }catch(error){}
 }
@@ -1390,6 +1409,7 @@ update=function(dt){
     disableOldForms018();
     hygiene018();
     bossCadence018();
+    pressure018(dt);
     if(bossUI018.intro>0){
         bossUI018.intro=Math.max(0,bossUI018.intro-dt);
     }
@@ -1578,7 +1598,7 @@ function decorate018(){
         const subtitle018=document.querySelector(".subtitle06");
         if(subtitle018)subtitle018.textContent="ABYSSAL WINGS";
         const version018=document.querySelector(".version06");
-        if(version018)version018.textContent="ARTSBACK · 0.20";
+        if(version018)version018.textContent="ARTSBACK · 0.21";
         document.title="Abyss Knight — Abyssal Wings";
     }catch(error){}
 }
@@ -1639,7 +1659,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.20.0-alpha.1",
+        version:"0.21.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,
@@ -1714,7 +1734,7 @@ try{
     }
 }catch(error){}
 console.info(
-    "%c ABYSS KNIGHT 0.20 — ABYSSAL WINGS ",
+    "%c ABYSS KNIGHT 0.21 — ABYSSAL WINGS ",
     "background:#1b1430;color:#9fe6ff;padding:15px;"+
     "border:1px solid #ff7d9a;font-weight:bold"
 );

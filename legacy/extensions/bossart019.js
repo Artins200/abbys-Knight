@@ -451,116 +451,232 @@
         }
     }
 
-    /* ---------- 2. ПАЛАЧ ПЕХЛА ---------- */
+    /* ---------- 2. ПАЛАЧ ПЕХЛА — рыцарь-чемпион замка ---------- */
 
     function drawAshLord019(e, x, y, p){
         const phase2 = e.phase === 2;
-        const cfg = {
-            dark:phase2 ? "#2c1a17" : "#2b2420",
-            mid:phase2 ? "#4a2a20" : "#453a33",
-            light:phase2 ? "#7a4028" : "#6d5c4f",
-            trim:"#8c6a34",
-            trim2:"#d8a153",
-            plate:phase2 ? "#5b3126" : "#554740"
-        };
-        const ember = phase2 ? "#ff7a2f" : "#e0642a";
-        const emberGlow = phase2 ? "#ff6a2644" : "#ff7a2f22";
 
-        /* пепельный плащ с рваным краем */
-        for(let i = 0; i < 22; i++){
-            const w = 13 + i * .85 + Math.sin(p.t * 2.4 + i * .4) * (1 + i * .2);
-            const torn = i > 16 && i % 3 === 0;
-            box(-w, -70 + i, w * 2, 1, torn ? "#12100e" : (i % 6 === 0 ? "#2a211c" : "#1c1714"));
-            box(-w + 2, -70 + i, 4, 1, "#332a24");
+        /* сталь как у игрока, но темнее и в замковых цветах */
+        const steelD = phase2 ? "#242a3a" : "#2b3244";
+        const steelM = phase2 ? "#3d475e" : "#47526b";
+        const steelL = phase2 ? "#5d6b88" : "#6b7896";
+        const edge = phase2 ? "#8fa0bd" : "#a7b4cc";
+
+        const clothD = phase2 ? "#6b1f2a" : "#5c1b24";
+        const clothM = phase2 ? "#8f2b34" : "#7a232c";
+        const clothL = phase2 ? "#b8404a" : "#a02f39";
+
+        const gold = "#c08a3e";
+        const goldL = "#f0c477";
+        const ember = phase2 ? "#ff7a2f" : "#e0642a";
+        const emberGlow = phase2 ? "#ff6a2655" : "#ff7a2f22";
+
+        const sway = Math.sin(p.t * 2.1) * 1.6;
+
+        /* рваный плащ */
+        for(let i = 0; i < 26; i++){
+            const k = i / 26;
+            const w = 13 + i * .82 + Math.sin(p.t * 2.3 + i * .35) * (1 + i * .2) + sway * k;
+            const torn = i > 19 && i % 3 === 0;
+            box(-w, -74 + i, w * 2, 1, torn ? "#100e0c" : (i % 6 === 0 ? "#241d17" : "#1a1512"));
+            box(-w + 2, -74 + i, 5, 1, "#2f2620");
         }
 
-        G05(c, 0, -48, 56, emberGlow);
+        G05(c, 0, -50, 54, emberGlow);
 
-        humanoidLegs(cfg, p.step);
-        humanoidTorso(cfg);
-
-        /* угольные трещины */
-        const cracks = [
-            [-6, -61, 1, 6], [-4, -55, 1, 5], [2, -58, 1, 7], [5, -50, 1, 5], [-1, -47, 1, 4]
-        ];
-        cracks.forEach((cr, i)=>{
-            box(cr[0], cr[1], cr[2], cr[3], ember);
-            box(cr[0] - 1, cr[1] + 2, 1, 2, "#ffd08a");
-            if(i % 2 === 0)G05(c, cr[0], cr[1] + 3, 9, emberGlow);
-        });
-
-        humanoidPauldrons(cfg, p.swing);
-
-        /* правая рука с топором на плече */
-        c.save();
-        c.translate(-16, -60);
-        c.rotate(.55 + p.swing * .5);
-
-        box(-10, 0, 10, 20, IN);
-        box(-9, 1, 8, 18, cfg.mid);
-        box(-9, 1, 3, 16, cfg.light);
-        box(-3, 2, 2, 15, cfg.dark);
-        box(-9, 18, 8, 7, IN);
-        box(-8, 19, 6, 5, cfg.dark);
-
-        c.restore();
-
-        /* левая рука: держит древко */
-        c.save();
-        c.translate(16, -60);
-        c.rotate(-.62 + p.swing * 1.7);
-
-        box(0, 0, 10, 20, IN);
-        box(1, 1, 8, 18, cfg.mid);
-        box(1, 1, 3, 16, cfg.light);
-        box(7, 2, 2, 15, cfg.dark);
-        box(1, 18, 8, 7, IN);
-        box(2, 19, 6, 5, cfg.dark);
-
-        /* древко */
-        box(3, -34, 5, 62, IN);
-        box(4, -33, 3, 60, "#3a2416");
-        box(5, -33, 1, 60, "#6b4426");
-        box(4, -14, 3, 3, cfg.trim);
-
-        /* лезвие-полумесяц */
-        c.translate(5, -30);
-
-        P05(c, [
-            0, 0, 14, -8, 20, -18, 26, -8, 24, 6, 16, 12, 4, 10
-        ], IN);
-        P05(c, [
-            2, 0, 14, -6, 19, -14, 23, -6, 21, 4, 15, 9, 5, 8
-        ], phase2 ? "#7a4a38" : "#93826c");
-        P05(c, [3, -5, 14, -10, 18, -13, 16, -4, 5, 0], "#cdc1aa");
-        P05(c, [6, 2, 20, 0, 19, 5, 15, 8, 6, 7], "#5c5145");
-        L05(c, 4, -1, 18, -9, ember, 1);
-
-        c.restore();
-
-        humanoidHead(cfg, {
-            eye:ember,
-            eyeGlow:emberGlow,
-            visor:"#231a15",
-            skin:cfg.mid,
-            mouth:false
-        });
-
-        /* рогатый шлем */
+        /* ноги */
         for(const side of [-1, 1]){
             c.save();
             c.scale(side, 1);
-            P05(c, [5, -86, 12, -92, 16, -104, 9, -96, 4, -90], IN);
-            P05(c, [6, -87, 12, -93, 14, -100, 9, -95, 5, -90], cfg.trim);
-            L05(c, 7, -88, 11, -95, cfg.trim2, 1);
+
+            const st = Math.round(p.step * side * 2);
+
+            box(3 + st, -40, 12, 13, IN);      /* бедро */
+            box(4 + st, -39, 10, 11, steelM);
+            box(4 + st, -39, 3, 10, steelL);
+            box(11 + st, -38, 2, 9, steelD);
+
+            box(3 + st, -29, 12, 6, IN);       /* колено */
+            box(4 + st, -28, 10, 4, steelD);
+            box(4 + st, -28, 10, 1, edge);
+            P05(c, [8 + st, -30, 10 + st, -33, 12 + st, -29], steelL);
+
+            box(4 + st, -24, 10, 17, IN);      /* голень */
+            box(5 + st, -23, 8, 15, steelM);
+            box(5 + st, -23, 3, 14, steelL);
+            box(11 + st, -22, 2, 13, steelD);
+            box(5 + st, -17, 8, 2, clothL);
+            box(5 + st, -17, 8, 1, gold);
+
+            box(2 + st, -8, 14, 8, IN);        /* сапог */
+            box(3 + st, -7, 12, 6, steelD);
+            box(3 + st, -7, 12, 2, steelM);
+            box(4 + st, -4, 10, 1, edge);
+
             c.restore();
         }
 
-        /* угольные искры */
+        /* торс-кираса */
+        box(-14, -50, 28, 13, IN);
+        box(-13, -49, 26, 11, steelM);
+        box(-13, -49, 9, 10, steelL);
+        box(9, -48, 4, 9, steelD);
+
+        box(-15, -68, 30, 20, IN);
+        box(-14, -67, 28, 18, steelM);
+        box(-14, -67, 9, 17, steelL);
+        box(10, -66, 4, 16, steelD);
+
+        /* нагрудная пластина с гербом */
+        box(-10, -64, 20, 14, metalPlate019(steelD, steelM));
+        box(-9, -63, 18, 12, steelD);
+        box(-9, -63, 18, 2, edge);
+        box(-8, -58, 16, 1, IN);
+
+        /* герб: башня */
+        box(-3, -60, 6, 6, gold);
+        box(-3, -60, 2, 2, goldL);
+        box(1, -60, 2, 2, goldL);
+        box(-2, -56, 4, 2, clothL);
+        box(-1, -54, 2, 1, goldL);
+
+        /* пояс */
+        box(-14, -52, 28, 5, IN);
+        box(-13, -51, 26, 3, clothM);
+        box(-13, -51, 26, 1, gold);
+        box(-4, -53, 8, 6, gold);
+        box(-3, -52, 6, 4, goldL);
+        box(-1, -51, 2, 2, clothL);
+
+        /* табард */
+        box(-8, -47, 16, 20, IN);
+        box(-7, -46, 14, 19, clothM);
+        box(-7, -46, 5, 18, clothL);
+        box(4, -45, 3, 17, clothD);
+        box(-7, -30, 14, 2, gold);
         for(let i = 0; i < 5; i++){
-            const a = p.t * 1.6 + i * 1.4;
-            box(Math.cos(a) * 22, -52 + Math.sin(a * 1.3) * 18, 2, 2, ember);
+            P05(c, [-7 + i * 3.2, -28, -5.4 + i * 3.2, -23, -3.8 + i * 3.2, -28], clothM);
         }
+
+        /* плечи */
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+            c.translate(0, -p.swing * 1.4);
+
+            box(12, -74, 16, 15, IN);
+            box(13, -73, 14, 13, steelM);
+            box(13, -73, 14, 4, steelL);
+            box(13, -63, 14, 3, steelD);
+            box(14, -71, 12, 1, edge);
+            box(13, -70, 14, 1, gold);
+
+            /* второй слой пластин */
+            box(14, -61, 12, 6, IN);
+            box(15, -60, 10, 4, steelM);
+            box(15, -60, 10, 1, steelL);
+
+            /* шип */
+            P05(c, [16, -74, 21, -86, 26, -74], IN);
+            P05(c, [17, -74, 21, -83, 25, -74], steelM);
+            P05(c, [19, -75, 21, -81, 23, -75], steelL);
+
+            c.restore();
+        }
+
+        /* руки держат меч перед собой */
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+
+            box(9, -62, 9, 16, IN);
+            box(10, -61, 7, 14, steelM);
+            box(10, -61, 2, 13, steelL);
+            box(16, -60, 2, 12, steelD);
+            box(10, -54, 7, 2, gold);
+
+            /* предплечье к центру */
+            box(4, -50, 8, 12, IN);
+            box(5, -49, 6, 10, steelM);
+            box(5, -49, 2, 9, steelL);
+
+            /* кулак на рукояти */
+            box(2, -42, 7, 7, IN);
+            box(3, -41, 5, 5, steelD);
+            box(3, -41, 5, 1, steelL);
+
+            c.restore();
+        }
+
+        /* рукоять и клинок вниз */
+        box(-1, -56, 3, 16, "#2b1c14");
+        box(0, -56, 1, 16, gold);
+        box(-6, -41, 13, 3, IN);
+        box(-5, -41, 11, 2, gold);
+        box(-5, -41, 11, 1, goldL);
+        box(-1, -39, 3, 4, "#3a2416");
+
+        for(let i = 0; i < 34; i++){
+            const k = i / 34;
+            const w = Math.round(6 - k * 3.6);
+            const yy = -35 + i;
+            box(-w, yy, w * 2, 1, IN);
+            box(-w + 1, yy, w * 2 - 2, 1, i % 9 === 6 ? edge : steelL);
+            box(-w + 1, yy, Math.max(1, w - 2), 1, "#cdd7e8");
+            box(w - 2, yy, 1, 1, steelD);
+            if(i > 4 && i < 30 && i % 6 === 0){
+                box(-1, yy, 2, 1, ember);
+            }
+        }
+        box(-1, 1, 3, 3, "#eef4ff");
+
+        /* эмблема-искры на клинке */
+        G05(c, 0, -20, 22, emberGlow);
+
+        /* шлем */
+        box(-8, -86, 16, 14, IN);
+        box(-7, -85, 14, 12, steelM);
+        box(-7, -85, 4, 11, steelL);
+        box(5, -84, 2, 10, steelD);
+
+        /* визор */
+        box(-6, -81, 12, 5, "#151118");
+        box(-6, -81, 12, 1, steelD);
+        box(-5, -79, 4, 2, ember);
+        box(1, -79, 4, 2, ember);
+        G05(c, -3, -78, 12, emberGlow);
+        G05(c, 3, -78, 12, emberGlow);
+
+        /* гребень-плюмаж: веер перьев */
+        for(let i = -2; i <= 2; i++){
+            const h = 14 - Math.abs(i) * 4;
+            P05(c, [
+                i * 2.2 - 1.4, -87,
+                i * 3.4 + Math.sin(p.t * 2 + i) * 1.2, -87 - h,
+                i * 2.2 + 1.4, -87
+            ], i === 0 ? "#e0606b" : (Math.abs(i) === 1 ? "#b8404a" : "#7a232c"));
+        }
+        box(-8, -87, 16, 2, gold);
+
+        /* рога */
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+            P05(c, [5, -86, 12, -90, 17, -102, 10, -93, 4, -89], IN);
+            P05(c, [6, -87, 12, -91, 15, -99, 10, -92, 5, -89], steelM);
+            L05(c, 7, -88, 12, -95, edge, 1);
+            c.restore();
+        }
+
+        /* угли */
+        for(let i = 0; i < 6; i++){
+            const a = p.t * 1.5 + i * 1.2;
+            box(Math.cos(a) * (16 + (i % 3) * 5), -56 + Math.sin(a * 1.3) * 20, 2, 2, ember);
+        }
+    }
+
+    function metalPlate019(dark, mid){
+        return mid;
     }
 
     /* ---------- 3. КОРОЛЕВА ИНЕЯ ---------- */
@@ -788,7 +904,7 @@
 
         try{
             c.translate(x, y);
-            c.scale(1.16, 1.16);
+            c.scale(1.24, 1.24);
             c.translate(-x, -y);
 
             c.translate(x, y + Math.round(p.breathe * .7 - p.step * 1.4));

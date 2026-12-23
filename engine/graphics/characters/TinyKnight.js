@@ -1156,7 +1156,7 @@ function ghosts(c,d,p){
 ===================================================== */
 
 function drawKnight(c,d,p){
-    const a=getAttack(d,p);
+    let a=getAttack(d,p);
     ghosts(c,d,p);
     /* Прыжок: дуга (телепорт) и обычный физический прыжок */
     const leap=d.jumping>0
@@ -1165,7 +1165,22 @@ function drawKnight(c,d,p){
     const rise=d.physicsJump
         ?Math.min(1,Math.abs(d.vy||0)/420)
         :0;
-    const air=Math.max(leap,rise);
+    const vyAir=Math.min(1,Math.abs(d.vy||0)/340);
+    const airT=Number(d.airT)||0;
+    const landT=Number(d.landT)||0;
+    const air=Math.max(leap,rise,airT>0?vyAir:.0);
+    /* Поза «клинок вниз» в полёте и «воткнул меч» при приземлении */
+    const dive=air>.15||airT>.02;
+    const planting=landT>0;
+    const plantK=planting?Math.min(1,landT/.3):0;
+    if(dive||planting){
+        a={
+            angle:PI/2-(dive?.22:.3),
+            extension:11+plantK*2,
+            power:.3,
+            plunge:true
+        };
+    }
     c.translate(
         Math.round(d.x),
         Math.round(d.y)
@@ -1210,7 +1225,15 @@ function drawKnight(c,d,p){
     c.save();
     c.scale(d.facing,1);
     const idle=(air>0?0:(p.idle||0));
-    if(air>0){
+    if(dive){
+        /* «клинок вниз»: колени поджаты, тело в наклоне */
+        leg(c,-1,-0.55*air);
+        leg(c,1,0.85*air);
+    }else if(planting){
+        /* приземление: широкая стойка на одном колене */
+        leg(c,-1,-0.75*plantK);
+        leg(c,1,1.15*plantK);
+    }else if(air>0){
         /* поджатые ноги в полёте */
         leg(c,-1,-0.35*air);
         leg(c,1,0.55*air);
@@ -1249,13 +1272,15 @@ function drawKnight(c,d,p){
         hurt*.09+
         dash*.08-
         bounce*.025-
-        air*.07;
+        air*.07+
+        plantK*.16;
     const squashY=
         1-
         hurt*.10-
         dash*.07+
         bounce*.035+
-        air*.10;
+        air*.10-
+        plantK*.15;
 
     const lean=
 
@@ -1280,6 +1305,13 @@ function drawKnight(c,d,p){
 
     c.scale(squashX,squashY);
 
+    /* наклон корпуса в пикировании */
+    if(dive){
+        c.translate(0,-11);
+        c.rotate(d.facing*.2*air);
+        c.translate(0,11);
+    }
+
     const behind=
 
         Math.sin(
@@ -1288,7 +1320,8 @@ function drawKnight(c,d,p){
 
     if(behind){
 
-        weapon(c,d,p,a);
+        if(dive||planting)weaponPlunge(c,d,p,plantK);
+        else weapon(c,d,p,a);
     }
 
     c.save();
@@ -1319,8 +1352,80 @@ function drawKnight(c,d,p){
 
     if(!behind){
 
-        weapon(c,d,p,a);
+        if(dive||planting)weaponPlunge(c,d,p,plantK);
+        else weapon(c,d,p,a);
     }
+
+    /* след скорости при падении и ударная волна при посадке */
+    if(dive&&d.falling){
+        c.save();
+        c.globalAlpha*=.5;
+        for(let i=0;i<3;i++){
+            const sx=(i-1)*5+Math.sin(p.time*18+i)*1.2;
+            const h=9+((p.time*30+i*7)%9);
+            L(c,sx,-24-h,sx,-22,"#cfe3ff",1);
+        }
+        c.restore();
+    }
+
+    if(planting){
+        c.save();
+        c.globalAlpha*=plantK*.8;
+        c.fillStyle="#ffe9b8";
+        c.beginPath();
+        c.ellipse(0,0,9+plantK*7,2.4+plantK*1.6,0,0,TAU);
+        c.fill();
+        c.restore();
+    }
+}
+
+/* =====================================================
+   PLUNGE SWORD (клинок вниз: прыжок и приземление)
+===================================================== */
+
+function weaponPlunge(c,d,p,plant){
+    const w=swords[d.sword]||swords[0];
+    const gx=Math.round(d.facing*3);
+    const gy=-9;
+    const tip=13+Math.round(plant*5);
+    const len=tip-gy;
+
+    c.save();
+
+    /* рукоять в кулаках */
+    B(c,gx-1,gy-5,3,3,"#ebaf52");
+    B(c,gx-1,gy-2,3,4,"#966735");
+    B(c,gx-1,gy-2,1,4,"#6b4a2a");
+    B(c,gx-4,gy+2,9,3,"#161526");
+    B(c,gx-3,gy+2,7,2,"#ebaf52");
+    B(c,gx-3,gy+2,7,1,"#fff0c0");
+
+    /* клинок, сужающийся к острию */
+    for(let i=0;i<len;i++){
+        const k=i/len;
+        const width=Math.max(2,Math.round(w[5]+1-k*1.4));
+        const y=gy+3+i;
+        const x=gx-Math.round(width/2)+Math.round(plant*1.2*k);
+        B(c,x,y,width,1,"#111628");
+        B(c,x+1,y,width-2,1,"#cfd8ea");
+        B(c,x+1,y,1,1,"#eef4ff");
+        if(width>3)B(c,x+width-2,y,1,1,"#8e9cb8");
+    }
+
+    /* остриё */
+    B(c,gx-1,tip,3,2,"#eef4ff");
+
+    /* свечение при посадке */
+    if(plant>0){
+        c.globalAlpha*=plant;
+        c.fillStyle="#ffe9b8";
+        c.beginPath();
+        c.ellipse(gx,tip+1,4+plant*4,1.4+plant*1.2,0,0,TAU);
+        c.fill();
+        c.globalAlpha/=.9;
+    }
+
+    c.restore();
 }
 
 /* =====================================================
