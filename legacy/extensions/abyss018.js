@@ -1578,7 +1578,7 @@ function decorate018(){
         const subtitle018=document.querySelector(".subtitle06");
         if(subtitle018)subtitle018.textContent="ABYSSAL WINGS";
         const version018=document.querySelector(".version06");
-        if(version018)version018.textContent="ARTSBACK · 0.19";
+        if(version018)version018.textContent="ARTSBACK · 0.20";
         document.title="Abyss Knight — Abyssal Wings";
     }catch(error){}
 }
@@ -1639,7 +1639,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.19.0-alpha.1",
+        version:"0.20.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,
@@ -1714,7 +1714,7 @@ try{
     }
 }catch(error){}
 console.info(
-    "%c ABYSS KNIGHT 0.19 — ABYSSAL WINGS ",
+    "%c ABYSS KNIGHT 0.20 — ABYSSAL WINGS ",
     "background:#1b1430;color:#9fe6ff;padding:15px;"+
     "border:1px solid #ff7d9a;font-weight:bold"
 );

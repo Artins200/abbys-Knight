@@ -3010,7 +3010,7 @@ input:focus{
 
         version: "2.0.0-stage.1",
 
-        gameVersion: "0.19.0-alpha.1",
+        gameVersion: "0.20.0-alpha.1",
 
         startedAt: performance.now(),
 
@@ -11998,7 +11998,7 @@ console.info(
                         boot();
                     }
 
-                })("0.19.0-alpha.1");
+                })("0.20.0-alpha.1");
 </script>
 <script>
 (function networkClient014(){
@@ -15613,7 +15613,7 @@ if(document.readyState==="loading"){
 
 </script>
 <script>
-window.AB_BUILD={"version":"0.19.0-alpha.1","safe":false,"builtAt":"2026-12-23T16:34:35.713Z","architecture":"REBORN-1"};
+window.AB_BUILD={"version":"0.20.0-alpha.1","safe":false,"builtAt":"2026-12-23T17:11:23.026Z","architecture":"REBORN-1"};
 (function runtimeMonitor(){
 
     "use strict";
@@ -70269,7 +70269,7 @@ function decorate018(){
         const subtitle018=document.querySelector(".subtitle06");
         if(subtitle018)subtitle018.textContent="ABYSSAL WINGS";
         const version018=document.querySelector(".version06");
-        if(version018)version018.textContent="ARTSBACK · 0.19";
+        if(version018)version018.textContent="ARTSBACK · 0.20";
         document.title="Abyss Knight — Abyssal Wings";
     }catch(error){}
 }
@@ -70330,7 +70330,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.19.0-alpha.1",
+        version:"0.20.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,
@@ -70405,10 +70405,1524 @@ try{
     }
 }catch(error){}
 console.info(
-    "%c ABYSS KNIGHT 0.19 — ABYSSAL WINGS ",
+    "%c ABYSS KNIGHT 0.20 — ABYSSAL WINGS ",
     "background:#1b1430;color:#9fe6ff;padding:15px;"+
     "border:1px solid #ff7d9a;font-weight:bold"
 );
+})();
+
+
+/* ============================================================
+   ABYSS KNIGHT 0.19 — AUDIO LAYER
+   ------------------------------------------------------------------
+   Музыка (HTMLAudio, потоково, без раздувания памяти):
+     · Pixel Path      — меню
+     · Битва в замке   — игра
+   Кроссфейд, приглушение на паузе, M — выключить/включить.
+   SFX удара: сэмпл hard punch через биткрашер + высокий питч —
+   звучит «пиксельно» и по-игрушечному.
+   Всё в try/catch: если браузер не даёт WebAudio, игра работает как раньше.
+   ============================================================ */
+(function(){
+    "use strict";
+
+    const VERSION019_AUDIO = "0.19-audio";
+
+    if(window.__abyssAudio019)return;
+    window.__abyssAudio019 = true;
+
+    const AC = window.AudioContext || window.webkitAudioContext;
+
+    const MUSIC_SRC = {
+        menu:["audio/menu.mp3", "game/audio/menu.mp3", "/game/audio/menu.mp3"],
+        battle:["audio/battle.mp3", "game/audio/battle.mp3", "/game/audio/battle.mp3"]
+    };
+
+    const SFX_SRC = {
+        hit:["audio/hit.mp3", "game/audio/hit.mp3", "/game/audio/hit.mp3"]
+    };
+
+    const VOLUME = {
+        menu:.34,
+        battle:.40,
+        duck:.35,
+        sfx:.55
+    };
+
+    const audio019 = {
+        ctx:null,
+        sfxBus:null,
+        buffers:{},
+        errors:[],
+        muted:false,
+        started:false,
+        track:"",
+        wanted:"",
+        ducked:false,
+        lastHit:-1,
+        elements:{}
+    };
+
+    window.artsAudio019 = audio019;
+
+    function fail019(where, error){
+        if(audio019.errors.length < 8){
+            audio019.errors.push(where + ": " + (error && error.message || error));
+        }
+    }
+
+    /* ---------- WebAudio: только для эффектов ---------- */
+
+    function context019(){
+        if(audio019.ctx)return audio019.ctx;
+
+        if(!AC)return null;
+
+        try{
+            const ctx = new AC();
+            const sfx = ctx.createGain();
+
+            sfx.gain.value = VOLUME.sfx;
+            sfx.connect(ctx.destination);
+
+            audio019.ctx = ctx;
+            audio019.sfxBus = sfx;
+        }catch(error){
+            fail019("context", error);
+        }
+
+        return audio019.ctx;
+    }
+
+    function muted019(){
+        let gameSound = true;
+
+        try{
+            gameSound = meta.sound !== false;
+        }catch(error){}
+
+        return audio019.muted || !gameSound;
+    }
+
+    function loadHitBuffer019(){
+        const ctx = context019();
+
+        if(!ctx || audio019.buffers.hit || audio019.pendingHit)return;
+
+        const job = (async()=>{
+            for(const url of SFX_SRC.hit){
+                try{
+                    const response = await fetch(url, {cache:"force-cache"});
+
+                    if(!response.ok)continue;
+
+                    const raw = await response.arrayBuffer();
+
+                    const buffer = await new Promise((resolve, reject)=>{
+                        const result = ctx.decodeAudioData(raw, resolve, reject);
+
+                        if(result && result.then)result.then(resolve, reject);
+                    });
+
+                    audio019.buffers.hit = buffer;
+
+                    return buffer;
+                }catch(error){
+                    fail019("load " + url, error);
+                }
+            }
+
+            return null;
+        })();
+
+        audio019.pendingHit = job;
+    }
+
+    /* ---------- музыка ---------- */
+
+    function elementFor019(name){
+        if(audio019.elements[name])return audio019.elements[name];
+
+        if(typeof Audio !== "function")return null;
+
+        try{
+            const el = new Audio();
+
+            el.src = MUSIC_SRC[name][0];
+            el.loop = true;
+            el.preload = "auto";
+            el.volume = 0;
+
+            el.addEventListener("error", ()=>{
+                /* запасные пути, если корень сайта другой */
+                const list = MUSIC_SRC[name];
+                const current = el.getAttribute("src") || "";
+
+                const index = list.findIndex(url=>current.indexOf(url) >= 0);
+
+                if(index >= 0 && index + 1 < list.length){
+                    el.src = list[index + 1];
+                    el.load();
+
+                    if(audio019.started)playElement019(el);
+                }
+            });
+
+            audio019.elements[name] = el;
+
+            return el;
+        }catch(error){
+            fail019("audio element " + name, error);
+
+            return null;
+        }
+    }
+
+    function playElement019(el){
+        try{
+            const promise = el.play();
+
+            if(promise && promise.catch)promise.catch(error=>fail019("play", error));
+        }catch(error){
+            fail019("play sync", error);
+        }
+    }
+
+    function musicTarget019(name){
+        if(muted019())return 0;
+
+        if(audio019.track !== name)return 0;
+
+        const base = VOLUME[name] || .35;
+
+        return audio019.ducked ? base * VOLUME.duck : base;
+    }
+
+    function tickMusic019(){
+        const menu = elementFor019("menu");
+        const battle = elementFor019("battle");
+
+        if(!menu || !battle)return;
+
+        const smooth = .16;
+
+        [[menu, "menu"], [battle, "battle"]].forEach(([el, name])=>{
+            const target = musicTarget019(name);
+            const next = el.volume + (target - el.volume) * smooth;
+
+            try{
+                el.volume = Math.max(0, Math.min(1, next < .004 ? 0 : next));
+            }catch(error){}
+        });
+    }
+
+    function setTrack019(name){
+        if(!name || audio019.track === name)return;
+
+        audio019.track = name;
+
+        const el = elementFor019(name);
+
+        if(el && audio019.started)playElement019(el);
+    }
+
+    /* ---------- состояние игры ---------- */
+
+    function gameMode019(){
+        try{
+            if(typeof mode !== "undefined" && mode)return mode;
+        }catch(error){}
+
+        return "menu";
+    }
+
+    function gamePanel019(){
+        try{
+            if(typeof panel !== "undefined" && panel)return panel;
+        }catch(error){}
+
+        return "";
+    }
+
+    function sync019(){
+        if(!audio019.started)return;
+
+        const playing = gameMode019() === "play";
+
+        setTrack019(playing ? "battle" : "menu");
+
+        audio019.ducked = playing && gamePanel019() !== "";
+
+        tickMusic019();
+    }
+
+    function unlock019(){
+        const ctx = context019();
+
+        if(ctx){
+            try{
+                if(ctx.state === "suspended")ctx.resume();
+            }catch(error){
+                fail019("resume", error);
+            }
+        }
+
+        loadHitBuffer019();
+
+        if(audio019.started)return;
+
+        audio019.started = true;
+
+        audio019.wanted = gameMode019() === "play" ? "battle" : "menu";
+
+        audio019.track = audio019.wanted;
+
+        ["menu", "battle"].forEach(name=>{
+            const el = elementFor019(name);
+
+            if(el)playElement019(el);
+        });
+
+        sync019();
+    }
+
+    ["pointerdown", "keydown", "touchstart"].forEach(type=>{
+        window.addEventListener(type, unlock019, {passive:true});
+    });
+
+    document.addEventListener("visibilitychange", ()=>{
+        const ctx = audio019.ctx;
+
+        if(ctx){
+            try{
+                if(document.hidden)ctx.suspend();
+                else ctx.resume();
+            }catch(error){}
+        }
+
+        Object.values(audio019.elements).forEach(el=>{
+            try{
+                if(document.hidden)el.pause();
+                else if(audio019.started)playElement019(el);
+            }catch(error){}
+        });
+    });
+
+    window.addEventListener("keydown", event=>{
+        if(event.code !== "KeyM")return;
+
+        if(event.ctrlKey || event.metaKey || event.altKey)return;
+
+        audio019.muted = !audio019.muted;
+
+        tickMusic019();
+
+        try{
+            if(typeof notice === "function"){
+                notice(audio019.muted ? "Звук выключен (M)" : "Звук включён (M)", "#cbd6ea");
+            }
+        }catch(error){}
+    });
+
+    /* ---------- пиксельный удар ---------- */
+
+    function crushCurve019(bits){
+        const steps = Math.pow(2, Math.max(2, bits));
+        const curve = new Float32Array(1024);
+
+        for(let i = 0; i < 1024; i++){
+            const x = (i / 1023) * 2 - 1;
+
+            curve[i] = Math.round(x * steps) / steps;
+        }
+
+        return curve;
+    }
+
+    let CRUSH019 = null;
+
+    function playHit019(power){
+        const ctx = context019();
+
+        if(!ctx || !audio019.buffers.hit || muted019())return;
+
+        const now = ctx.currentTime;
+
+        if(now - audio019.lastHit < .035)return;
+
+        audio019.lastHit = now;
+
+        try{
+            const strength = Math.max(.35, Math.min(1.6, (power || 10) / 22));
+
+            const source = ctx.createBufferSource();
+
+            source.buffer = audio019.buffers.hit;
+
+            /* «игрушечный» питч + лёгкий разброс */
+            source.playbackRate.value = 1.45 + Math.random() * .35;
+
+            if(!CRUSH019)CRUSH019 = crushCurve019(5);
+
+            const crusher = ctx.createWaveShaper();
+
+            crusher.curve = CRUSH019;
+            crusher.oversample = "none";
+
+            const low = ctx.createBiquadFilter();
+
+            low.type = "lowpass";
+            low.frequency.value = 3400 + Math.random() * 1200;
+            low.Q.value = .7;
+
+            const high = ctx.createBiquadFilter();
+
+            high.type = "highpass";
+            high.frequency.value = 180;
+
+            const gain = ctx.createGain();
+            const peak = Math.min(1, .42 * strength);
+
+            gain.gain.setValueAtTime(.0001, now);
+            gain.gain.exponentialRampToValueAtTime(peak, now + .006);
+            gain.gain.exponentialRampToValueAtTime(.0001, now + .26);
+
+            source.connect(crusher);
+            crusher.connect(low);
+            low.connect(high);
+            high.connect(gain);
+            gain.connect(audio019.sfxBus);
+
+            source.start(now);
+            source.stop(now + .3);
+        }catch(error){
+            fail019("hit", error);
+        }
+    }
+
+    function noiseBuffer019(seconds){
+        const ctx = context019();
+
+        if(!ctx)return null;
+
+        const length = Math.max(1, Math.floor(ctx.sampleRate * seconds));
+        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+
+        for(let i = 0; i < length; i++){
+            data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+        }
+
+        return buffer;
+    }
+
+    let NOISE019 = null;
+
+    function playWhoosh019(up){
+        const ctx = context019();
+
+        if(!ctx || muted019())return;
+
+        try{
+            if(!NOISE019)NOISE019 = noiseBuffer019(.3);
+
+            if(!NOISE019)return;
+
+            const now = ctx.currentTime;
+            const source = ctx.createBufferSource();
+            const band = ctx.createBiquadFilter();
+            const gain = ctx.createGain();
+
+            source.buffer = NOISE019;
+
+            band.type = "bandpass";
+            band.Q.value = 1.1;
+            band.frequency.setValueAtTime(up ? 420 : 900, now);
+            band.frequency.exponentialRampToValueAtTime(up ? 1500 : 220, now + .22);
+
+            gain.gain.setValueAtTime(.0001, now);
+            gain.gain.exponentialRampToValueAtTime(up ? .11 : .09, now + .03);
+            gain.gain.exponentialRampToValueAtTime(.0001, now + .24);
+
+            source.connect(band);
+            band.connect(gain);
+            gain.connect(audio019.sfxBus);
+
+            source.start(now);
+            source.stop(now + .26);
+        }catch(error){
+            fail019("whoosh", error);
+        }
+    }
+
+    function playLand019(){
+        const ctx = context019();
+
+        if(!ctx || muted019())return;
+
+        try{
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.type = "square";
+            osc.frequency.setValueAtTime(190, now);
+            osc.frequency.exponentialRampToValueAtTime(70, now + .16);
+
+            gain.gain.setValueAtTime(.0001, now);
+            gain.gain.exponentialRampToValueAtTime(.14, now + .008);
+            gain.gain.exponentialRampToValueAtTime(.0001, now + .2);
+
+            osc.connect(gain);
+            gain.connect(audio019.sfxBus);
+
+            osc.start(now);
+            osc.stop(now + .22);
+        }catch(error){
+            fail019("land", error);
+        }
+    }
+
+    /* ---------- хуки в игру ---------- */
+
+    try{
+        if(typeof hit === "function"){
+            const OLD_HIT019 = hit;
+
+            hit = function(e, value){
+
+                try{
+                    if(e && !e.dead && e.type !== "dummy"){
+                        playHit019(value);
+                    }
+                }catch(error){}
+
+                return OLD_HIT019.apply(this, arguments);
+            };
+
+            window.__OLD_HIT019 = OLD_HIT019;
+        }
+    }catch(error){
+        fail019("hook hit", error);
+    }
+
+    window.artsBack019AudioPlayHit = playHit019;
+    window.artsBack019AudioWhoosh = playWhoosh019;
+    window.artsBack019AudioLand = playLand019;
+    window.artsBack019AudioUnlock = unlock019;
+    window.artsBack019AudioSync = sync019;
+    window.artsBack019AudioMute = value=>{
+        audio019.muted = value === undefined ? !audio019.muted : !!value;
+
+        tickMusic019();
+    };
+
+    /* тик: плавная громкость + переключение трека */
+    setInterval(()=>{
+        try{
+            sync019();
+        }catch(error){
+            fail019("sync", error);
+        }
+    }, 120);
+
+    try{
+        console.info("%c ABYSS AUDIO 0.19 ","background:#2a1b40;color:#ffd48a", VERSION019_AUDIO);
+    }catch(error){}
+})();
+
+
+/* ============================================================
+   ABYSS KNIGHT 0.19 — MOTION LAYER
+   ------------------------------------------------------------------
+   Эффекты прыжка: пыль на отталкивании, шлейф из силуэтов и искр в
+   воздухе, ударная волна и пыль при приземлении, тряска камеры.
+   Плюс звук взлёта/приземления.
+   ============================================================ */
+(function(){
+    "use strict";
+
+    const VERSION019_MOTION = "0.19-motion";
+
+    if(window.__abyssMotion019)return;
+    window.__abyssMotion019 = true;
+
+    const OLD_UPDATE019_MOTION = typeof update === "function" ? update : null;
+
+    const motion019 = {
+        air:false,
+        airTime:0,
+        maxFall:0,
+        trail:0,
+        ghost:0,
+        jumps:0,
+        lands:0
+    };
+
+    window.artsMotion019 = motion019;
+
+    function player019(){
+        try{
+            return player;
+        }catch(error){
+            return null;
+        }
+    }
+
+    function dust019(x, y, n, power, col){
+        try{
+            if(typeof burst === "function")burst(x, y, col || "#cfd6e6", n, power);
+        }catch(error){}
+    }
+
+    function ring019(x, y, r, col, life){
+        try{
+            if(typeof ring === "function")ring(x, y, r, col, life);
+        }catch(error){}
+    }
+
+    function shake019(value){
+        try{
+            if(typeof shake !== "undefined"){
+                shake = Math.max(shake || 0, value);
+            }
+        }catch(error){}
+    }
+
+    function ghost019(x, y){
+        try{
+            if(typeof effects !== "object")return;
+
+            effects.push({
+                type:"ghost",
+                x:x,
+                y:y,
+                life:.2,
+                max:.2
+            });
+        }catch(error){}
+    }
+
+    function whoosh019(up){
+        try{
+            if(window.artsBack019AudioWhoosh)window.artsBack019AudioWhoosh(up);
+        }catch(error){}
+    }
+
+    function land019(){
+        try{
+            if(window.artsBack019AudioLand)window.artsBack019AudioLand();
+        }catch(error){}
+    }
+
+    function trailColor019(p){
+        if(p && p.transformed)return "#ffd0a0";
+
+        return "#d8e8ff";
+    }
+
+    function tick019(dt){
+        const p = player019();
+
+        if(!p)return;
+
+        const vy = Number(p.vy) || 0;
+        const teleport = Number(p.jump) > 0;
+        const air = Math.abs(vy) > 70 || teleport;
+
+        if(air && !motion019.air){
+            /* отталкивание от земли */
+            motion019.jumps++;
+
+            dust019(p.x, p.y + 2, 10, 85, "#b9c6dc");
+            ring019(p.x, p.y + 2, 34, "#e6f0ff");
+
+            shake019(2.5);
+            whoosh019(true);
+        }
+
+        if(air){
+            motion019.airTime += dt;
+
+            motion019.maxFall = Math.max(motion019.maxFall, Math.abs(vy));
+
+            motion019.trail += dt;
+            motion019.ghost += dt;
+
+            if(motion019.trail > .045){
+                motion019.trail = 0;
+
+                const col = trailColor019(p);
+
+                dust019(
+                    p.x + (Math.random() * 10 - 5),
+                    p.y + 4 + Math.random() * 4,
+                    2,
+                    30 + Math.random() * 40,
+                    col
+                );
+            }
+
+            if(motion019.ghost > .11){
+                motion019.ghost = 0;
+
+                ghost019(p.x, p.y);
+            }
+        }else if(motion019.air){
+            /* приземление */
+            motion019.lands++;
+
+            const force = Math.min(1, motion019.maxFall / 420);
+
+            dust019(p.x, p.y + 2, 8 + Math.round(force * 8), 60 + force * 110, "#c9d4e6");
+            ring019(p.x, p.y + 2, 26 + force * 26, "#fff1ca", .3);
+
+            shake019(1.6 + force * 3.4);
+            land019();
+
+            motion019.airTime = 0;
+            motion019.maxFall = 0;
+            motion019.trail = 0;
+            motion019.ghost = 0;
+        }
+
+        motion019.air = air;
+    }
+
+    if(OLD_UPDATE019_MOTION){
+        update = function(dt){
+            const result = OLD_UPDATE019_MOTION.call(this, dt);
+
+            try{
+                tick019(dt);
+            }catch(error){}
+
+            return result;
+        };
+    }
+
+    console.info("%c MOTION 0.19 ","background:#0f1c2c;color:#8fd8ff", VERSION019_MOTION);
+})();
+
+
+/* ============================================================
+   ABYSS KNIGHT 0.19 — BOSS ART LAYER
+   ------------------------------------------------------------------
+   Полностью новые пиксельные модели боссов: правильные пропорции
+   (голова / торс / ноги), контур, трёхтоновая заливка, металл, ткани,
+   оружие и анимация (дыхание, шаг, замах, свечение глаз).
+   Перекрывает drawBoss05, сохраняя оригинал в OLD_DRAW_BOSS019.
+   ============================================================ */
+(function(){
+    "use strict";
+
+    const VERSION019_BOSS = "0.19-bossart";
+
+    if(window.__abyssBossArt019)return;
+    window.__abyssBossArt019 = true;
+
+    if(window.__BOSS_ART_OFF)return;
+
+    const OLD_DRAW_BOSS019 = typeof drawBoss05 === "function" ? drawBoss05 : null;
+
+    const IN = "#0c0a12";
+
+    /* ---------- мелкие помощники ---------- */
+
+    function box(x, y, w, h, col){
+        if(w <= 0 || h <= 0)return;
+
+        rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h), col);
+    }
+
+    function limb(x, y, w, h, mid, light, dark){
+        box(x, y, w, h, IN);
+        box(x + 1, y + 1, w - 2, h - 2, mid);
+        box(x + 1, y + 1, Math.max(1, Math.round(w * .32)), h - 2, light);
+        box(x + w - 1 - Math.max(1, Math.round(w * .26)), y + 1, Math.max(1, Math.round(w * .26)), h - 2, dark);
+    }
+
+    function eye(x, y, w, h, col, glowCol){
+        if(glowCol)G05(c, x + w * .5, y + h * .5, 12, glowCol);
+        box(x, y, w, h, col);
+    }
+
+    function gem(x, y, r, mid, light, glow){
+        if(glow)G05(c, x, y, r * 3.4, glow);
+        P05(c, [x, y - r, x + r * .8, y, x, y + r, x - r * .8, y], IN);
+        P05(c, [x, y - r + 1, x + r * .8 - 1, y, x, y + r - 1, x - r * .8 + 1, y], mid);
+        P05(c, [x, y - r + 2, x + r * .3, y - 1, x, y + 1, x - r * .3, y - 1], light);
+    }
+
+    /* ---------- общий человеческий каркас ---------- */
+
+    /* cfg: {dark,mid,light,trim,trim2,cape,capeDark,stride,breathe} */
+    function humanoidLegs(cfg, stride){
+        const dark = cfg.dark, mid = cfg.mid, light = cfg.light;
+
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+
+            const s = Math.round(stride * side * 2);
+
+            /* бедро */
+            box(3 + s, -38, 11, 12, IN);
+            box(4 + s, -37, 9, 10, mid);
+            box(4 + s, -37, 3, 9, light);
+            box(11 + s, -36, 2, 8, dark);
+
+            /* колено */
+            box(3 + s, -28, 12, 5, IN);
+            box(4 + s, -27, 10, 3, dark);
+            box(4 + s, -27, 10, 1, light);
+
+            /* голень */
+            box(4 + s, -24, 10, 16, IN);
+            box(5 + s, -23, 8, 14, mid);
+            box(5 + s, -23, 3, 13, light);
+            box(11 + s, -22, 2, 12, dark);
+            box(5 + s, -16, 8, 2, cfg.trim);
+            box(5 + s, -16, 8, 1, cfg.trim2 || cfg.trim);
+
+            /* сапог */
+            box(3 + s, -8, 13, 8, IN);
+            box(4 + s, -7, 11, 6, dark);
+            box(4 + s, -7, 11, 2, mid);
+            box(5 + s, -4, 10, 1, cfg.trim);
+
+            c.restore();
+        }
+    }
+
+    function humanoidTorso(cfg){
+        const {dark, mid, light, trim, trim2} = cfg;
+
+        /* таз + юбка лат */
+        box(-16, -48, 32, 12, IN);
+        box(-15, -47, 30, 10, dark);
+        box(-15, -47, 30, 2, mid);
+        box(-13, -42, 26, 2, trim);
+
+        /* торс: снизу узко, сверху широко */
+        box(-13, -66, 26, 20, IN);
+        box(-12, -65, 24, 18, mid);
+        box(-12, -65, 7, 17, light);
+        box(8, -64, 4, 16, dark);
+
+        /* нагрудная пластина */
+        box(-9, -62, 18, 13, dark);
+        box(-8, -61, 16, 11, cfg.plate || mid);
+        box(-8, -61, 16, 2, light);
+        box(-7, -55, 14, 1, IN);
+
+        /* пояс */
+        box(-13, -52, 26, 4, IN);
+        box(-12, -51, 24, 2, trim);
+        box(-3, -52, 6, 4, trim2 || trim);
+
+        /* ключицы */
+        box(-11, -67, 22, 3, light);
+    }
+
+    function humanoidArms(cfg, swing, side){
+        const {dark, mid, light, trim} = cfg;
+
+        c.save();
+
+        if(side < 0)c.scale(-1, 1);
+
+        c.translate(15, -62);
+        c.rotate(-swing * .7);
+
+        box(0, 0, 10, 22, IN);
+        box(1, 1, 8, 20, mid);
+        box(1, 1, 3, 18, light);
+        box(7, 2, 2, 17, dark);
+        box(1, 12, 8, 2, trim);
+
+        /* кисть */
+        box(1, 20, 8, 7, IN);
+        box(2, 21, 6, 5, dark);
+
+        c.restore();
+    }
+
+    function humanoidPauldrons(cfg, swing){
+        const {dark, mid, light, trim} = cfg;
+
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+            c.translate(0, -swing * 1.5);
+
+            box(13, -72, 14, 14, IN);
+            box(14, -71, 12, 12, mid);
+            box(14, -71, 12, 3, light);
+            box(14, -63, 12, 2, dark);
+            box(15, -69, 10, 1, trim);
+
+            /* шип */
+            P05(c, [17, -72, 21, -82, 25, -72], IN);
+            P05(c, [18, -72, 21, -80, 24, -72], mid);
+            P05(c, [20, -74, 21, -79, 22, -74], light);
+
+            c.restore();
+        }
+    }
+
+    function humanoidHead(cfg, opts){
+        const o = opts || {};
+        const {dark, mid, light, trim, trim2} = cfg;
+
+        /* шея */
+        box(-3, -72, 6, 6, IN);
+        box(-2, -71, 4, 5, dark);
+
+        /* череп: узкий, с сужением к подбородку */
+        box(-6, -84, 12, 15, IN);
+        box(-5, -83, 10, 13, o.skin || mid);
+        box(-5, -83, 4, 12, o.skinLight || light);
+        box(3, -82, 2, 11, dark);
+        box(-5, -71, 10, 2, dark);
+
+        /* скулы и подбородок */
+        box(-4, -73, 8, 2, o.jaw || dark);
+        box(-2, -72, 4, 1, o.chin || mid);
+
+        /* маска / визор */
+        if(o.visor){
+            box(-5, -80, 10, 5, o.visor);
+            box(-5, -80, 10, 1, o.visorLight || o.visor);
+            box(-1, -79, 2, 3, o.visor !== "#1b1512" ? o.visor : "#241a16");
+        }
+
+        /* глаза: тёмные глазницы + яркие зрачки */
+        if(o.eyes !== false){
+            box(-5, -78, 4, 3, "#141019");
+            box(1, -78, 4, 3, "#141019");
+
+            if(o.eyeGlow){
+                G05(c, -3, -76.5, 9, o.eyeGlow);
+                G05(c, 3, -76.5, 9, o.eyeGlow);
+            }
+
+            box(-4, -77, 2, 2, o.eye || "#ffdf8a");
+            box(2, -77, 2, 2, o.eye || "#ffdf8a");
+        }
+
+        /* повязка (слепой регент) */
+        if(o.blindfold){
+            box(-6, -79, 12, 4, "#1b1226");
+            box(-6, -79, 12, 1, "#2e2340");
+            box(-4, -77, 3, 1, o.blindfoldGlow || "#ffb15c");
+            box(1, -77, 3, 1, o.blindfoldGlow || "#ffb15c");
+        }
+
+        /* рот / решётка */
+        if(o.mouth !== false){
+            box(-3, -75, 6, 1, "#241a26");
+            box(-2, -74, 4, 1, "#241a26");
+        }
+
+        /* шлем-обод */
+        if(o.helm !== false){
+            box(-7, -87, 14, 4, IN);
+            box(-6, -86, 12, 2, trim);
+            box(-6, -86, 12, 1, trim2 || trim);
+            /* нащёчники */
+            box(-8, -84, 2, 7, trim);
+            box(6, -84, 2, 7, trim);
+            box(-7, -83, 1, 5, dark);
+            box(6, -83, 1, 5, dark);
+        }
+
+        /* тиара / гребень */
+        if(o.tiara){
+            for(let i = -2; i <= 2; i++){
+                const h = i === 0 ? 11 : (i % 2 ? 6 : 8);
+                P05(c, [
+                    i * 2.8 - 1, -87,
+                    i * 2.8 + .6, -87 - h,
+                    i * 2.8 + 2, -87
+                ], i === 0 ? (o.tiaraLight || "#f2ffff") : o.tiara);
+            }
+        }
+    }
+
+    /* ---------- 0. СЛЕПОЙ РЕГЕНТ ---------- */
+
+    function drawBlindRegent019(e, x, y, p){
+        const cfg = {
+            dark:"#38214a",
+            mid:"#4d2f63",
+            light:"#6b4382",
+            trim:"#c08a3e",
+            trim2:"#f0c477",
+            plate:"#5a3a72"
+        };
+
+        const phase2 = e.phase === 2;
+        const energy = phase2 ? "#ff3d63" : "#ffb15c";
+
+        /* мантия: рваный низ + подкладка */
+        const sway = Math.sin(p.t * 1.9) * 2;
+        for(let i = 0; i < 24; i++){
+            const k = i / 24;
+            const w = 15 + i * .78 + Math.sin(p.t * 2.2 + i * .32) * (1 + i * .22) + sway;
+            const ragged = i > 18 && (i % 4 === 0);
+
+            box(-w, -72 + i, w * 2, 1, ragged ? "#1b1129" : (i % 7 === 0 ? "#33204a" : "#281a3c"));
+            box(-w + 2, -72 + i, 5, 1, "#3d2657");
+            box(-w + 2, -72 + i, 2, 1, "#503370");
+        }
+
+        G05(c, 0, -50, 58, phase2 ? "#ff2f5330" : "#ffb15c22");
+
+        humanoidLegs(cfg, p.step);
+        humanoidTorso(cfg);
+        humanoidPauldrons(cfg, p.swing);
+
+        /* правая рука с мечом */
+        c.save();
+        c.translate(15, -62);
+        c.rotate(-.34 - p.swing * 1.5);
+
+        box(0, 0, 10, 22, IN);
+        box(1, 1, 8, 20, cfg.mid);
+        box(1, 1, 3, 18, cfg.light);
+        box(7, 2, 2, 17, cfg.dark);
+        box(1, 12, 8, 2, cfg.trim);
+        box(1, 20, 8, 7, IN);
+        box(2, 21, 6, 5, "#2b1c36");
+
+        /* рукоять меча в кулаке */
+        c.translate(5, 24);
+
+        box(-2, -6, 5, 12, "#33241a");
+        box(-1, -6, 1, 12, "#6b4a2a");
+        box(-7, 5, 15, 3, cfg.trim);
+        box(-7, 5, 15, 1, cfg.trim2);
+        box(-1, 8, 3, 9, "#2b1c14");
+
+        box(-2, -58, 5, 53, IN);
+        box(-1, -57, 3, 51, "#cfd8ea");
+        box(0, -57, 1, 51, "#eef4ff");
+        box(1, -57, 1, 51, "#8e9cb8");
+        P05(c, [0, -64, 2, -58, 0, -56, -2, -58], "#eef4ff");
+
+        c.restore();
+
+        /* левая рука: согнута к поясу */
+        c.save();
+        c.translate(-15, -62);
+        c.rotate(.62 - p.swing * .5);
+
+        box(-10, 0, 10, 20, IN);
+        box(-9, 1, 8, 18, cfg.mid);
+        box(-9, 1, 3, 16, cfg.light);
+        box(-3, 2, 2, 15, cfg.dark);
+        box(-9, 11, 8, 2, cfg.trim);
+        box(-9, 18, 8, 7, IN);
+        box(-8, 19, 6, 5, "#2b1c36");
+
+        c.restore();
+
+        humanoidHead(cfg, {
+            blindfold:true,
+            blindfoldGlow:phase2 ? "#ff5470" : "#ffcf8a",
+            eyeGlow:phase2 ? "#ff2f5155" : "#ffb15c33",
+            eye:phase2 ? "#ff8a9c" : "#ffd79a",
+            chin:"#6b4382"
+        });
+
+        /* корона */
+        box(-8, -91, 16, 4, IN);
+        box(-7, -90, 14, 2, cfg.trim);
+        for(let i = -2; i <= 2; i++){
+            const h = i === 0 ? 11 : (i % 2 ? 6 : 9);
+            P05(c, [i * 3.2 - 1, -90, i * 3.2 + .8, -90 - h, i * 3.2 + 2.4, -90], cfg.trim);
+            P05(c, [i * 3.2, -90, i * 3.2 + .8, -90 - h + 2, i * 3.2 + 1.4, -90], cfg.trim2);
+        }
+
+        /* сердце-самоцвет */
+        gem(0, -56, 5, phase2 ? "#ff4a63" : "#8c3a56", "#ffd2d8", phase2 ? "#ff2f5144" : null);
+    }
+
+    /* ---------- 1. МАТЕРЬ ГНИЛИ ---------- */
+
+    function drawRotMother019(e, x, y, p){
+        const phase2 = e.phase === 2;
+        const dark = phase2 ? "#1d3a1b" : "#25521f";
+        const mid = phase2 ? "#2f6b26" : "#3d8629";
+        const light = phase2 ? "#4f9a34" : "#62b83c";
+        const glow = phase2 ? "#a8ff5f55" : "#8cff4c33";
+
+        G05(c, 0, -34, 66, glow);
+
+        /* извивающиеся корни */
+        for(let i = 0; i < 6; i++){
+            const base = -20 + i * 8;
+            const phase = i * 1.1;
+            for(let j = 0; j < 16; j++){
+                const k = j / 16;
+                const wob = Math.sin(p.t * 2 + phase + k * 2.4) * (2 + k * 5);
+                box(base + wob, -12 + j * 1.6, 3 - k, 2, IN);
+                box(base + wob + .5, -12 + j * 1.6, 1.5, 1, j % 3 ? dark : mid);
+            }
+        }
+
+        /* мешковатое тело с долями */
+        const wob = Math.sin(p.t * 1.7) * 1.6;
+        for(let i = 0; i < 48; i++){
+            const k = i / 48;
+            const y0 = -68 + i;
+            const lobes = Math.sin(k * 3.05) * 15 + Math.sin(k * 7.2 + .7) * 4;
+            const w = 9 + lobes + Math.sin(p.t * 1.5 + i * .2) * (1 + k * 2) + wob * k;
+            box(-w, y0, w * 2, 1, IN);
+            box(-w + 1, y0, w * 2 - 2, 1, i % 5 === 0 ? dark : mid);
+            box(-w + 2, y0, Math.max(2, w * .45), 1, light);
+            box(w - 4, y0, 3, 1, dark);
+        }
+
+        /* брюшная пасть */
+        box(-11, -34, 22, 15, IN);
+        box(-10, -33, 20, 13, "#101a0d");
+        for(let i = 0; i < 6; i++){
+            const tx = -10 + i * 3.4;
+            P05(c, [tx, -33, tx + 1.6, -27, tx + 3.2, -33], "#d9ffb0");
+            P05(c, [tx, -20, tx + 1.6, -26, tx + 3.2, -20], "#9fd47a");
+        }
+        G05(c, 0, -27, 20, phase2 ? "#c6ff5a55" : "#a4ff3f33");
+
+        /* нарывы */
+        const boils = [
+            [-14, -52, 4.2], [10, -58, 3.2], [-6, -44, 3.4], [15, -40, 2.8],
+            [-17, -24, 3], [13, -22, 2.6]
+        ];
+        boils.forEach((b, i)=>{
+            const pulse = .7 + Math.sin(p.t * 3 + i) * .3;
+            G05(c, b[0], b[1], b[2] * 5 * pulse, phase2 ? "#c6ff5a44" : "#a4ff3f2e");
+            circle(b[0], b[1], b[2], "#5c8a2c");
+            circle(b[0], b[1], b[2] - 1, phase2 ? "#d8ff86" : "#c3f56b");
+            box(b[0] - 1, b[1] - 1, 1, 1, "#f4ffd0");
+        });
+
+        /* руки-ветви */
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+            c.translate(17, -54);
+            c.rotate(.28 - p.swing * .8);
+
+            for(let j = 0; j < 14; j++){
+                const k = j / 14;
+                const wob2 = Math.sin(p.t * 1.6 + j * .5) * (1 + k * 3);
+                box(-2 + wob2, j * 1.7, 8 - k * 3, 3, IN);
+                box(-1 + wob2, j * 1.7 + .5, 6 - k * 3, 1.6, j % 3 ? mid : light);
+            }
+
+            for(let i = 0; i < 3; i++){
+                box(2 + i * 2, 24, 1, 5 - i, IN);
+            }
+
+            c.restore();
+        }
+
+        /* шея-складка */
+        box(-5, -72, 10, 8, IN);
+        box(-4, -71, 8, 6, dark);
+        box(-4, -71, 3, 5, mid);
+
+        /* голова с маской */
+        box(-8, -84, 16, 15, IN);
+        box(-7, -83, 14, 13, mid);
+        box(-7, -83, 4, 11, light);
+        box(5, -82, 2, 10, dark);
+        box(-7, -76, 14, 5, "#16240f");
+        eye(-6, -75, 4, 2, phase2 ? "#e2ff7a" : "#c6ff5f", phase2 ? "#d6ff6a66" : "#b6ff4f3d");
+        eye(2, -75, 4, 2, phase2 ? "#e2ff7a" : "#c6ff5f", phase2 ? "#d6ff6a66" : "#b6ff4f3d");
+        box(-5, -69, 10, 3, "#0f150c");
+        for(let i = 0; i < 5; i++){
+            box(-5 + i * 2, -69, 1, 2, "#d9ffb0");
+        }
+
+        /* грибы-рога */
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+            box(5, -88, 2, 6, IN);
+            box(4, -89, 7, 3, "#8a5a2c");
+            box(4, -89, 7, 1, "#c78f4d");
+            c.restore();
+        }
+    }
+
+    /* ---------- 2. ПАЛАЧ ПЕХЛА ---------- */
+
+    function drawAshLord019(e, x, y, p){
+        const phase2 = e.phase === 2;
+        const cfg = {
+            dark:phase2 ? "#2c1a17" : "#2b2420",
+            mid:phase2 ? "#4a2a20" : "#453a33",
+            light:phase2 ? "#7a4028" : "#6d5c4f",
+            trim:"#8c6a34",
+            trim2:"#d8a153",
+            plate:phase2 ? "#5b3126" : "#554740"
+        };
+        const ember = phase2 ? "#ff7a2f" : "#e0642a";
+        const emberGlow = phase2 ? "#ff6a2644" : "#ff7a2f22";
+
+        /* пепельный плащ с рваным краем */
+        for(let i = 0; i < 22; i++){
+            const w = 13 + i * .85 + Math.sin(p.t * 2.4 + i * .4) * (1 + i * .2);
+            const torn = i > 16 && i % 3 === 0;
+            box(-w, -70 + i, w * 2, 1, torn ? "#12100e" : (i % 6 === 0 ? "#2a211c" : "#1c1714"));
+            box(-w + 2, -70 + i, 4, 1, "#332a24");
+        }
+
+        G05(c, 0, -48, 56, emberGlow);
+
+        humanoidLegs(cfg, p.step);
+        humanoidTorso(cfg);
+
+        /* угольные трещины */
+        const cracks = [
+            [-6, -61, 1, 6], [-4, -55, 1, 5], [2, -58, 1, 7], [5, -50, 1, 5], [-1, -47, 1, 4]
+        ];
+        cracks.forEach((cr, i)=>{
+            box(cr[0], cr[1], cr[2], cr[3], ember);
+            box(cr[0] - 1, cr[1] + 2, 1, 2, "#ffd08a");
+            if(i % 2 === 0)G05(c, cr[0], cr[1] + 3, 9, emberGlow);
+        });
+
+        humanoidPauldrons(cfg, p.swing);
+
+        /* правая рука с топором на плече */
+        c.save();
+        c.translate(-16, -60);
+        c.rotate(.55 + p.swing * .5);
+
+        box(-10, 0, 10, 20, IN);
+        box(-9, 1, 8, 18, cfg.mid);
+        box(-9, 1, 3, 16, cfg.light);
+        box(-3, 2, 2, 15, cfg.dark);
+        box(-9, 18, 8, 7, IN);
+        box(-8, 19, 6, 5, cfg.dark);
+
+        c.restore();
+
+        /* левая рука: держит древко */
+        c.save();
+        c.translate(16, -60);
+        c.rotate(-.62 + p.swing * 1.7);
+
+        box(0, 0, 10, 20, IN);
+        box(1, 1, 8, 18, cfg.mid);
+        box(1, 1, 3, 16, cfg.light);
+        box(7, 2, 2, 15, cfg.dark);
+        box(1, 18, 8, 7, IN);
+        box(2, 19, 6, 5, cfg.dark);
+
+        /* древко */
+        box(3, -34, 5, 62, IN);
+        box(4, -33, 3, 60, "#3a2416");
+        box(5, -33, 1, 60, "#6b4426");
+        box(4, -14, 3, 3, cfg.trim);
+
+        /* лезвие-полумесяц */
+        c.translate(5, -30);
+
+        P05(c, [
+            0, 0, 14, -8, 20, -18, 26, -8, 24, 6, 16, 12, 4, 10
+        ], IN);
+        P05(c, [
+            2, 0, 14, -6, 19, -14, 23, -6, 21, 4, 15, 9, 5, 8
+        ], phase2 ? "#7a4a38" : "#93826c");
+        P05(c, [3, -5, 14, -10, 18, -13, 16, -4, 5, 0], "#cdc1aa");
+        P05(c, [6, 2, 20, 0, 19, 5, 15, 8, 6, 7], "#5c5145");
+        L05(c, 4, -1, 18, -9, ember, 1);
+
+        c.restore();
+
+        humanoidHead(cfg, {
+            eye:ember,
+            eyeGlow:emberGlow,
+            visor:"#231a15",
+            skin:cfg.mid,
+            mouth:false
+        });
+
+        /* рогатый шлем */
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+            P05(c, [5, -86, 12, -92, 16, -104, 9, -96, 4, -90], IN);
+            P05(c, [6, -87, 12, -93, 14, -100, 9, -95, 5, -90], cfg.trim);
+            L05(c, 7, -88, 11, -95, cfg.trim2, 1);
+            c.restore();
+        }
+
+        /* угольные искры */
+        for(let i = 0; i < 5; i++){
+            const a = p.t * 1.6 + i * 1.4;
+            box(Math.cos(a) * 22, -52 + Math.sin(a * 1.3) * 18, 2, 2, ember);
+        }
+    }
+
+    /* ---------- 3. КОРОЛЕВА ИНЕЯ ---------- */
+
+    function drawIceQueen019(e, x, y, p){
+        const phase2 = e.phase === 2;
+        const dark = phase2 ? "#1d4a63" : "#1a3f57";
+        const mid = phase2 ? "#2f7ea6" : "#2a6d92";
+        const light = phase2 ? "#7fd8f5" : "#69bcdd";
+        const trim = phase2 ? "#d6f4ff" : "#b6e6f7";
+
+        G05(c, 0, -46, 60, phase2 ? "#6fe4ff36" : "#6fe4ff22");
+
+        /* платье */
+        for(let i = 0; i < 52; i++){
+            const y0 = -50 + i;
+            const k = i / 52;
+            const w = 5 + k * 20 + Math.sin(p.t * 1.6 + i * .14) * (1 + k * 2);
+            box(-w, y0, w * 2, 1, IN);
+            box(-w + 1, y0, w * 2 - 2, 1, i % 6 === 0 ? dark : mid);
+            box(-w + 2, y0, Math.max(2, w * .45), 1, light);
+            box(w - 3, y0, 3, 1, dark);
+        }
+
+        /* складки */
+        for(let i = 1; i < 4; i++){
+            const k = i / 4;
+            const w = 4 + k * 18;
+            for(let y0 = -46; y0 < -4; y0 += 2){
+                box(-w + Math.sin(y0 * .12 + i) * 1.4, y0, 1, 2, dark);
+            }
+        }
+
+        /* ледяная кромка */
+        for(let i = 0; i < 9; i++){
+            const bx = -22 + i * 5;
+            P05(c, [bx, -2, bx + 2.5, -9 - (i % 3) * 4, bx + 5, -2], trim);
+            P05(c, [bx + 1, -3, bx + 2.5, -8 - (i % 3) * 2, bx + 4, -3], "#ffffff");
+        }
+
+        /* корсет */
+        box(-9, -70, 18, 20, IN);
+        box(-8, -69, 16, 18, mid);
+        box(-8, -69, 5, 16, light);
+        box(6, -68, 2, 15, dark);
+        box(-8, -58, 16, 2, trim);
+        box(-8, -64, 16, 1, trim);
+        gem(0, -62, 3.4, phase2 ? "#9df1ff" : "#7fd8f5", "#ffffff", phase2 ? "#8ff0ff55" : "#8ff0ff33");
+
+        /* посох в правой руке */
+        c.save();
+        c.translate(13, -66);
+        c.rotate(-.12 + p.swing * .3);
+
+        box(-1, -6, 4, 58, IN);
+        box(0, -6, 2, 56, "#bfe3f2");
+        box(0, -6, 1, 56, "#f4fcff");
+        P05(c, [-6, -12, 1, -26, 8, -12, 1, -2], IN);
+        P05(c, [-5, -12, 1, -24, 7, -12, 1, -4], "#d6f4ff");
+        P05(c, [-2, -13, 1, -21, 3, -13, 1, -8], "#ffffff");
+        G05(c, 1, -13, 22, phase2 ? "#8ff0ff66" : "#8ff0ff3d");
+
+        box(-3, 44, 8, 6, IN);
+        box(-2, 45, 6, 4, "#9fd0e6");
+
+        c.restore();
+
+        /* левая рука */
+        c.save();
+        c.translate(-9, -66);
+        c.rotate(.2 - p.swing * .4);
+
+        box(-6, 0, 7, 18, IN);
+        box(-5, 1, 5, 16, mid);
+        box(-5, 1, 2, 14, light);
+        box(-5, 15, 5, 6, IN);
+        box(-4, 16, 3, 4, "#dff7ff");
+
+        c.restore();
+
+        /* плечи-льдинки */
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+            P05(c, [7, -72, 17, -81, 23, -72, 15, -66], IN);
+            P05(c, [8, -72, 17, -80, 22, -72, 15, -67], trim);
+            P05(c, [10, -72, 16, -78, 18, -72], "#ffffff");
+            c.restore();
+        }
+
+        /* голова */
+        humanoidHead({
+            dark:"#7fb9d0",
+            mid:"#d6eefb",
+            light:"#f4fcff",
+            trim:"#bfe9fb",
+            trim2:"#eafcff"
+        }, {
+            eye:phase2 ? "#c8f6ff" : "#8fe6ff",
+            eyeGlow:phase2 ? "#a8f0ff66" : "#8ff0ff3d",
+            skin:"#cfeafa",
+            skinLight:"#f2fbff",
+            jaw:"#9fc7db",
+            chin:"#e9f9ff",
+            helm:false,
+            mouth:false
+        });
+
+        /* волосы-лёд */
+        box(-8, -89, 16, 5, "#bfe9fb");
+        box(-8, -86, 2, 12, "#8fc8de");
+        box(6, -86, 2, 12, "#8fc8de");
+        box(-8, -89, 16, 1, "#eafcff");
+
+        /* тиара */
+        for(let i = -2; i <= 2; i++){
+            const h = i === 0 ? 14 : (i % 2 ? 7 : 10);
+            P05(c, [
+                i * 3.2 - 1, -90,
+                i * 3.2 + 1, -90 - h,
+                i * 3.2 + 3, -90
+            ], i === 0 ? "#f2ffff" : "#d6f4ff");
+        }
+
+        /* парящие осколки */
+        for(let i = 0; i < 5; i++){
+            const a = p.t * 1.1 + i * (TAU / 5);
+            const rx = 26 + Math.sin(p.t + i) * 3;
+            const px0 = Math.cos(a) * rx;
+            const py0 = -44 + Math.sin(a) * 15;
+            P05(c, [px0, py0 - 4, px0 + 3, py0, px0, py0 + 4, px0 - 3, py0], "#c9f0ffcc");
+        }
+    }
+
+    /* ---------- 4. ПОЖИРАТЕЛЬ ЗВЁЗД ---------- */
+
+    function drawVoidLord019(e, x, y, p){
+        const phase2 = e.phase === 2;
+        const dark = phase2 ? "#1b1030" : "#170e2a";
+        const mid = phase2 ? "#2d1a4d" : "#241540";
+        const light = phase2 ? "#5a2f8f" : "#452470";
+        const star = phase2 ? "#ffd0ff" : "#c373ff";
+
+        const float = Math.sin(p.t * 1.4) * 3;
+
+        c.save();
+        c.translate(0, float - 6);
+
+        G05(c, 0, -34, 70, phase2 ? "#c373ff3d" : "#8b4dff26");
+
+        /* щупальца: изогнутые */
+        for(let i = 0; i < 7; i++){
+            const bx = -21 + i * 7;
+            const phase = i * .9;
+            for(let j = 0; j < 26; j++){
+                const k = j / 26;
+                const sway = Math.sin(p.t * 1.9 + phase + k * 2.2) * (2 + k * 7);
+                box(bx + sway, 4 + j * 1.2, 4 - k * 1.8, 2, IN);
+                box(bx + sway + .5, 4 + j * 1.2, 2.5 - k * 1.2, 1, j % 4 ? dark : mid);
+            }
+        }
+
+        /* тело */
+        for(let i = 0; i < 52; i++){
+            const k = i / 52;
+            const y0 = -72 + i;
+            const w = 8 + Math.sin(k * 2.6) * 16 + Math.sin(k * 6.1) * 3 + Math.sin(p.t * 1.3 + i * .18) * (1 + k * 2);
+            box(-w, y0, w * 2, 1, IN);
+            box(-w + 1, y0, w * 2 - 2, 1, i % 7 === 0 ? dark : mid);
+            box(-w + 2, y0, Math.max(2, w * .45), 1, light);
+            box(w - 4, y0, 3, 1, dark);
+        }
+
+        /* пасть */
+        box(-11, -46, 22, 20, IN);
+        box(-10, -45, 20, 18, "#08040f");
+        for(let i = 0; i < 6; i++){
+            const tx = -10 + i * 3.4;
+            P05(c, [tx, -45, tx + 1.7, -38, tx + 3.4, -45], "#efe2ff");
+            P05(c, [tx, -28, tx + 1.7, -35, tx + 3.4, -28], "#b9a2e0");
+        }
+        G05(c, 0, -36, 26, phase2 ? "#ff8ae066" : "#a45bff44");
+
+        /* глаза над пастью */
+        eye(-7, -54, 5, 3, phase2 ? "#ffd0ff" : "#e0b6ff", phase2 ? "#ff9ae077" : "#c373ff55");
+        eye(2, -54, 5, 3, phase2 ? "#ffd0ff" : "#e0b6ff", phase2 ? "#ff9ae077" : "#c373ff55");
+
+        /* звёздное ядро на лбу */
+        gem(0, -64, 5, phase2 ? "#ffd8ff" : "#d79bff", "#ffffff", phase2 ? "#ffb0ff88" : "#c373ff66");
+
+        /* рога */
+        for(const side of [-1, 1]){
+            c.save();
+            c.scale(side, 1);
+            P05(c, [5, -72, 13, -78, 18, -94, 11, -82, 4, -74], IN);
+            P05(c, [6, -72, 12, -78, 16, -90, 10, -81, 5, -74], light);
+            P05(c, [8, -76, 12, -82, 13, -88, 10, -82], star);
+            c.restore();
+        }
+
+        /* пыль */
+        for(let i = 0; i < 8; i++){
+            const a = p.t * .9 + i * 1.3;
+            box(Math.cos(a) * (28 + (i % 3) * 7), -50 + Math.sin(a * 1.4) * 24, 2, 2, star);
+        }
+
+        c.restore();
+    }
+
+    /* ---------- общая отрисовка ---------- */
+
+    const DRAWERS019 = [
+        drawBlindRegent019,
+        drawRotMother019,
+        drawAshLord019,
+        drawIceQueen019,
+        drawVoidLord019
+    ];
+
+    function drawBoss019(e, x, y){
+        const id = clamp(Math.round(e.bossID06 || 0), 0, 4);
+        const p = bossPose05(e);
+
+        c.save();
+
+        try{
+            c.translate(x, y);
+            c.scale(1.16, 1.16);
+            c.translate(-x, -y);
+
+            c.translate(x, y + Math.round(p.breathe * .7 - p.step * 1.4));
+            c.scale(e.direction07 || 1, 1);
+
+            if(e.hit > 0)c.filter = "brightness(1.6)";
+
+            DRAWERS019[id](e, x, y, p);
+
+            c.filter = "none";
+        }catch(error){
+            try{
+                c.filter = "none";
+            }catch(ignore){}
+        }finally{
+            c.restore();
+        }
+
+        enemyStatus05(e, x, y, id === 2 ? 78 : 70);
+    }
+
+    drawBoss05 = drawBoss019;
+
+    window.__OLD_DRAW_BOSS019 = OLD_DRAW_BOSS019;
+    window.artsBack019BossDraw = DRAWERS019;
+
+    console.info("%c BOSS ART 0.19 ","background:#1b1030;color:#c373ff", VERSION019_BOSS);
 })();
 
 console.info(

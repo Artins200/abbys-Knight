@@ -422,6 +422,43 @@
             );
         }
 
+
+        /* ARTSBACK_ABYSS_019 */
+
+        {
+
+            const layer019 = [
+
+                ["audio019", "legacy/extensions/audio019.js"],
+                ["motion019", "legacy/extensions/motion019.js"],
+                ["bossart019", "legacy/extensions/bossart019.js"]
+            ];
+
+            const point019 =
+
+                /console\.info\s*\(\s*["'\x60]%c\s*ABYSS KNIGHT 0\.13\s*[—–-]\s*ETERNAL ABYSS/i;
+
+            for(const [name, file] of layer019){
+
+                const source019 = read(file);
+
+                check(source019, name + ".js");
+
+                eternal = inject(
+
+                    eternal,
+
+                    point019,
+
+                    source019,
+
+                    "Abyss 0.19 " + name
+                );
+
+                log("Abyss 0.19 " + name + " connected");
+            }
+        }
+
     arsenal=inject(
             arsenal,
 
