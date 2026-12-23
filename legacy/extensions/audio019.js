@@ -19,6 +19,20 @@
 
     const AC = window.AudioContext || window.webkitAudioContext;
 
+    function basePrefix019(){
+        try{
+            const path = window.location.pathname;
+
+            if(/\/game\/(index\.html)?$/.test(path))return "";
+
+            if(/\/index\.html$/.test(path))return "";
+
+            return "game/";
+        }catch(error){
+            return "";
+        }
+    }
+
     const MUSIC_SRC = {
         menu:["audio/menu.mp3", "game/audio/menu.mp3", "/game/audio/menu.mp3"],
         battle:["audio/battle.mp3", "game/audio/battle.mp3", "/game/audio/battle.mp3"]
@@ -96,7 +110,9 @@
         if(!ctx || audio019.buffers.hit || audio019.pendingHit)return;
 
         const job = (async()=>{
-            for(const url of SFX_SRC.hit){
+            const preferred019 = basePrefix019() + "audio/hit.mp3";
+
+            for(const url of [preferred019].concat(SFX_SRC.hit)){
                 try{
                     const response = await fetch(url, {cache:"force-cache"});
 
@@ -134,7 +150,11 @@
         try{
             const el = new Audio();
 
-            el.src = MUSIC_SRC[name][0];
+            const preferred = basePrefix019() + "audio/" + name + ".mp3";
+
+            el.src = preferred;
+
+            MUSIC_SRC[name] = [preferred].concat(MUSIC_SRC[name]);
             el.loop = true;
             el.preload = "auto";
             el.volume = 0;
