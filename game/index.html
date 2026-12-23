@@ -3010,7 +3010,7 @@ input:focus{
 
         version: "2.0.0-stage.1",
 
-        gameVersion: "0.21.0-alpha.1",
+        gameVersion: "0.22.0-alpha.1",
 
         startedAt: performance.now(),
 
@@ -11540,7 +11540,7 @@ function drawKnight(c,d,p){
     const landT=Number(d.landT)||0;
     const air=Math.max(leap,rise,airT>0?vyAir:.0);
     /* Поза «клинок вниз» в полёте и «воткнул меч» при приземлении */
-    const dive=air>.15||airT>.02;
+    const dive=airT>.001;
     const planting=landT>0;
     const plantK=planting?Math.min(1,landT/.3):0;
     if(dive||planting){
@@ -11757,12 +11757,12 @@ function weaponPlunge(c,d,p,plant){
     const w=swords[d.sword]||swords[0];
     const gx=Math.round(d.facing*3);
     const gy=-9;
-    const tip=13+Math.round(plant*5);
-    const len=tip-gy;
+    const reach=Math.round((w[4]||16)*.85)+Math.round(plant*4);
+    const tip=gy+6+reach;
 
     c.save();
 
-    /* рукоять в кулаках */
+    /* рукоять и гарда — те же цвета, что у обычного меча */
     B(c,gx-1,gy-5,3,3,"#ebaf52");
     B(c,gx-1,gy-2,3,4,"#966735");
     B(c,gx-1,gy-2,1,4,"#6b4a2a");
@@ -11770,22 +11770,26 @@ function weaponPlunge(c,d,p,plant){
     B(c,gx-3,gy+2,7,2,"#ebaf52");
     B(c,gx-3,gy+2,7,1,"#fff0c0");
 
-    /* клинок, сужающийся к острию */
-    for(let i=0;i<len;i++){
-        const k=i/len;
-        const width=Math.max(2,Math.round(w[5]+1-k*1.4));
+    /* клинок текущего меча: ширина w[5], цвета w[0..2] */
+    const width=Math.max(2,(w[5]||2)+1);
+
+    for(let i=0;i<reach;i++){
+        const k=i/reach;
+        const ww=Math.max(2,Math.round(width-k*1.2));
         const y=gy+3+i;
-        const x=gx-Math.round(width/2)+Math.round(plant*1.2*k);
-        B(c,x,y,width,1,"#111628");
-        B(c,x+1,y,width-2,1,"#cfd8ea");
-        B(c,x+1,y,1,1,"#eef4ff");
-        if(width>3)B(c,x+width-2,y,1,1,"#8e9cb8");
+        const x=gx-Math.round(ww/2)+Math.round(plant*1.2*k);
+
+        B(c,x,y,ww,1,w[2]);
+        B(c,x+1,y,ww-2,1,w[1]);
+        if(ww>2)B(c,x+1,y,1,1,w[0]);
     }
 
-    /* остриё */
-    B(c,gx-1,tip,3,2,"#eef4ff");
+    /* самоцвет у гарды — как у обычного меча */
+    B(c,gx-1,gy+1,3,2,w[3]);
 
-    /* свечение при посадке */
+    /* остриё */
+    B(c,gx-1,tip,3,2,w[0]);
+
     if(plant>0){
         c.globalAlpha*=plant;
         c.fillStyle="#ffe9b8";
@@ -12103,7 +12107,7 @@ console.info(
                         boot();
                     }
 
-                })("0.21.0-alpha.1");
+                })("0.22.0-alpha.1");
 </script>
 <script>
 (function networkClient014(){
@@ -15718,7 +15722,7 @@ if(document.readyState==="loading"){
 
 </script>
 <script>
-window.AB_BUILD={"version":"0.21.0-alpha.1","safe":false,"builtAt":"2026-12-23T17:28:24.201Z","architecture":"REBORN-1"};
+window.AB_BUILD={"version":"0.22.0-alpha.1","safe":false,"builtAt":"2026-12-23T17:47:26.546Z","architecture":"REBORN-1"};
 (function runtimeMonitor(){
 
     "use strict";
@@ -68348,8 +68352,14 @@ console.info(
 
         landT:0,
 
-        fall:false
+        fall:false,
+
+        airY:0,
+
+        prevVy:0
     };
+
+    window.__airState019 = airState019;
 
     function getData() {
         /* Прыжок-телепорт: считаем визуальную точку так же,
@@ -68585,34 +68595,57 @@ console.info(
                     }
                 }
 
+                /* 0.22: поза полёта — только способность (Ws/пробел).
+                   Вход в прыжок: сильный импульс вверх (vy <= -290),
+                   выход: возврат на исходную высоту. Ходьба вверх/вниз
+                   больше не переключает позу и не меняет меч. */
                 const vy019 = Number(player.vy) || 0;
 
-                const teleport019 = Number(player.jump) > 0;
+                const impulse019 =
 
-                const airborne019 = teleport019 || Math.abs(vy019) > 55;
+                    vy019 <= -300 &&
 
-                if (airborne019) {
+                    vy019 < (Number(airState019.prevVy) || 0) - 120;
 
-                    airState019.air = true;
+                airState019.prevVy = vy019;
 
-                    airState019.airT += dt;
+                if (!airState019.air) {
 
-                    airState019.landT = 0;
+                    if (impulse019) {
 
-                    airState019.fall = vy019 > 110;
+                        airState019.air = true;
+
+                        airState019.airY = player.y;
+
+                        airState019.airT = 0;
+
+                        airState019.landT = 0;
+
+                        airState019.fall = false;
+                    }
 
                 } else {
 
-                    if (airState019.air) {
+                    airState019.airT += dt;
+
+                    airState019.fall = vy019 > 80;
+
+                    const back =
+
+                        vy019 > 0 &&
+
+                        Math.abs(player.y - airState019.airY) < 14;
+
+                    if (back || airState019.airT > 1.6) {
+
+                        airState019.air = false;
+
+                        airState019.airT = 0;
+
+                        airState019.fall = false;
 
                         airState019.landT = .3;
                     }
-
-                    airState019.air = false;
-
-                    airState019.airT = 0;
-
-                    airState019.fall = false;
                 }
 
                 if (airState019.landT > 0) {
@@ -70250,6 +70283,63 @@ try{
         window.__OLD_HURT018=OLD_HURT018;
     }
 }catch(error){}
+/* 0.22: во время уворота босс получает меньше урона */
+try{
+    if(typeof hit==="function"&&!window.__HIT_WRAP018){
+        window.__HIT_WRAP018=true;
+        const OLD_HIT018B=hit;
+        hit=function(e,value,...rest){
+            if(e&&Number(e.dodgeT018)>0){
+                value=Math.max(1,Math.round((Number(value)||0)*.35));
+            }
+            return OLD_HIT018B.call(this,e,value,...rest);
+        };
+    }
+}catch(error){}
+
+/* 0.22: босс-дуэлянт — держит дистанцию, кружит, уворачивается от замаха */
+function duel018(dt){
+    try{
+        if(!castleMode08())return;
+        const t=visualTime;
+        for(const e of enemies){
+            if(e.dead||e.type!=="boss")continue;
+            const dx=player.x-e.x;
+            const adx=Math.abs(dx);
+            const dy=Math.abs(player.y-e.y);
+            if(dy>110)continue;
+            const dir=Math.sign(dx)||1;
+            const warn=Number(e.warn)||0;
+            const recover=Number(e.recovery07)||0;
+            if(warn<=0&&recover<=0){
+                const want=84;
+                let target=0;
+                if(adx>want+22)target=dir*52;
+                else if(adx<want-30)target=-dir*30;
+                else target=Math.sin(t*2.1+(e.id||0)*1.7)*24;
+                e.vx+=(target-(e.vx||0))*Math.min(1,dt*6);
+                if(adx>40)e.direction07=dir;
+            }
+            e.dodgeCD018=(Number(e.dodgeCD018)||0)-dt;
+            if(Number(e.dodgeT018)>0)e.dodgeT018=Math.max(0,Number(e.dodgeT018)-dt);
+            if(
+                Number(player.swing)>0.22&&
+                adx<96&&dy<56&&
+                e.dodgeCD018<=0&&warn<=0
+            ){
+                e.dodgeCD018=1.15;
+                e.dodgeT018=.3;
+                e.vx=-dir*245;
+                if(e.vy>=-1&&Math.random()<.65)e.vy=-235;
+                e.cd=Math.min(Number(e.cd)||.6,.45);
+                try{
+                    ring(e.x,e.y,26,"#9fd0ff",.3);
+                    burst(e.x,e.y,"#b9c6dc",7,60);
+                }catch(error){}
+            }
+        }
+    }catch(error){}
+}
 function pressure018(dt){
     try{
         for(const e of enemies){
@@ -70260,10 +70350,17 @@ function pressure018(dt){
 }
 update=function(dt){
     const result=OLD018.update.call(this,dt);
+    try{
+        /* флаг способности на пробел: нужен рендеру рыцаря (поза «клинок вниз») */
+        window.__jumpPose019=
+            Number(skyStrike07)>0||
+            Number(player.jump)>0;
+    }catch(error){}
     disableOldForms018();
     hygiene018();
     bossCadence018();
     pressure018(dt);
+    duel018(dt);
     if(bossUI018.intro>0){
         bossUI018.intro=Math.max(0,bossUI018.intro-dt);
     }
@@ -70452,7 +70549,7 @@ function decorate018(){
         const subtitle018=document.querySelector(".subtitle06");
         if(subtitle018)subtitle018.textContent="ABYSSAL WINGS";
         const version018=document.querySelector(".version06");
-        if(version018)version018.textContent="ARTSBACK · 0.21";
+        if(version018)version018.textContent="ARTSBACK · 0.22";
         document.title="Abyss Knight — Abyssal Wings";
     }catch(error){}
 }
@@ -70513,7 +70610,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.21.0-alpha.1",
+        version:"0.22.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,
@@ -70588,7 +70685,7 @@ try{
     }
 }catch(error){}
 console.info(
-    "%c ABYSS KNIGHT 0.21 — ABYSSAL WINGS ",
+    "%c ABYSS KNIGHT 0.22 — ABYSSAL WINGS ",
     "background:#1b1430;color:#9fe6ff;padding:15px;"+
     "border:1px solid #ff7d9a;font-weight:bold"
 );
@@ -71231,7 +71328,9 @@ console.info(
 
         const vy = Number(p.vy) || 0;
         const teleport = Number(p.jump) > 0;
-        const air = Math.abs(vy) > 70 || teleport;
+        /* прыжок определяется адаптером (только способность), а не ходьба */
+        const state = window.__airState019;
+        const air = teleport || Boolean(state && state.air);
 
         if(air && !motion019.air){
             /* отталкивание от земли */
@@ -72206,15 +72305,43 @@ console.info(
         drawVoidLord019
     ];
 
+    let walkDust019 = 0;
+
     function drawBoss019(e, x, y){
         const id = clamp(Math.round(e.bossID06 || 0), 0, 4);
         const p = bossPose05(e);
+
+        /* анимация ходьбы: шаг от скорости, покачивание на месте */
+        const speed = Math.abs(Number(e.vx) || 0);
+        const move = Math.min(1, speed / 52);
+
+        p.step = Math.sin(e.x * .06 + visualTime * (7.4 + move * 2.6)) * (move * 1.25);
+        p.breathe = Math.sin(visualTime * 2.2 + ((e.id || 0) % 7)) * (move > .25 ? .7 : 1.5);
+
+        /* пыль из-под ног при ходьбе */
+        if(move > .35){
+            walkDust019 += 1;
+            if(walkDust019 % 7 === 0){
+                try{
+                    burst(e.x - Math.sign(e.vx) * 6, e.y, "#b9b6c4", 1, 26);
+                }catch(error){}
+            }
+        }
+
+        /* шлейф при увороте */
+        if(Number(e.dodgeT018) > 0){
+            try{
+                for(let i = 1; i <= 2; i++){
+                    burst(e.x + Math.sign(e.vx || 1) * i * 7, e.y - 10, "#9fd0ff", 1, 12);
+                }
+            }catch(error){}
+        }
 
         c.save();
 
         try{
             c.translate(x, y);
-            c.scale(1.24, 1.24);
+            c.scale(.58, .58);
             c.translate(-x, -y);
 
             c.translate(x, y + Math.round(p.breathe * .7 - p.step * 1.4));
@@ -72233,7 +72360,7 @@ console.info(
             c.restore();
         }
 
-        enemyStatus05(e, x, y, id === 2 ? 78 : 70);
+        enemyStatus05(e, x, y, 34);
     }
 
     drawBoss05 = drawBoss019;

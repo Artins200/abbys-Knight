@@ -1396,6 +1396,63 @@ try{
         window.__OLD_HURT018=OLD_HURT018;
     }
 }catch(error){}
+/* 0.22: во время уворота босс получает меньше урона */
+try{
+    if(typeof hit==="function"&&!window.__HIT_WRAP018){
+        window.__HIT_WRAP018=true;
+        const OLD_HIT018B=hit;
+        hit=function(e,value,...rest){
+            if(e&&Number(e.dodgeT018)>0){
+                value=Math.max(1,Math.round((Number(value)||0)*.35));
+            }
+            return OLD_HIT018B.call(this,e,value,...rest);
+        };
+    }
+}catch(error){}
+
+/* 0.22: босс-дуэлянт — держит дистанцию, кружит, уворачивается от замаха */
+function duel018(dt){
+    try{
+        if(!castleMode08())return;
+        const t=visualTime;
+        for(const e of enemies){
+            if(e.dead||e.type!=="boss")continue;
+            const dx=player.x-e.x;
+            const adx=Math.abs(dx);
+            const dy=Math.abs(player.y-e.y);
+            if(dy>110)continue;
+            const dir=Math.sign(dx)||1;
+            const warn=Number(e.warn)||0;
+            const recover=Number(e.recovery07)||0;
+            if(warn<=0&&recover<=0){
+                const want=84;
+                let target=0;
+                if(adx>want+22)target=dir*52;
+                else if(adx<want-30)target=-dir*30;
+                else target=Math.sin(t*2.1+(e.id||0)*1.7)*24;
+                e.vx+=(target-(e.vx||0))*Math.min(1,dt*6);
+                if(adx>40)e.direction07=dir;
+            }
+            e.dodgeCD018=(Number(e.dodgeCD018)||0)-dt;
+            if(Number(e.dodgeT018)>0)e.dodgeT018=Math.max(0,Number(e.dodgeT018)-dt);
+            if(
+                Number(player.swing)>0.22&&
+                adx<96&&dy<56&&
+                e.dodgeCD018<=0&&warn<=0
+            ){
+                e.dodgeCD018=1.15;
+                e.dodgeT018=.3;
+                e.vx=-dir*245;
+                if(e.vy>=-1&&Math.random()<.65)e.vy=-235;
+                e.cd=Math.min(Number(e.cd)||.6,.45);
+                try{
+                    ring(e.x,e.y,26,"#9fd0ff",.3);
+                    burst(e.x,e.y,"#b9c6dc",7,60);
+                }catch(error){}
+            }
+        }
+    }catch(error){}
+}
 function pressure018(dt){
     try{
         for(const e of enemies){
@@ -1406,10 +1463,17 @@ function pressure018(dt){
 }
 update=function(dt){
     const result=OLD018.update.call(this,dt);
+    try{
+        /* флаг способности на пробел: нужен рендеру рыцаря (поза «клинок вниз») */
+        window.__jumpPose019=
+            Number(skyStrike07)>0||
+            Number(player.jump)>0;
+    }catch(error){}
     disableOldForms018();
     hygiene018();
     bossCadence018();
     pressure018(dt);
+    duel018(dt);
     if(bossUI018.intro>0){
         bossUI018.intro=Math.max(0,bossUI018.intro-dt);
     }
@@ -1598,7 +1662,7 @@ function decorate018(){
         const subtitle018=document.querySelector(".subtitle06");
         if(subtitle018)subtitle018.textContent="ABYSSAL WINGS";
         const version018=document.querySelector(".version06");
-        if(version018)version018.textContent="ARTSBACK · 0.21";
+        if(version018)version018.textContent="ARTSBACK · 0.22";
         document.title="Abyss Knight — Abyssal Wings";
     }catch(error){}
 }
@@ -1659,7 +1723,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.21.0-alpha.1",
+        version:"0.22.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,
@@ -1734,7 +1798,7 @@ try{
     }
 }catch(error){}
 console.info(
-    "%c ABYSS KNIGHT 0.21 — ABYSSAL WINGS ",
+    "%c ABYSS KNIGHT 0.22 — ABYSSAL WINGS ",
     "background:#1b1430;color:#9fe6ff;padding:15px;"+
     "border:1px solid #ff7d9a;font-weight:bold"
 );

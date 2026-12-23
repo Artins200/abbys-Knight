@@ -42,8 +42,14 @@
 
         landT:0,
 
-        fall:false
+        fall:false,
+
+        airY:0,
+
+        prevVy:0
     };
+
+    window.__airState019 = airState019;
 
     function getData() {
         /* Прыжок-телепорт: считаем визуальную точку так же,
@@ -279,34 +285,57 @@
                     }
                 }
 
+                /* 0.22: поза полёта — только способность (Ws/пробел).
+                   Вход в прыжок: сильный импульс вверх (vy <= -290),
+                   выход: возврат на исходную высоту. Ходьба вверх/вниз
+                   больше не переключает позу и не меняет меч. */
                 const vy019 = Number(player.vy) || 0;
 
-                const teleport019 = Number(player.jump) > 0;
+                const impulse019 =
 
-                const airborne019 = teleport019 || Math.abs(vy019) > 55;
+                    vy019 <= -300 &&
 
-                if (airborne019) {
+                    vy019 < (Number(airState019.prevVy) || 0) - 120;
 
-                    airState019.air = true;
+                airState019.prevVy = vy019;
 
-                    airState019.airT += dt;
+                if (!airState019.air) {
 
-                    airState019.landT = 0;
+                    if (impulse019) {
 
-                    airState019.fall = vy019 > 110;
+                        airState019.air = true;
+
+                        airState019.airY = player.y;
+
+                        airState019.airT = 0;
+
+                        airState019.landT = 0;
+
+                        airState019.fall = false;
+                    }
 
                 } else {
 
-                    if (airState019.air) {
+                    airState019.airT += dt;
+
+                    airState019.fall = vy019 > 80;
+
+                    const back =
+
+                        vy019 > 0 &&
+
+                        Math.abs(player.y - airState019.airY) < 14;
+
+                    if (back || airState019.airT > 1.6) {
+
+                        airState019.air = false;
+
+                        airState019.airT = 0;
+
+                        airState019.fall = false;
 
                         airState019.landT = .3;
                     }
-
-                    airState019.air = false;
-
-                    airState019.airT = 0;
-
-                    airState019.fall = false;
                 }
 
                 if (airState019.landT > 0) {

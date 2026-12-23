@@ -1170,7 +1170,7 @@ function drawKnight(c,d,p){
     const landT=Number(d.landT)||0;
     const air=Math.max(leap,rise,airT>0?vyAir:.0);
     /* Поза «клинок вниз» в полёте и «воткнул меч» при приземлении */
-    const dive=air>.15||airT>.02;
+    const dive=airT>.001;
     const planting=landT>0;
     const plantK=planting?Math.min(1,landT/.3):0;
     if(dive||planting){
@@ -1387,12 +1387,12 @@ function weaponPlunge(c,d,p,plant){
     const w=swords[d.sword]||swords[0];
     const gx=Math.round(d.facing*3);
     const gy=-9;
-    const tip=13+Math.round(plant*5);
-    const len=tip-gy;
+    const reach=Math.round((w[4]||16)*.85)+Math.round(plant*4);
+    const tip=gy+6+reach;
 
     c.save();
 
-    /* рукоять в кулаках */
+    /* рукоять и гарда — те же цвета, что у обычного меча */
     B(c,gx-1,gy-5,3,3,"#ebaf52");
     B(c,gx-1,gy-2,3,4,"#966735");
     B(c,gx-1,gy-2,1,4,"#6b4a2a");
@@ -1400,22 +1400,26 @@ function weaponPlunge(c,d,p,plant){
     B(c,gx-3,gy+2,7,2,"#ebaf52");
     B(c,gx-3,gy+2,7,1,"#fff0c0");
 
-    /* клинок, сужающийся к острию */
-    for(let i=0;i<len;i++){
-        const k=i/len;
-        const width=Math.max(2,Math.round(w[5]+1-k*1.4));
+    /* клинок текущего меча: ширина w[5], цвета w[0..2] */
+    const width=Math.max(2,(w[5]||2)+1);
+
+    for(let i=0;i<reach;i++){
+        const k=i/reach;
+        const ww=Math.max(2,Math.round(width-k*1.2));
         const y=gy+3+i;
-        const x=gx-Math.round(width/2)+Math.round(plant*1.2*k);
-        B(c,x,y,width,1,"#111628");
-        B(c,x+1,y,width-2,1,"#cfd8ea");
-        B(c,x+1,y,1,1,"#eef4ff");
-        if(width>3)B(c,x+width-2,y,1,1,"#8e9cb8");
+        const x=gx-Math.round(ww/2)+Math.round(plant*1.2*k);
+
+        B(c,x,y,ww,1,w[2]);
+        B(c,x+1,y,ww-2,1,w[1]);
+        if(ww>2)B(c,x+1,y,1,1,w[0]);
     }
 
-    /* остриё */
-    B(c,gx-1,tip,3,2,"#eef4ff");
+    /* самоцвет у гарды — как у обычного меча */
+    B(c,gx-1,gy+1,3,2,w[3]);
 
-    /* свечение при посадке */
+    /* остриё */
+    B(c,gx-1,tip,3,2,w[0]);
+
     if(plant>0){
         c.globalAlpha*=plant;
         c.fillStyle="#ffe9b8";

@@ -94,7 +94,9 @@
 
         const vy = Number(p.vy) || 0;
         const teleport = Number(p.jump) > 0;
-        const air = Math.abs(vy) > 70 || teleport;
+        /* прыжок определяется адаптером (только способность), а не ходьба */
+        const state = window.__airState019;
+        const air = teleport || Boolean(state && state.air);
 
         if(air && !motion019.air){
             /* отталкивание от земли */

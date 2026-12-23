@@ -896,15 +896,43 @@
         drawVoidLord019
     ];
 
+    let walkDust019 = 0;
+
     function drawBoss019(e, x, y){
         const id = clamp(Math.round(e.bossID06 || 0), 0, 4);
         const p = bossPose05(e);
+
+        /* анимация ходьбы: шаг от скорости, покачивание на месте */
+        const speed = Math.abs(Number(e.vx) || 0);
+        const move = Math.min(1, speed / 52);
+
+        p.step = Math.sin(e.x * .06 + visualTime * (7.4 + move * 2.6)) * (move * 1.25);
+        p.breathe = Math.sin(visualTime * 2.2 + ((e.id || 0) % 7)) * (move > .25 ? .7 : 1.5);
+
+        /* пыль из-под ног при ходьбе */
+        if(move > .35){
+            walkDust019 += 1;
+            if(walkDust019 % 7 === 0){
+                try{
+                    burst(e.x - Math.sign(e.vx) * 6, e.y, "#b9b6c4", 1, 26);
+                }catch(error){}
+            }
+        }
+
+        /* шлейф при увороте */
+        if(Number(e.dodgeT018) > 0){
+            try{
+                for(let i = 1; i <= 2; i++){
+                    burst(e.x + Math.sign(e.vx || 1) * i * 7, e.y - 10, "#9fd0ff", 1, 12);
+                }
+            }catch(error){}
+        }
 
         c.save();
 
         try{
             c.translate(x, y);
-            c.scale(1.24, 1.24);
+            c.scale(.58, .58);
             c.translate(-x, -y);
 
             c.translate(x, y + Math.round(p.breathe * .7 - p.step * 1.4));
@@ -923,7 +951,7 @@
             c.restore();
         }
 
-        enemyStatus05(e, x, y, id === 2 ? 78 : 70);
+        enemyStatus05(e, x, y, 34);
     }
 
     drawBoss05 = drawBoss019;
