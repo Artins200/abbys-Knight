@@ -1,0 +1,13 @@
+{
+  "architecture": "REBORN-1",
+  "enableEternal": true,
+  "base": "legacy/engine/base.html",
+  "runtime": "engine/debug/Runtime.js",
+  "events": "engine/core/EventBus.js",
+  "extensions": {
+    "desktop": "legacy/extensions/desktop.js",
+    "divinity": "legacy/extensions/divinity.js",
+    "arsenal": "legacy/extensions/arsenal.js",
+    "eternal": "legacy/extensions/eternal.js"
+  }
+}

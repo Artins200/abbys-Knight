@@ -1,6 +1,6 @@
 {
   "name": "abyss-knight",
-  "version": "0.17.3-alpha.1",
+  "version": "0.22.0-alpha.1",
   "description": "Abyss Knight — ArtsBack Engine Reborn",
   "author": "ArtsBack",
   "private": true,
@@ -16,7 +16,9 @@
     "doctor": "node tools/doctor.cjs",
     "restore:legacy": "node tools/restore.cjs",
     "server": "node server/server.cjs",
-    "server:lan": "node -e \"process.env.HOST='0.0.0.0';require('./server/server.cjs')\""
+    "server:lan": "node -e \"process.env.HOST='0.0.0.0';require('./server/server.cjs')\"",
+    "sandbox": "node upload/sandbox-server.cjs",
+    "accept-upload": "node upload/accept-upload.cjs"
   },
   "build": {
     "appId": "com.artsback.abyssknight",

@@ -1,0 +1,18 @@
+{
+  "architecture": "REBORN-II-STAGE-1",
+  "enabled": true,
+  "version": "0.22.0",
+  "core": [
+    "engine/core/EngineKernel.js",
+    "engine/core/ModuleRegistry.js",
+    "engine/core/RenderPipeline.js",
+    "engine/animation/KnightAnimator.js",
+    "engine/graphics/characters/KnightRenderer017.js",
+    "engine/graphics/characters/KnightRenderer.js",
+    "engine/graphics/effects/CombatRenderer.js",
+    "engine/debug/EngineMonitor.js",
+    "engine/graphics/characters/LittleKnight.js",
+    "engine/graphics/characters/TinyKnight.js"
+  ],
+  "adapter": "integration/LegacyAdapter.js"
+}

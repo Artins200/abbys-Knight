@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Песочница Abyss Knight — загрузка файлов</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 22px;
+    font: 15px/1.5 Consolas, ui-monospace, monospace;
+    background: radial-gradient(ellipse at 50% 0%, #18233c, #070b16 70%);
+    color: #dbe4f4; min-height: 100vh;
+  }
+  h1 { font: 700 22px Georgia, serif; letter-spacing: 1px; color: #ffdd99; margin: 0 0 4px; }
+  .sub { color: #8ea2c4; font-size: 12px; margin-bottom: 18px; }
+  .grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 18px; max-width: 1240px; margin: 0 auto; }
+  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: linear-gradient(160deg, #1c2740, #0f1628);
+    border: 1px solid #3a4a68; box-shadow: 0 12px 40px #0008;
+    padding: 16px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 14px; letter-spacing: 2px; color: #ffd68a; text-transform: uppercase; }
+  #drop {
+    border: 2px dashed #5a6f9a; padding: 22px 16px; text-align: center;
+    transition: .15s; cursor: pointer; border-radius: 4px;
+  }
+  #drop.hot { border-color: #ffd68a; background: #1f2e4d; }
+  #drop b { display: block; font-size: 16px; color: #f2e8cf; margin-bottom: 6px; }
+  #drop small { color: #8ea2c4; font-size: 12px; }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  button {
+    font: inherit; padding: 9px 14px; cursor: pointer; color: #ffe4ad;
+    background: linear-gradient(#4a3925, #2c2117); border: 1px solid #c19b60;
+    letter-spacing: 1px; transition: .12s;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.25); transform: translateY(-1px); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.ghost { background: #22304a; border-color: #4a5f86; color: #cfe0ff; }
+  button.danger { background: #4a1f2a; border-color: #a34a5e; color: #ffb9c6; }
+  button.soft { background: #1d3550; border-color: #3d6c9a; color: #bfe0ff; }
+  textarea {
+    width: 100%; min-height: 70px; background: #0b1222; color: #dbe4f4;
+    border: 1px solid #33415e; padding: 10px; font: inherit; resize: vertical;
+  }
+  .hint { color: #8ea2c4; font-size: 12px; margin-top: 6px; }
+  .bar { height: 9px; background: #101a2e; border: 1px solid #33415e; margin: 12px 0 6px; }
+  .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d5a35b, #ffe7a8); transition: width .12s; }
+  #log { max-height: 150px; overflow: auto; margin-top: 8px; font-size: 12px; color: #9fb2d0; white-space: pre-wrap; }
+  .badge { display: inline-block; padding: 1px 6px; font-size: 11px; border: 1px solid; margin-left: 4px; vertical-align: 1px; }
+  .ok { color: #8be0a0; border-color: #3f7a52; }
+  .miss { color: #ff9aa4; border-color: #8a3f4b; }
+  .files { max-height: 430px; overflow: auto; border: 1px solid #2a3860; background: #0b1222; }
+  .files div { padding: 4px 8px; border-bottom: 1px solid #172038; font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }
+  .files div:hover { background: #14203a; }
+  .files span { color: #6f83a5; white-space: nowrap; }
+  .files b { font-weight: 400; word-break: break-all; }
+  .statusline { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 10px; font-size: 12px; color: #a9bbd8; }
+  .statusline b { color: #ffe2a0; }
+
+  /* Панель многоразового выбора папок */
+  #folderPanel { display: none; margin-top: 12px; border: 1px solid #3c5379; background: #0b1222; }
+  #folderPanel .head {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 8px 10px; background: #14203a; border-bottom: 1px solid #2a3860;
+    font-size: 13px; color: #ffd68a;
+  }
+  #folderPanel .head small { color: #8ea2c4; font-size: 11px; }
+  #folderList { max-height: 200px; overflow: auto; }
+  #folderList .row {
+    display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center;
+    padding: 5px 10px; border-bottom: 1px solid #172038; font-size: 12px;
+  }
+  #folderList .row:last-child { border-bottom: 0; }
+  #folderList .name { word-break: break-all; color: #dfe8fb; }
+  #folderList .meta { color: #6f83a5; white-space: nowrap; }
+  #folderList .mini { padding: 1px 7px; font-size: 11px; }
+  #folderList .del { border-color: #7a4a56; background: #351a22; color: #ffb9c6; }
+  #folderList .status { font-size: 11px; }
+  #folderList .st-wait { color: #8ea2c4; }
+  #folderList .st-ok { color: #8be0a0; }
+  #folderList .st-run { color: #ffd68a; }
+  #folderList .st-err { color: #ff9aa4; }
+
+  .pickcard {
+    flex: 1 1 150px; border: 1px dashed #4d628c; border-radius: 4px; padding: 10px 8px;
+    text-align: center; cursor: pointer; color: #cfe0ff; font-size: 12px; transition: .12s;
+    user-select: none;
+  }
+  .pickcard:hover { border-color: #ffd68a; background: #1f2e4d; }
+  .pickcard b { display: block; font-size: 13px; color: #f2e8cf; margin-bottom: 2px; }
+  .dropzone-small { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .note { border-left: 3px solid #3d6c9a; padding: 6px 10px; background: #101a2e; color: #a9bbd8; font-size: 12px; margin-top: 10px; }
+  .note b { color: #ffe2a0; }
+</style>
+</head>
+<body>
+<h1>Песочница Abyss Knight</h1>
+<div class="sub">Браузер не даёт выделить несколько папок в одном диалоге — поэтому здесь можно <b>добавлять папки по одной, сколько угодно раз</b>: каждая попадает в список, а потом вы жмёте «Отправить всё». Дроп и ZIP — сколько угодно за раз.</div>
+<div class="grid">
+  <div class="card">
+    <h2>1 · Добавь папки и файлы</h2>
+
+    <div id="drop">
+      <b>Перетащи сюда сразу много папок, файлов и zip</b>
+      <small>выделяйте в проводнике хоть всё сразу и тяните — структура папок сохранится</small>
+    </div>
+
+    <input id="pickerDir" type="file" multiple webkitdirectory style="display:none">
+    <input id="pickerFiles" type="file" multiple style="display:none">
+    <input id="pickerZip" type="file" multiple accept=".zip,.tar,.tgz,.tar.gz,.tar.xz" style="display:none">
+
+    <div class="dropzone-small">
+      <div class="pickcard" id="pickDir"><b>+ Добавить папку</b>жми сколько нужно раз<br>каждая добавляется в список</div>
+      <div class="pickcard" id="pickFiles"><b>+ Файлы</b>выделяй много сразу<br>Ctrl/Cmd+клик</div>
+      <div class="pickcard" id="pickZip"><b>+ ZIP-архивы</b>один или несколько<br>распакуются сами</div>
+    </div>
+
+    <div class="note"><b>Совет:</b> «+ Добавить папку» можно нажимать сколько угодно раз — добавляйте папки по очереди (source, legacy, engine, integration, tools, config, assets…). Или просто перетащите <b>всю папку проекта целиком</b> в область выше — браузер отдаст все вложенные папки за один раз.</div>
+
+    <div id="folderPanel">
+      <div class="head">
+        <span>Добавлено: <b id="folderCount">0</b> папок/файлов · <span id="folderBytes">0 б</span></span>
+        <small>можно убирать ✕ и переставлять ▲▼</small>
+      </div>
+      <div id="folderList"></div>
+    </div>
+
+    <div class="btns">
+      <button id="sendAll">Отправить всё</button>
+      <button id="clearQueue" class="ghost">Очистить список</button>
+      <button id="check" class="ghost">Проверить шкаф</button>
+      <button id="clearServer" class="danger">Очистить upload/project</button>
+    </div>
+
+    <h2 style="margin-top:18px">2 · Или вставь текст файла</h2>
+    <textarea id="text" placeholder="Текст файла... после нажатия «Сохранить текст» спросит путь внутри upload/project"></textarea>
+    <div class="btns">
+      <button id="saveText">Сохранить текст</button>
+      <button id="pasteClip" class="ghost">Вставить из буфера</button>
+    </div>
+    <div class="hint">Ctrl+V работает в любом месте страницы (если фокус не в поле).</div>
+    <div class="bar"><i id="prog"></i></div>
+    <div id="status" class="hint">Готово к приёму.</div>
+    <div id="log"></div>
+  </div>
+
+  <div class="card">
+    <h2>3 · Статус проекта</h2>
+    <div class="statusline" id="summary">проверяю…</div>
+    <div class="statusline" id="stats">—</div>
+    <div class="files" id="files"></div>
+    <div class="hint" id="fileStats"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+
+/*
+  items — список "единиц загрузки":
+    { id, label, kind: 'dir'|'files'|'archive', files: [{file, rel, size}], bytes, status: 'wait'|'run'|'ok'|'err', note }
+  queue — плоский список файлов для отправки (собирается из items)
+*/
+let items = [];
+let nextId = 1;
+let busy = false;
+let totalBytes = 0, sentBytes = 0, sentFiles = 0, sentErrors = 0;
+
+function log(msg) {
+  const el = $("log");
+  el.textContent += msg + "\n";
+  el.scrollTop = el.scrollHeight;
+}
+function setStatus(t) { $("status").textContent = t; }
+function human(n) {
+  if (n < 1024) return n + " б";
+  if (n < 1024*1024) return (n/1024).toFixed(1) + " КБ";
+  return (n/1024/1024).toFixed(1) + " МБ";
+}
+function setProg() {
+  const pct = totalBytes ? Math.round(sentBytes / totalBytes * 100) : 0;
+  $("prog").style.width = pct + "%";
+  if (totalBytes) setStatus("Отправка… " + pct + "% (" + human(sentBytes) + " / " + human(totalBytes) + ") · файлов: " + sentFiles);
+}
+
+/* ---------- Добавление единиц в список ---------- */
+
+function addFolderUnit(fileList) {
+  if (!fileList || !fileList.length) return;
+  // определяем имя папки по webkitRelativePath (первый сегмент)
+  let name = "папка";
+  const files = [];
+  for (const f of fileList) {
+    const rel = (f.webkitRelativePath || f.name).replace(/\\/g, "/");
+    const seg = rel.split("/");
+    if (seg.length > 1) name = seg[0];
+    files.push({ file: f, rel, size: f.size });
+  }
+  items.push({ id: nextId++, label: name, kind: "dir", files, bytes: files.reduce((s, x) => s + x.size, 0), status: "wait" });
+  log("+ папка «" + name + "» — " + files.length + " файлов (" + human(items[items.length-1].bytes) + ")");
+  render();
+}
+
+function addFileUnit(fileList) {
+  if (!fileList || !fileList.length) return;
+  const files = [];
+  for (const f of fileList) {
+    const rel = (f.name || "file").replace(/\\/g, "/");
+    files.push({ file: f, rel, size: f.size });
+  }
+  const label = files.length === 1 ? files[0].rel : (files.length + " файлов");
+  items.push({ id: nextId++, label, kind: "files", files, bytes: files.reduce((s, x) => s + x.size, 0), status: "wait" });
+  log("+ " + files.length + " файлов (" + human(items[items.length-1].bytes) + ")");
+  render();
+}
+
+function addArchiveUnit(fileList) {
+  if (!fileList || !fileList.length) return;
+  const files = [];
+  for (const f of fileList) {
+    const rel = (f.name || "archive.zip").replace(/\\/g, "/");
+    files.push({ file: f, rel, size: f.size });
+  }
+  const label = files.length === 1 ? files[0].rel : (files.length + " архивов");
+  items.push({ id: nextId++, label: "📦 " + label, kind: "archive", files, bytes: files.reduce((s, x) => s + x.size, 0), status: "wait" });
+  log("+ архив(ы): " + files.map(f => f.rel).join(", "));
+  render();
+}
+
+$("pickerDir").addEventListener("change", e => { addFolderUnit(e.target.files); e.target.value = ""; });
+$("pickerFiles").addEventListener("change", e => { addFileUnit(e.target.files); e.target.value = ""; });
+$("pickerZip").addEventListener("change", e => { addArchiveUnit(e.target.files); e.target.value = ""; });
+
+$("pickDir").addEventListener("click", () => $("pickerDir").click());
+$("pickFiles").addEventListener("click", () => $("pickerFiles").click());
+$("pickZip").addEventListener("click", () => $("pickerZip").click());
+$("drop").addEventListener("click", () => $("pickerDir").click());
+
+/* ---------- Кнопка «Добавить папку» может срабатывать много раз подряд ---------- */
+
+/* ---------- Drag & drop: много папок/файлов/архивов за раз ---------- */
+
+for (const ev of ["dragenter", "dragover"]) {
+  $("drop").addEventListener(ev, e => { e.preventDefault(); $("drop").classList.add("hot"); });
+}
+for (const ev of ["dragleave", "drop"]) {
+  $("drop").addEventListener(ev, e => { e.preventDefault(); $("drop").classList.remove("hot"); });
+}
+
+async function readEntry(entry, prefix, collected) {
+  if (!entry) return;
+  if (entry.isFile) {
+    await new Promise(res => entry.file(f => {
+      const rel = (prefix + f.name).replace(/^\/+/, "").replace(/\\/g, "/");
+      collected.push({ file: f, rel, size: f.size });
+      res();
+    }, () => res()));
+  } else if (entry.isDirectory) {
+    const dirPrefix = prefix + entry.name + "/";
+    const reader = entry.createReader();
+    while (true) {
+      const batch = await new Promise(res => reader.readEntries(res, () => res([])));
+      if (!batch.length) break;
+      for (const child of batch) await readEntry(child, dirPrefix, collected);
+    }
+  }
+}
+
+$("drop").addEventListener("drop", async e => {
+  e.preventDefault();
+  const dt = e.dataTransfer;
+  const rootEntries = [];
+  const dtItems = dt.items && dt.items.length ? [...dt.items] : [];
+  for (const it of dtItems) {
+    if (it.kind !== "file") continue;
+    const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
+    if (entry) rootEntries.push(entry);
+  }
+  if (rootEntries.length) {
+    // каждая корневая сущность — отдельная единица списка (папка/файл)
+    const units = [];
+    for (const entry of rootEntries) {
+      if (entry.isDirectory) {
+        const collected = [];
+        await readEntry(entry, "", collected);
+        if (collected.length) {
+          units.push({ label: entry.name, kind: "dir", files: collected, bytes: collected.reduce((s, x) => s + x.size, 0), status: "wait" });
+        }
+      } else {
+        const collected = [];
+        await readEntry(entry, "", collected);
+        if (collected.length) {
+          units.push({ label: entry.name, kind: "files", files: collected, bytes: collected.reduce((s, x) => s + x.size, 0), status: "wait" });
+        }
+      }
+    }
+    for (const u of units) { u.id = nextId++; items.push(u); log("+ «" + u.label + "» — " + u.files.length + " файлов (" + human(u.bytes) + ")"); }
+    render();
+  } else if (dt.files && dt.files.length) {
+    addFileUnit(dt.files);
+  }
+});
+
+/* ---------- Список добавленного ---------- */
+
+function render() {
+  const panel = $("folderPanel");
+  if (!items.length) {
+    panel.style.display = "none";
+    $("folderList").innerHTML = "";
+    $("folderCount").textContent = "0";
+    $("folderBytes").textContent = "0 б";
+    return;
+  }
+  panel.style.display = "block";
+  const totalBytes = items.reduce((s, it) => s + it.bytes, 0);
+  $("folderCount").textContent = String(items.length);
+  $("folderBytes").textContent = human(totalBytes);
+
+  const stLabels = { wait: "в очереди", run: "отправляется…", ok: "отправлено", err: "ошибка" };
+  $("folderList").innerHTML = items.map((it, i) =>
+    '<div class="row">' +
+      '<span class="name">' + escapeHtml(it.label) +
+        ' <span class="meta">(' + it.files.length + ' файлов, ' + human(it.bytes) + ')</span>' +
+        ' <span class="status st-' + it.status + '" data-st="' + it.id + '">' + (stLabels[it.status] || "") + (it.note ? " · " + escapeHtml(it.note) : "") + '</span>' +
+      '</span>' +
+      '<button class="mini soft up" data-id="' + it.id + '" ' + (i === 0 ? "disabled" : "") + ' title="выше">▲</button>' +
+      '<button class="mini soft down" data-id="' + it.id + '" ' + (i === items.length - 1 ? "disabled" : "") + ' title="ниже">▼</button>' +
+      '<button class="mini del" data-id="' + it.id + '" title="убрать">✕</button>' +
+    '</div>'
+  ).join("");
+
+  $("folderList").querySelectorAll(".del").forEach(btn => btn.addEventListener("click", () => {
+    if (busy) return;
+    items = items.filter(x => x.id !== Number(btn.dataset.id));
+    render();
+  }));
+  $("folderList").querySelectorAll(".up").forEach(btn => btn.addEventListener("click", () => moveItem(Number(btn.dataset.id), -1)));
+  $("folderList").querySelectorAll(".down").forEach(btn => btn.addEventListener("click", () => moveItem(Number(btn.dataset.id), +1)));
+}
+
+function moveItem(id, delta) {
+  if (busy) return;
+  const i = items.findIndex(x => x.id === id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= items.length) return;
+  const tmp = items[i]; items[i] = items[j]; items[j] = tmp;
+  render();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/* ---------- Отправка ---------- */
+
+function updateStatus(id, status, note) {
+  const it = items.find(x => x.id === id);
+  if (it) { it.status = status; if (note !== undefined) it.note = note; }
+  const el = $("folderList").querySelector('[data-st="' + id + '"]');
+  if (el) {
+    const stLabels = { wait: "в очереди", run: "отправляется…", ok: "отправлено", err: "ошибка" };
+    el.className = "status st-" + status;
+    el.textContent = (stLabels[status] || "") + (note ? " · " + note : "");
+  }
+}
+
+async function uploadOne(fileObj, kind) {
+  // Распаковка — только для явно добавленных архивов (кнопка «+ ZIP-архивы»).
+  // Zip внутри папки проекта заливается как обычный файл в свою папку.
+  const isArchive = kind === "archive";
+  const path = isArchive
+    ? "upload/archive/" + fileObj.rel.split("/").pop()
+    : fileObj.rel;
+  const url = "/api/upload?path=" + encodeURIComponent(path) + (isArchive ? "&unpack=1" : "");
+  const timeoutMs = 30000 + Math.ceil(fileObj.file.size / (1024 * 1024)) * 8000;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(url, {
+        method: "POST",
+        body: fileObj.file,
+        headers: { "Content-Type": "application/octet-stream" },
+        signal: ctrl.signal
+      });
+      const info = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(info.error || ("HTTP " + r.status));
+      return info;
+    } catch (e) {
+      lastErr = e;
+      const network = (e && (e.name === "AbortError" || /Failed to fetch|NetworkError|Load failed/i.test(String(e.message || e))));
+      if (!network || attempt === 2) break;
+      // даём серверу подняться и повторяем
+      await new Promise(res => setTimeout(res, 1200 * (attempt + 1)));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const network = lastErr && (lastErr.name === "AbortError" || /Failed to fetch|NetworkError|Load failed/i.test(String(lastErr.message || "")));
+  if (network) {
+    throw new Error("НЕТ СВЯЗИ С СЕРВЕРОМ (он мог перезапуститься). Нажмите «Отправить всё» ещё раз — отправленные группы пропустятся, начнётся с упавших. Детали: " + lastErr.message);
+  }
+  throw lastErr;
+}
+
+async function sendAll() {
+  if (busy) return;
+  if (!items.length) { setStatus("Список пуст — сначала добавь папки или файлы."); return; }
+  busy = true;
+  $("sendAll").disabled = true;
+  totalBytes = items.reduce((s, it) => s + it.bytes, 0);
+  sentBytes = 0; sentFiles = 0; sentErrors = 0;
+  setProg();
+  log("=== Отправка: " + items.length + " групп, " + human(totalBytes) + " ===");
+
+  for (const it of items) {
+    if (it.status === "ok") continue;          // уже отправлено — пропускаем
+    updateStatus(it.id, "run");
+    let okCount = 0, errCount = 0;
+    for (const f of it.files) {
+      try {
+        const info = await uploadOne({ file: f.file, rel: f.rel }, it.kind);
+        okCount++; sentFiles++; sentBytes += f.size;
+        setProg();
+      } catch (e) {
+        errCount++; sentErrors++; sentBytes += f.size;
+        setProg();
+        log("✗ " + f.rel + " — " + e.message);
+      }
+    }
+    if (errCount === 0) { updateStatus(it.id, "ok", okCount + " файлов"); }
+    else if (okCount === 0) { updateStatus(it.id, "err", "не отправлено"); }
+    else { updateStatus(it.id, "err", okCount + " ок, " + errCount + " ошибок"); }
+    log((errCount ? "~ " : "✓ ") + it.label + " — " + okCount + " файлов" + (errCount ? ", ошибок " + errCount : ""));
+  }
+
+  busy = false;
+  $("sendAll").disabled = false;
+  log("=== Готово: файлов " + sentFiles + ", ошибок " + sentErrors + " ===");
+  setStatus("Приём завершён: " + sentFiles + " файлов" + (sentErrors ? ", ошибок: " + sentErrors : "") + ". Проверяю, что реально лежит на сервере…");
+  await refresh();
+  // контрольная сверка: сколько файлов сервер реально видит в upload/project
+  try {
+    const a = await (await fetch("/api/audit")).json();
+    await verifyStats(a);
+  } catch {}
+}
+
+$("sendAll").addEventListener("click", sendAll);
+$("clearQueue").addEventListener("click", () => {
+  if (busy) return;
+  items = [];
+  render();
+  setStatus("Список очищен.");
+});
+
+async function verifyStats(a) {
+  const el = $("stats");
+  if (!el) return;
+  try {
+    const st = await (await fetch("/api/stats")).json();
+    const ok = (st.count || 0) > 0;
+    el.innerHTML = ok
+      ? "Сервер принял: <b>" + st.count + "</b> файлов (" + human(st.bytes) + ") · на диске: <b>" + a.fileCount + "</b> файлов"
+      : "Пока сервер ничего не принял — отправьте файлы заново.";
+    if (sentFiles > 0 && a.fileCount === 0) {
+      el.innerHTML += ' <span class="badge miss">сервер файлов не сохранил!</span>';
+    } else if (sentFiles > 0) {
+      el.innerHTML += ' <span class="badge ok">файлы на сервере</span>';
+    }
+  } catch (e) { el.textContent = "сверка недоступна: " + e.message; }
+}
+
+/* ---------- Статус проекта ---------- */
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/audit");
+    const a = await r.json();
+    $("summary").innerHTML =
+      "Файлов: <b>" + a.fileCount + "</b> · " +
+      (a.ready
+        ? '<span class="badge ok">все ключевые файлы на месте</span>'
+        : '<span class="badge miss">не хватает ' + a.missing.length + " ключевых</span>") +
+      (a.projectRoot ? " · корень: <b>" + a.projectRoot + "</b>" : "");
+    const files = (a.required || []).map(f =>
+      "<div><b>" + f.rel + "</b><span>" + (f.ok ? human(f.size) : "—") +
+      ' <span class="badge ' + (f.ok ? "ok" : "miss") + '">' + (f.ok ? "OK" : "нет") + "</span></span></div>"
+    ).join("");
+    $("files").innerHTML = files + (a.topLevel && a.topLevel.length
+      ? '<div><b>upload/project/</b><span>' + a.topLevel.join(", ") + "</span></div>" : "");
+    $("fileStats").textContent = "Всего файлов в upload/project/: " + a.fileCount;
+  } catch (e) {
+    $("summary").textContent = "статус недоступен: " + e.message;
+  }
+}
+
+/* ---------- Текст и прочее ---------- */
+
+async function saveText() {
+  const text = $("text").value;
+  if (!text.trim()) return;
+  const p = prompt("Путь внутри upload/project (например source/game.html):", "pasted.txt");
+  if (!p) return;
+  try {
+    const r = await fetch("/api/upload?path=" + encodeURIComponent(p), {
+      method: "POST", body: new Blob([text]), headers: { "Content-Type": "application/octet-stream" }
+    });
+    const info = await r.json();
+    if (!r.ok) throw new Error(info.error);
+    log("✓ " + info.path + " (" + human(info.size) + ")");
+    $("text").value = "";
+    refresh();
+  } catch (e) { alert("Ошибка: " + e.message); }
+}
+$("saveText").addEventListener("click", saveText);
+$("pasteClip").addEventListener("click", async () => {
+  try { $("text").value = await navigator.clipboard.readText(); }
+  catch (e) { alert("Нет доступа к буферу — вставь Ctrl+V в поле"); }
+});
+document.addEventListener("paste", e => {
+  if (document.activeElement === $("text")) return;
+  const files = e.clipboardData && e.clipboardData.files;
+  if (files && files.length) { addFileUnit(files); return; }
+  const t = e.clipboardData && e.clipboardData.getData("text");
+  if (t && t.length > 40) { $("text").value += t; log("вставлен текст в поле — выбери путь и «Сохранить текст»"); }
+});
+$("check").addEventListener("click", refresh);
+$("clearServer").addEventListener("click", async () => {
+  if (busy) { alert("Идёт отправка — дождитесь окончания."); return; }
+  if (!confirm("Удалить всё содержимое upload/project/?")) return;
+  await fetch("/api/clear?path=upload/project", { method: "POST" });
+  log("upload/project очищен");
+  refresh();
+});
+
+async function refreshAll() {
+  await refresh();
+  try {
+    const a = await (await fetch("/api/audit")).json();
+    await verifyStats(a);
+  } catch {}
+}
+refreshAll();
+setInterval(() => { if (!busy) refreshAll(); }, 5000);
+render();
+</script>
+</body>
+</html>
