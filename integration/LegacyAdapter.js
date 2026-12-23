@@ -34,12 +34,32 @@
     let qualityTimer = 0;
 
     function getData() {
-
+        /* Прыжок-телепорт: считаем визуальную точку так же,
+           как это делал старый drawPlayer, чтобы новый рыцарь
+           реально летел по дуге, а не стоял на месте. */
+        let jumpX = player.x;
+        let jumpY = player.y;
+        let jumpZ = 0;
+        let jumpT = 0;
+        if (
+            player.jump > 0 &&
+            Number.isFinite(player.jx) &&
+            Number.isFinite(player.tx)
+        ) {
+            jumpT = 1 - player.jump / .76;
+            jumpX =
+                player.jx +
+                (player.tx - player.jx) * jumpT;
+            jumpY =
+                player.jy +
+                (player.ty - player.jy) * jumpT;
+            jumpZ = Math.sin(jumpT * Math.PI) * 100;
+        }
         const point =
             project(
-                player.x,
-                player.y,
-                0
+                jumpX,
+                jumpY,
+                jumpZ
             );
 
         const castle =
@@ -81,12 +101,9 @@
         return {
 
             x: point.x,
-
             y: point.y,
-
-            worldX: player.x,
-
-            worldY: player.y,
+            worldX: jumpX,
+            worldY: jumpY,
 
             hp: player.hp,
 
@@ -99,6 +116,8 @@
             swing: player.swing || 0,
 
             dash: player.dash || 0,
+            vy: player.vy || 0,
+            vx: player.vx || 0,
 
             inv: player.inv || 0,
 
@@ -110,9 +129,14 @@
 
             map: String(mapID07),
 
-            jumping:
-                castle &&
-                player.jump > 0,
+            jumping: player.jump > 0,
+            jump: player.jump || 0,
+            jumpT,
+            jumpZ,
+            physicsJump:
+                !(player.jump > 0) &&
+                !castle &&
+                player.vy < -90,
 
             transformed:
                 Boolean(

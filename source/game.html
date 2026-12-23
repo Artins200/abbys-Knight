@@ -3753,14 +3753,14 @@ function stat(i){
 }
 
 function damage(){
-    let d=9+stat(0)*.9+
-        (player.level-1)*.6+
-        weaponLevel*1.1;
-    if(has(7))d*=1.5;
-    if(has(8))d*=1.3;
-    if(has(13)&&player.hp<=2)d*=1.45;
-    if(transformed())d*=1.12;
-    if(player.ult>0)d*=1.35;
+    let d=11+stat(0)*1.05+
+        (player.level-1)*.8+
+        weaponLevel*1.5;
+    if(has(7))d*=1.75;
+    if(has(8))d*=1.45;
+    if(has(13)&&player.hp<=2)d*=1.6;
+    if(transformed())d*=1.2;
+    if(player.ult>0)d*=1.6;
     return d;
 }
 
@@ -4521,7 +4521,7 @@ function spawnEnemy(type,x=null,y=null){
 
     let hp=Math.floor(
         values[0]*
-        (1.55+(room-1)*.16+(depth-1)*.24)*
+        (1.25+(room-1)*.12+(depth-1)*.18)*
         (elite?1.7:1)
     );
 
@@ -4577,7 +4577,7 @@ function hurt(amount,reason){
     }
 
     player.hp=Math.max(0,player.hp-amount);
-    player.inv=.58;
+    player.inv=.66;
     player.lastHit=amount;
     player.lastHitTime=gameTime;
     player.lastHitUsed=false;
@@ -4618,7 +4618,7 @@ function hit(e,value,kind=0,knock=0,a=0){
         if(kind>=0&&kind<4){
             e.frequency[kind]++;
         }
-        value*=.66;
+        value*=.78;
         if(e.resistant===kind&&e.weak<=0)value*=.42;
         if(e.weak>0)value*=1.6;
     }
@@ -4808,7 +4808,7 @@ function chain(target,value,count=3){
             for(let e of enemies){
                 if(!e.dead&&distance(e,z)<z.r){
                     lightning(target,e);
-                    hit(e,value*.45,3);
+                    hit(e,value*.6,3);
                 }
             }
         }
@@ -4821,7 +4821,7 @@ function onAttack(target,kind){
     counter++;
 
     if(has(1)&&counter%3===0){
-        chain(target,damage()*.38,2);
+        chain(target,damage()*.5,3);
     }
 
     if(has(2)){
@@ -5003,7 +5003,7 @@ function fireShot(x,y,a,speed,friendly,value,col,action=null){
 function sword(){
     if(player.swordCD>0||player.jump>0||player.dash>0)return;
 
-    player.swordCD=Math.max(.24,.46-stat(1)*.011);
+    player.swordCD=Math.max(.21,.42-stat(1)*.012);
     player.swing=.18;
     const a=player.angle;
 
@@ -5034,11 +5034,11 @@ function sword(){
         );
 
         let d=distance(e,player);
-        if(d<45+e.r&&(diff<1.05||d<18)){
+        if(d<47+e.r&&(diff<1.12||d<18)){
             if(!first)first=e;
             hit(
                 e,
-                damage()*(first?1:.55),
+                damage()*(first?1:.68),
                 0,65,angle
             );
         }
@@ -5315,9 +5315,9 @@ function updatePlayer(dt){
                 fireShot(
                     companion.x,companion.y,
                     a,190,true,
-                    damage()*.26,"#d7c5a4"
+                    damage()*.4,"#d7c5a4"
                 );
-                companion.cd=2.9;
+                companion.cd=2.3;
             }
         }
     }
@@ -10300,11 +10300,35 @@ function bossPose05(e){
 }
 function drawBoss05(e,x,y){
     let id=clamp(Math.round(e.bossID06||0),0,4);
-    if(id===1)return drawRotQueen05(e,x,y);
-    if(id===2)return drawAshLord05(e,x,y);
-    if(id===3)return drawIceQueen05(e,x,y);
-    if(id===4)return drawVoidLord05(e,x,y);
-    return drawBlindRegent05(e,x,y);
+    c.save();
+    try{
+        /* боссы чуть крупнее обычных врагов */
+        c.translate(x,y);
+        c.scale(1.14,1.14);
+        c.translate(-x,-y);
+        if(id===1)drawRotQueen05(e,x,y);
+        else if(id===2)drawAshLord05(e,x,y);
+        else if(id===3)drawIceQueen05(e,x,y);
+        else if(id===4)drawVoidLord05(e,x,y);
+        else drawBlindRegent05(e,x,y);
+        /* аура второй фазы */
+        if(e.phase===2){
+            let t=visualTime;
+            G05(c,x,y-28,64+(id===4?14:0),"#ff547a2e");
+            for(let i=0;i<6;i++){
+                let a=t*1.4+i*TAU/6;
+                rect(
+                    x+Math.cos(a)*30-1,
+                    y-8+Math.sin(a)*7,
+                    2,3,
+                    i%2?"#ff8aa4":"#ffd0da"
+                );
+            }
+        }
+    }finally{
+        c.restore();
+    }
+    enemyStatus05(e,x,y,id===2?74:66);
 }
 /* ---------- Слепой регент ---------- */
 function drawBlindRegent05(e,x,y){
@@ -17150,7 +17174,7 @@ function requestJump07(){
         skyStrike07=skyStrikeMax07;
         player.jumpCD=5.5;
         player.vy=-340;
-        player.inv=.3;
+        player.inv=.4;
         player.dash=0;
 
         ring(player.x,player.y,28,"#ffe69b",.3);
@@ -17518,10 +17542,10 @@ function updateHero07(dt){
                         target.x-companion.x
                     ),
                     200,true,
-                    damage()*.26,
+                    damage()*.4,
                     "#ddd7b2"
                 );
-                companion.cd=2.9;
+                companion.cd=2.3;
             }
         }
     }
@@ -17842,14 +17866,14 @@ function updateMobs07(dt){
                         Math.abs(dy)<43
                     ){
                         kind="rush";
-                        delay=e.variant06==="hound"?.28:.42;
-                        cooldown=2.05;
+                        delay=e.variant06==="hound"?.32:.46;
+                        cooldown=2.2;
                     }
 
                     if(e.type==="archer"){
                         kind="shoot";
-                        delay=.5;
-                        cooldown=2;
+                        delay=.54;
+                        cooldown=2.2;
                     }
 
                     if(e.type==="summoner"){
@@ -24596,8 +24620,8 @@ sword=function(){
     const y=player.y-13;
 
     player.swordCD=Math.max(
-        .24,
-        .46-stat(1)*.011
+        .21,
+        .42-stat(1)*.012
     );
 
     player.swing=.18;
@@ -24655,16 +24679,16 @@ sword=function(){
         );
 
         if(
-            d<47+e.r&&
+            d<49+e.r&&
             (
-                diff<1.08||
+                diff<1.15||
                 d<16+e.r*.35
             )
         ){
             if(!first)first=e;
             hit(
                 e,
-                damage()*(first?1:.55),
+                damage()*(first?1:.68),
                 0,
                 72,
                 angle

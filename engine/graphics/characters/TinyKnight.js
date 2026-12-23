@@ -1156,20 +1156,21 @@ function ghosts(c,d,p){
 ===================================================== */
 
 function drawKnight(c,d,p){
-
     const a=getAttack(d,p);
-
     ghosts(c,d,p);
-
+    /* Прыжок: дуга (телепорт) и обычный физический прыжок */
+    const leap=d.jumping>0
+        ?Math.sin(Math.max(0,Math.min(1,d.jumpT||0))*PI)
+        :0;
+    const rise=d.physicsJump
+        ?Math.min(1,Math.abs(d.vy||0)/420)
+        :0;
+    const air=Math.max(leap,rise);
     c.translate(
-
         Math.round(d.x),
-
         Math.round(d.y)
     );
-
     c.scale(scale,scale);
-
     c.imageSmoothingEnabled=false;
 
     /* Shadow */
@@ -1208,8 +1209,12 @@ function drawKnight(c,d,p){
 
     c.save();
     c.scale(d.facing,1);
-    const idle=p.idle||0;
-    if(idle>3){
+    const idle=(air>0?0:(p.idle||0));
+    if(air>0){
+        /* поджатые ноги в полёте */
+        leg(c,-1,-0.35*air);
+        leg(c,1,0.55*air);
+    }else if(idle>3){
         /* притопывание ногой, когда рыцарь заскучал */
         const beat=(idle%2.6)/2.6;
         const tap=beat<.35
@@ -1240,24 +1245,17 @@ function drawKnight(c,d,p){
         )*p.movement;
 
     const squashX=
-
         1+
-
         hurt*.09+
-
         dash*.08-
-
-        bounce*.025;
-
+        bounce*.025-
+        air*.07;
     const squashY=
-
         1-
-
         hurt*.10-
-
         dash*.07+
-
-        bounce*.035;
+        bounce*.035+
+        air*.10;
 
     const lean=
 
