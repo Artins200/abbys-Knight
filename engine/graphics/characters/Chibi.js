@@ -344,19 +344,20 @@ class Smear{
         const span = q.to - q.from, dir = span < 0 ? -1 : 1, full = Math.abs(span);
         const lo = full * tail, hi = full * head;
 
-        if(hi - lo < .04)return;
+        if(!q.thrust && hi - lo < .04)return;
 
         if(q.thrust){
             /* укол: копьё света */
             const len = q.r * head, back = q.r * (.25 + tail * .75);
-            const ca = Math.cos(q.from), sa = Math.sin(q.from) * (Math.sin(q.from) > 0 && q.under ? q.under : 1);
+            const ca = Math.cos(q.from), sa = Math.sin(q.from);
+            const x0 = h + (q.ox || 0), y0 = h + (q.oy || 0);
 
             for(let r = back; r <= len; r += .5){
                 const k = (r - back) / Math.max(1, len - back);
                 const w = Math.sin(k * Math.PI * .92 + .08) * 3.4 * (1 - age * .7);
 
                 for(let o = -w; o <= w; o += .5){
-                    const px = Math.round(h + ca * r - sa * o), py = Math.round(h + sa * r + ca * o);
+                    const px = Math.round(x0 + ca * r - sa * o), py = Math.round(y0 + sa * r + ca * o);
 
                     if(px < 0 || py < 0 || px >= s || py >= s)continue;
 

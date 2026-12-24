@@ -258,6 +258,7 @@
         dt = clamp(dt, 0, .05);
         s.time += dt;
         visualTime += dt;
+        if(window.ArtsBackKnightBody)window.ArtsBackKnightBody.clock += dt;
         hint += dt;
         tickLine(dt);
 

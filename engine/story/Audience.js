@@ -4,7 +4,10 @@
    Встреча с боссом. Бой не начинается, пока они не поговорили.
 
    · босс дремлет: ничего не делает и не получает урона;
-   · рыцарь подходит — управление замирает, камера плавно наезжает;
+   · рыцарь вошёл — и остаётся там, где стоит, у самого входа: никто
+     никого не переносит, по залу плывёт только камера;
+   · к рыцарю она возвращается, когда важен его ответ: он молчит, но
+     по нему всё видно;
    · босс поражён: отскок, «!» над головой, жесты под каждую реплику;
    · реплику закрывает только игрок, после последней начинается бой;
    · Пожиратель Звёзд не удивляется и молчит: медленный разворот и
@@ -28,8 +31,6 @@ const {px, glow, soft, clamp, layer, wait, tween} = T;
 const {ease, part} = X;
 const mix = (a, b, k) => a + (b - a) * k;
 const fx = (...a) => { try{ sound(...a); }catch(error){} };
-
-const APPROACH = 188;                       /* с какого расстояния начинается встреча */
 
 /* ============================================================
    ПОЗЫ СЦЕНЫ — поверх обычных поз каждой модели
@@ -279,10 +280,8 @@ function say(id, text){
 function scene(e){
     const id = clamp(Math.round(e.bossID06 || 0), 0, 4), last = id === 4;
     const side = player.x <= e.x ? -1 : 1;
-    const from = {x:player.x, y:player.y};
-    const spot = place(e, side, id);
 
-    S = {e, t:0, cam:{x:camera.x, y:camera.y}, pan:0, home:0, zoom:0, bars:0, shake:0, focus:.5, eye:.5, warp:0, waves:[], icon:-1, card:-1, dust:[], dark:0, flash:0, up:0};
+    S = {e, t:0, at:{x:player.x, y:player.y}, from:{x:camera.x, y:camera.y}, pan:0, home:0, zoom:0, bars:0, shake:0, look:null, warp:0, waves:[], icon:-1, card:-1, dust:[], dark:0, flash:0, up:0, near:0};
 
     const pose = name => { e.finale024 = name; };
 
@@ -294,39 +293,55 @@ function scene(e){
     const startled = () => {
         pose("shock");
         S.icon = 0;
-        S.focus = .82;
         boom(.8);
         fx(980, .1, "square", .03, 1500);
         fx(300, .24, "triangle", .05, 700);
         burst(e.x, e.y, "#cfc4d8", 14, 90);
     };
 
+    /* камера плывёт к цели; рыцарь и босс стоят, где стояли */
+    function* pan(who, time){
+        const a = {x:S.at.x, y:S.at.y}, b = who === "hero" ? player : e;
+        const n0 = S.near, n1 = who === "hero" ? 1 : 0;
+
+        S.look = null;
+        yield tween(time, k => {
+            const m = soft(k);
+
+            S.at.x = mix(a.x, b.x, m);
+            S.at.y = mix(a.y, b.y, m);
+            S.near = mix(n0, n1, m);
+        });
+        S.look = b;
+    }
+
     function* open(){
         shots = [];
         bossHazards06 = [];
-        S.walk = true;
-        yield tween(1.15, (k, dt) => {
-            const m = soft(k), x = player.x, y = player.y;
-
-            S.bars = soft(k * 1.6);
-            S.zoom = m;
-            S.pan = m;
-            player.x = mix(from.x, spot.x, m);
-            player.y = mix(from.y, spot.y, m);
-            player.angle = Math.atan2(e.y - player.y, e.x - player.x);
-
-            if(dt > 0){
-                player.vx = (player.x - x) / dt;
-                player.vy = (player.y - y) / dt;
-            }
-        });
-        S.walk = false;
         player.vx = player.vy = 0;
+
+        /* сначала рыцарь: дверь за спиной, полумрак впереди */
+        S.look = player;
+        yield tween(.75, k => {
+            S.bars = soft(k * 1.4);
+            S.zoom = S.pan = S.near = soft(k);
+        });
+        yield wait(.3);
+        yield* pan("boss", clamp(Math.hypot(player.x - e.x, player.y - e.y) / 210, .8, 1.7));
+    }
+
+    /* ответ рыцаря: пот, дрожь, меч наготове */
+    function* reply(eyes, act, time, sign){
+        yield* pan("hero", .62);
+        if(eyes)mood.eyes(eyes, time + .5, sign || "");
+        if(act)mood.act(act, time + .4);
+        if(eyes === "shock")fx(1250, .09, "triangle", .02, 780);
+        yield wait(time);
+        yield* pan("boss", .58);
     }
 
     function* name(){
         S.card = 0;
-        S.focus = .62;
         yield wait(1.35);
     }
 
@@ -334,7 +349,8 @@ function scene(e){
         /* туда, где камера окажется в бою, — без рывка */
         updateCamera();
         S.back = {x:camera.x, y:camera.y};
-        yield tween(.6, k => {
+        S.look = null;
+        yield tween(clamp(Math.hypot(player.x - e.x, player.y - e.y) / 300, .7, 1.1), k => {
             S.home = soft(k);
             S.zoom = 1 - soft(k);
             S.bars = 1 - soft(k);
@@ -348,26 +364,22 @@ function scene(e){
         if(id === 0){
             /* сидит, прислушивается: Регент слеп и сначала слышит шаги */
             pose("stir");
-            S.focus = .8;
             fx(150, .3, "sine", .03, 210);
             yield wait(.55);
             yield say(id, "Хмм, кто посмел меня потревожить?");
 
             startled();
             yield tween(.4, k => { e.y = mix(HOME, HOME + 21, soft(k)); });
-            mood.eyes("wide", 1.6);
-            yield wait(.55);
+            yield wait(.35);
             yield say(id, "Эм, ты ещё кто? Почему на твоём мече следы моих воинов?");
+            yield* reply("wide", "", 1.05);
 
             startled();
-            mood.act("flail", 1.7);
-            mood.eyes("shock", 1.7, "!");
-            yield wait(.5);
+            yield wait(.45);
             yield say(id, "Ты одолел моих подопечных?!");
+            yield* reply("shock", "flail", 1.25, "!");
 
             pose("wrath");
-            S.focus = .5;
-            mood.act("ready", 60);
             boom(1.1);
             wave(e, id, 3);
             yield wait(.35);
@@ -376,18 +388,15 @@ function scene(e){
 
         if(id === 1){
             startled();
-            mood.eyes("wide", 1.8);
             yield wait(.85);
             yield say(id, "Ты победил моих подопечных?");
+            yield* reply("wide", "nod", 1.1);
 
             pose("talk");
-            S.focus = .7;
             yield wait(.25);
             yield say(id, "Думаешь, мне не всё равно?");
 
             pose("wrath");
-            S.focus = .5;
-            mood.act("ready", 60);
             boom(1.2);
             wave(e, id, 3);
             yield wait(.35);
@@ -398,14 +407,11 @@ function scene(e){
             pose("stir");
             yield wait(.7);
             startled();
-            mood.eyes("shock", 1.8, "!");
-            mood.act("startle", 1.25);
             yield wait(.85);
             yield say(id, "А ты ещё кто? Тот, кто одолел мои войска?");
+            yield* reply("shock", "startle", 1.2, "!");
 
             pose("wrath");
-            S.focus = .5;
-            mood.act("ready", 60);
             boom(1.7);
             wave(e, id, 4);
             yield wait(.35);
@@ -417,18 +423,15 @@ function scene(e){
             fx(1300, .5, "sine", .02, 700);
             yield wait(.7);
             startled();
-            mood.eyes("wide", 1.8);
             yield wait(.85);
             yield say(id, "Живое тепло?.. Здесь, в моём дворце?");
+            yield* reply("wide", "", 1.05);
 
             pose("talk");
-            S.focus = .7;
             yield wait(.25);
             yield say(id, "Ты прошёл сквозь всех моих стражей?!");
 
             pose("wrath");
-            S.focus = .5;
-            mood.act("ready", 60);
             boom(1.2);
             wave(e, id, 3);
             yield wait(.35);
@@ -437,7 +440,6 @@ function scene(e){
 
         if(last){
             /* молчит. Долго. Потом поворачивается */
-            S.focus = .86;
             yield tween(1.5, k => { S.dark = soft(k) * .5; });
             fx(46, 1.6, "sine", .1, 38);
             pose("stir");
@@ -445,7 +447,6 @@ function scene(e){
             e.turn025 = 1.5;
             e.face025 = side;
             yield tween(1.5, k => { S.shake = Math.max(S.shake, k * .16); });
-            mood.act("ready", 60);
             fx(58, .9, "sine", .09, 44);
             yield wait(.85);
 
@@ -459,53 +460,78 @@ function scene(e){
             /* клич */
             pose("cry");
             S.flash = 1;
-            S.focus = .6;
-            mood.act("", 0);
-            mood.eyes("shock", 2.6, "");
-            fx(44, 2.8, "sawtooth", .16, 30);
-            fx(96, 2.6, "square", .06, 52);
-            fx(210, 2.4, "sawtooth", .045, 88);
+            fx(44, 3.4, "sawtooth", .16, 30);
+            fx(96, 3.2, "square", .06, 52);
+            fx(210, 3, "sawtooth", .045, 88);
             fx(1400, .5, "square", .03, 120);
 
-            let next = 0;
-            const x0 = player.x;
+            let next = 0, reached = false;
+            const x0 = player.x, y0 = player.y, d0 = Math.max(1, Math.hypot(player.x - e.x, player.y - e.y));
+            const ux = (player.x - e.x) / d0, uy = (player.y - e.y) / d0;
 
-            yield tween(2.75, (k, dt) => {
-                const w = k < .8 ? 1 : 1 - (k - .8) / .2;
+            yield tween(3.5, (k, dt) => {
+                const w = k < .84 ? 1 : 1 - (k - .84) / .16;
 
-                S.up = 1 - soft(clamp(k * 4, 0, 1));
+                S.up = 1 - soft(clamp(k * 5, 0, 1));
                 S.warp = w;
                 S.shake = Math.max(S.shake, 2.6 * w);
                 next -= dt;
 
-                if(next <= 0 && k < .84){
+                if(next <= 0 && k < .86){
                     next = .1;
                     S.waves.push({t:0, r0:10, col:S.waves.length % 2 ? "#ffffff" : COLORS[id]});
                 }
 
-                /* рыцаря сдувает, он упирается и закрывается мечом */
-                player.guard025 = 1;
-                player.x = clamp(x0 + side * soft(clamp(k * 1.4, 0, 1)) * 30, 24, worldW - 24);
+                /* камера летит вслед за волной — и вместе с ней бьёт в рыцаря */
+                const m = soft(clamp((k - .3) / .26, 0, 1)) * (1 - soft(clamp((k - .8) / .2, 0, 1)));
+
+                S.look = null;
+                S.at.x = mix(e.x, player.x, m);
+                S.at.y = mix(e.y, player.y, m);
+                S.near = m * .5;
+
+                if(k > .46){
+                    if(!reached){
+                        reached = true;
+                        S.flash = Math.max(S.flash, .45);
+                        mood.act("", 0);
+                        mood.eyes("shock", 1.8, "");
+                        fx(120, .4, "sawtooth", .07, 40);
+                    }
+
+                    /* его сдувает к двери: упирается и закрывается мечом */
+                    const push = soft(clamp((k - .46) / .3, 0, 1)) * 16;
+
+                    player.guard025 = 1;
+                    player.x = clamp(x0 + ux * push, 24, worldW - 24);
+                    player.y = clamp(y0 + uy * push, 40, worldH - 34);
+                }
 
                 if(Math.random() < .55)S.dust.push({x:Math.random() * VW, y:-4, v:60 + Math.random() * 130, s:1 + Math.floor(Math.random() * 3), t:0});
             });
             player.guard025 = 0;
             S.warp = 0;
             pose("wrath");
-            mood.act("ready", 60);
+            S.look = e;
             yield tween(.5, k => { S.dark = .66 * (1 - k); });
         }
 
+        /* клинок поднят ещё до того, как камера вернётся */
+        mood.eyes("", 0);
+        mood.act("ready", 60);
         yield* name();
-        mood.act("", 0);
         yield* close();
+        mood.act("", 0);
     }
 
     T.start({
         skippable:true, script,
         update(dt){
             S.t += dt;
-            S.eye += (S.focus - S.eye) * (1 - Math.exp(-4.4 * dt));
+            if(S.look){
+                S.at.x += (S.look.x - S.at.x) * (1 - Math.exp(-6 * dt));
+                S.at.y += (S.look.y - S.at.y) * (1 - Math.exp(-6 * dt));
+            }
             S.shake = Math.max(0, S.shake - dt * 2.6);
             S.flash = Math.max(0, S.flash - dt * 2.4);
             if(S.icon >= 0)S.icon += dt;
@@ -518,7 +544,7 @@ function scene(e){
             try{
                 updateEffects(dt);
                 mood.tick(dt);
-                if(!S.walk)player.angle = Math.atan2(e.y - player.y, e.x - player.x);
+                player.angle = Math.atan2(e.y - player.y, e.x - player.x);
             }catch(error){}
         },
         draw(q){ paint(q, e, id); },
@@ -526,30 +552,13 @@ function scene(e){
     });
 }
 
-/* место для разговора: рядом с боссом, не в луже и не на шипах */
-function place(e, side, id){
-    let best = null, low = 1e9;
+/* точка S.at всегда стоит в кадре на одном месте, чуть ниже середины:
+   над головой остаётся воздух, под ногами — место для реплики */
+const LINE = 175, FLAT = .68;      /* пол зала сжат по вертикали, как в updateCamera */
 
-    for(const s of [side, -side])for(let dx = 70; dx <= 118; dx += 8)for(let dy = 0; dy <= 40; dy += 8){
-        const x = clamp(e.x + s * dx, 34, worldW - 34), y = clamp(e.y + dy, 60, worldH - 50);
-        let cost = Math.abs(dx - 86) * .4 + Math.abs(dy - (id === 0 ? 24 : 8)) * .5 + (s === side ? 0 : 34);
-
-        for(const z of zones || [])cost += Math.max(0, (z.r || 20) + 12 - Math.hypot(z.x - x, (z.y - y) * 1.1)) * 3;
-        for(const o of obstacles || [])cost += Math.max(0, (o.r || Math.max(o.w || 0, o.h || 0) || 20) + 14 - Math.hypot(o.x - x, o.y - y)) * 4;
-
-        if(cost < low){
-            low = cost;
-            best = {x, y};
-        }
-    }
-
-    return best;
-}
-
-/* кадр держит обоих: рыцарь снизу, над головой босса есть воздух */
-function aim(e){
-    const to = {x:clamp(e.x - VW / 2, -38, Math.max(-38, worldW - VW + 38)), y:-84};
-    let x = mix(S.cam.x, to.x, S.pan), y = mix(S.cam.y, to.y, S.pan);
+function aim(){
+    const to = {x:clamp(S.at.x - VW / 2, -38, Math.max(-38, worldW - VW + 38)), y:S.at.y * FLAT - LINE};
+    let x = mix(S.from.x, to.x, S.pan), y = mix(S.from.y, to.y, S.pan);
 
     if(S.back){
         x = mix(x, S.back.x, S.home);
@@ -569,7 +578,7 @@ function wave(e, id, n){
 }
 
 function paint(q, e, id){
-    const w = VW, h = VH, rest = aim(e);
+    const w = VW, h = VH, rest = aim();
 
     q.save();
     drawWorld();
@@ -578,7 +587,7 @@ function paint(q, e, id){
     q.globalAlpha = 1;
     q.globalCompositeOperation = "source-over";
 
-    const at = project(e.x, e.y, 0), me = project(player.x, player.y, 0);
+    const at = project(e.x, e.y, 0), eye = project(S.at.x, S.at.y, 0);
     const head = at.y - [58, 52, 56, 60, 62][id];
 
     /* вдох: искры со всего зала летят в пасть */
@@ -626,8 +635,8 @@ function paint(q, e, id){
 
     copy.drawImage(canvas, 0, 0);
 
-    const z = 1 + S.zoom + S.up * .35, vw = w / z, vh = h / z;
-    const fx0 = mix(me.x, at.x, S.eye), fy0 = Math.max(at.y - 27, me.y - 36);
+    const z = 1 + S.zoom + S.up * .35 + S.near * .9, vw = w / z, vh = h / z;
+    const fx0 = eye.x, fy0 = eye.y - mix(27, 17, S.near);
     const cx = clamp(mix(w / 2, fx0, S.zoom) - vw / 2 + rest.x * S.zoom, 0, w - vw), cy = clamp(mix(h / 2, fy0, S.zoom) - vh / 2 + rest.y * S.zoom, 0, h - vh);
     const sx = Math.round(Math.sin(S.t * 71) * S.shake * 4), sy = Math.round(Math.sin(S.t * 57) * S.shake * 3);
 
@@ -797,14 +806,14 @@ update = function(dt){
 
     since += dt;
 
-    if(since < .5 || transition07 || player.jump > 0 || player.dash > 0)return result;
-    if(Math.hypot(player.x - e.x, player.y - e.y) < APPROACH)scene(e);
+    /* прямо с порога, как только зал проявился */
+    if(since > .12 && !transition07 && !(player.jump > 0) && !(player.dash > 0))scene(e);
 
     return result;
 };
 
 window.ArtsBackAudience = {
-    version:"0.25",
+    version:"0.26",
     get active(){ return Boolean(S); },
     get state(){ return S; },
     /* начать встречу сейчас (проверки) */
@@ -817,6 +826,6 @@ window.ArtsBackAudience = {
     }
 };
 
-console.info("[AUDIENCE 0.25] боссы сначала говорят");
+console.info("[AUDIENCE 0.26] боссы сначала говорят");
 
 })();

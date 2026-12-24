@@ -1747,7 +1747,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.25.0-alpha.1",
+        version:"0.26.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,

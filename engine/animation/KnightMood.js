@@ -2,13 +2,15 @@
    ARTSBACK ENGINE II — KNIGHT MOOD
    ------------------------------------------------------------------
    Характер рыцаря. Наблюдает за игрой и решает, что он сейчас
-   чувствует; рисует это TinyKnight (см. «ХАРАКТЕР РЫЦАРЯ»).
+   чувствует; рисует это KnightBody.
 
-   · долго стоит на месте      → садится и кладёт меч рядом, потом дремлет;
+   · долго стоит на месте      → втыкает меч в землю и садится, потом дремлет;
    · время от времени          → поправляет съехавший шлем;
-   · увидел огромного босса    → отпрыгивает, глаза на пол-лица, «!»;
-   · легендарная реликвия      → в глазах загораются звёзды;
-   · осталось одно сердце      → тяжело дышит;
+   · увидел огромного босса    → отпрыгивает, дрожит, брызжет пот, «!»;
+   · легендарная реликвия      → щурится от восторга, вокруг искры;
+   · осталось одно сердце      → тяжело дышит, пот градом;
+   · выдохся или жарко         → по шлему ползёт капля;
+   · мороз                     → пар изо рта;
    · у костра                  → греет ладошки;
    · победил босса             → поднимает меч над головой.
 
@@ -30,7 +32,7 @@
     const WARM_AFTER = .7;
 
     const blank = () => ({
-        act:"", k:0, t:0, eyes:"", et:0, pant:0, warm:0, icon:"", it:0, face:0
+        act:"", k:0, t:0, eyes:"", et:0, pant:0, warm:0, heat:0, cold:0, icon:"", it:0, face:0
     });
 
     const M = blank();
@@ -172,6 +174,16 @@
 
         M.pant += ((player.hp <= 1 ? 1 : 0) - M.pant) * (1 - Math.exp(-dt * 4));
 
+        /* долина пепла, беготня и долгий бой: пот; белые вершины: пар */
+        let tired = 0;
+
+        try{ tired = clamp((34 - stamina011) / 34, 0, 1); }catch(error){}
+
+        const hot = region07 === 2 && !castleMode08() ? .32 + .3 * Math.sin(visualTime * .31) : 0;
+
+        M.heat += (Math.max(tired, hot) - M.heat) * (1 - Math.exp(-dt * 1.6));
+        M.cold += ((region07 === 3 ? 1 : 0) - M.cold) * (1 - Math.exp(-dt * 2));
+
         /* ---------- поза ---------- */
 
         let want = "";
@@ -210,6 +222,12 @@
 
         if(want === "startle" && M.act !== want)M.k = 0;
 
+        /* погрелся стоя — сел: одно спокойное движение, меч остаётся в земле */
+        if(want === "sit" && M.act === "warm"){
+            M.act = want;
+            M.t = 0;
+        }
+
         if(M.act !== want && M.k > 0){
             /* из позы выходит быстро, чтобы не мешать управлению */
             M.k = Math.max(0, M.k - dt * (active ? 9 : 4.5));
@@ -229,7 +247,9 @@
 
         if(!M.act)M.face = 0;
 
-        /* встал прямо в огонь — отступает на полшага */
+        /* встал прямо в огонь — отступает на полшага; меч сразу целит за его новое место */
+        M.step = 0;
+
         if(camp && M.act && (M.act === "warm" || M.act === "sit") && M.act === want){
             const d = camp.x - player.x;
 
@@ -237,7 +257,15 @@
                 const x = player.x - (M.face || 1) * dt * 26;
 
                 if(x > 30)player.x = x;
+                M.step = Math.max(0, 17 - (camp.x - player.x) * (M.face || 1));
             }
+        }
+
+        /* скелетик без реликвии висит на месте: у костра уступает его рыцарю */
+        if(camp && (M.act === "warm" || M.act === "sit") && !has(6) && Math.abs(companion.y - player.y) < 40){
+            const back = player.x - M.face * 36, gap = (companion.x - back) * M.face;
+
+            if(gap > 0 && gap < 90)companion.x += (back - companion.x) * (1 - Math.exp(-dt * 3));
         }
 
         M.warm += ((camp && (M.act === "warm" || M.act === "sit") ? 1 : 0) - M.warm) * (1 - Math.exp(-dt * 5));
@@ -413,7 +441,7 @@
     /* ---------- подключение к игре ---------- */
 
     window.ArtsBackKnightMood = {
-        version:"0.24",
+        version:"0.26",
         current:M,
         tick:feel,
         reset,
@@ -461,5 +489,5 @@
         return initializeBefore.apply(this, arguments);
     };
 
-    console.info("[KNIGHT 0.24] характер рыцаря подключён");
+    console.info("[KNIGHT 0.26] характер рыцаря подключён");
 })();

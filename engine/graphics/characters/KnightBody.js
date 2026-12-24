@@ -6,7 +6,9 @@
    · бег с настоящим шагом — касание, проход, толчок носком;
    · у каждого удара есть замах, сам удар и увод клинка по инерции;
    · плащ и плюмаж — физическая ткань, отстают от тела;
-   · меч сидит на пружине: у него есть вес;
+   · меч следит за курсором на все 360° и сидит на пружине: у него
+     есть вес; ткнуть в землю или убрать — всегда движением руки;
+   · эмоции — пот, дрожь и поза; глаза остаются обычными;
    · блок, рывок, сальто с клинком вниз, боль, гибель;
    · вся мимика и жесты из KnightMood.
 
@@ -36,11 +38,9 @@ const VOID = material(["#070a18", "#0b1022"]);
 const EYE = material(["#e8a342", "#ffdc72", "#fff6c4"], {glow:true});
 const HURT = material(["#ed4e40", "#ff8055", "#ffbaa0"], {glow:true});
 const WHITE = material(["#cfe0f4", "#f4fbff", "#ffffff"], {glow:true});
-const PUPIL = material(["#1b1330", "#1b1330"], {glow:true});
 const STAR = material(["#ffb53e", "#ffe36e", "#ffffff"], {glow:true});
-const MOUTH = material(["#2a0b16", "#7d1b33"], {glow:true});
 const MIST = material(["#9fb4d6", "#e6eefb"], {glow:true});
-const TEAR = material(["#5fb4ee", "#bfe8ff"], {glow:true});
+const TEAR = material(["#2a78d8", "#3fa2f4", "#7fd0ff"], {glow:true});
 
 /* ---------- шлем: ручной пиксель-арт, прорезь сдвинута по взгляду ---------- */
 
@@ -141,8 +141,21 @@ function tilt(a){
 
     if(n <= 0)return [a, 1];
 
-    return [a + arc(a, Math.atan2(n * SINK, c)), .45 + .55 * Math.hypot(c, n * SINK)];
+    return [a + arc(a, Math.atan2(n * SINK, c)), .15 + .85 * Math.hypot(c, n * SINK)];
 }
+
+/* угол в пределах -PI..PI */
+const norm = a => arc(0, a);
+
+/* меч по дороге из руки в землю (доли пути): замах кистью, полёт над
+   головой, дальняя рука ловит и вгоняет клинок в землю */
+const TOSS = .16, CATCH = .46, STUCK = .6;
+
+/* жесты, во время которых меч стоит в земле */
+const PLANTED = {sit:1, warm:1, point:1};
+
+/* за сколько секунд рыцарь входит в позу */
+const ENTER = {sit:.8, warm:.5, kneel:.55, slump:.55, point:.4, reach:.35, flail:.16, triumph:.12, ready:.1};
 
 /* ---------- удары ----------
    o0 → o1 — дуга клинка относительно прицела; время в секундах */
@@ -162,7 +175,8 @@ const BLANK = {
     hr:0, hdx:0, hdy:0,
     ax:-2, ay:0, ar:0, bx:2.2, by:0, br:0,
     nx:6, ny:-6.4, fx:-5.4, fy:-6.2,
-    wa:-1.1, two:0
+    wa:-1.1, two:0,
+    la:-1.5, lb:1.5          /* откуда растут дальняя и ближняя нога */
 };
 
 class KnightBody{
@@ -189,7 +203,7 @@ class KnightBody{
         this.wasAir = false;
         this.parry = 9;
         this.bump = 9;
-        this.smears = new X.Smear(104);
+        this.smears = new X.Smear(132);
         this.cape = new Cloth(4, 7, (q, r) => [
             (q - 1.7) * (1.7 + r * .5) - r * .75, r * 1.95
         ], {stiff:.045, damp:.88, wind:.075, speed:2.3});
@@ -199,12 +213,21 @@ class KnightBody{
         this.sheet = new X.Sheet(132, 112, 66, 86);
         this.echo = [];
         this.last = null;
+        this.f = 1;
+        this.quiet = 0;           /* сколько курсор стоит на месте */
+        this.aimWas = 0;
+        this.flat = 0;            /* 1 — клинок в плоскости удара, 0 — ровно на курсор */
+        this.fear = 0;
+        this.swept = null;
+        this.poses = {};          /* жест → {w, t}: вес уходит плавно, а не разом */
+        this.prop = {k:0, x:0, y:0, f:1, t:9, fly:false};
+        this.puffs = [];
     }
 
     /* начало удара: замах виден раньше, чем приходит урон */
     windup(){
         this.blow = (this.blow + 1) % BLOWS.length;
-        this.atk = {i:this.blow, t:0, a0:this.blade.x, x0:this.p.nx, y0:this.p.ny, cut:false};
+        this.atk = {i:this.blow, t:0, a0:this.f < 0 ? PI - this.blade.x : this.blade.x, x0:this.p.nx, y0:this.p.ny, cut:false};
         this.warm = 1.8;
     }
 
@@ -226,8 +249,11 @@ class KnightBody{
         const breath = Math.sin(t * 2.5);
         const still = 1 - clamp(this.move * 1.6, 0, 1);
         const M = s.mood;
-        const act = M && M.k > 0 ? M.act : "";
+        const act = M && (M.k > 0 || M.act === "startle") ? M.act : "";
         let rate = 17, direct = false, swift = false;
+
+        /* точный угол к курсору: рыцарь может смотреть и в другую сторону */
+        const eye = norm(s.face < 0 ? PI - s.aim : s.aim);
 
         /* ---------- стойка и бег ---------- */
 
@@ -243,25 +269,41 @@ class KnightBody{
         q.fx = mix(-5.2, -4 + g.arm * 5.2, this.move);
         q.fy = mix(-6 + breath * .35, -7.4 - Math.abs(g.arm) * 1.4, this.move);
 
-        const guard = clamp(this.warm * 2.2, 0, 1);
-        const run = this.move * (1 - guard * .55) * clamp(this.vx / 60, 0, 1);
+        const c0 = Math.cos(eye), n0 = Math.sin(eye);
 
-        /* меч: на ходу уходит назад, в бою смотрит на врага, в покое — на плече */
-        const lazy = still * clamp((s.idle - 3.4) * 1.6, 0, 1) * (1 - guard);
+        /* меч смотрит на курсор: полный круг, на месте и на бегу */
+        q.nx = mix(6.6, 8.2, Math.abs(c0)) - (c0 < 0 ? 3 : 0) + g.arm * .7 * this.run;
+        q.ny = (n0 < 0 ? mix(-7.6, -13.4, -n0) : mix(-7.6, -11.6, n0)) + breath * .3 * still + g.bob * .35;
+        q.wa = eye + breath * .022 * still + g.arm * .05 * this.run;
+        q.lean += n0 * .07;
+        q.hr += n0 * .06;
+        q.follow = true;
+        swift = true;
 
-        q.nx = mix(6, 6.3, guard);
-        q.ny = mix(-6.3, -7.8, guard) + breath * .3 * still;
-        q.wa = mix(-1.12 + breath * .03, -.62 + aim * .55, guard);
-        q.nx = mix(q.nx, -2.6 - g.arm * 1.6, run);
-        q.ny = mix(q.ny, -5.6 + Math.abs(g.arm) * .8, run);
-        q.wa = mix(q.wa, -3.28 + g.arm * .12, run);
-        q.nx = mix(q.nx, 4.4, lazy);
-        q.ny = mix(q.ny, -8.2 + breath * .35, lazy);
-        q.wa = mix(q.wa, -2.28 + breath * .03, lazy);
+        /* в сценах курсора нет: клинок поднят у плеча, на ходу уходит назад */
+        if(s.scene && !s.aloft){
+            const run = this.move * clamp(this.vx / 60, 0, 1);
+
+            q.nx = mix(6, -2.6 - g.arm * 1.6, run);
+            q.ny = mix(-6.3 + breath * .3 * still, -5.6 + Math.abs(g.arm) * .8, run);
+            q.wa = mix(-1.12 + breath * .03, -3.28 + g.arm * .12, run);
+            q.follow = false;
+            swift = false;
+        }
+
+        /* курсор давно стоит — меч ложится на плечо */
+        const calm = s.scene ? 0 : Math.min(s.idle, this.quiet);
+        const lazy = s.scene ? 0 : still * ease.io(clamp((calm - 4.2) / .9, 0, 1)) * (this.warm > 0 ? 0 : 1);
+
+        if(lazy > 0){
+            q.nx = mix(q.nx, 4.4, lazy);
+            q.ny = mix(q.ny, -8.2 + breath * .35, lazy);
+            q.wa = mix(q.wa, -2.28 + breath * .03, lazy);
+        }
 
         /* мелочи характера: оглядывается, переминается, подкидывает меч */
-        if(s.idle > 1.4 && still > .8 && !act){
-            const c = (s.idle - 1.4) % 9.5;
+        if(calm > 1.4 && still > .8 && !act){
+            const c = (calm - 1.4) % 9.5;
 
             if(c < 2.6){
                 const look = c < .5 ? ease.io(c / .5) : c < 1.2 ? 1 : c < 1.7 ? 1 - ease.io((c - 1.2) / .5) * 2 : c < 2.2 ? -1 : -1 + ease.io((c - 2.2) / .4);
@@ -277,7 +319,7 @@ class KnightBody{
                 q.br = -Math.abs(Math.sin(k * PI * 3)) * .35;
             }
 
-            if(c > 6.2 && c < 7.2){
+            if(c > 6.2 && c < 7.2 && lazy > .95){
                 /* подкинул меч и поймал */
                 const k = c - 6.2;
 
@@ -288,7 +330,6 @@ class KnightBody{
                 direct = k > .1;
                 q.toss = ease.bump(part(k, .16, .86)) * 9;
                 q.hr = -.16 * ease.bump(k);
-                if(k > .92)this.blade.x += TAU;
             }
         }
 
@@ -307,9 +348,8 @@ class KnightBody{
             q.lean = clamp(this.vx / 150, -1, 1) * .16 + up * .08 - down * .06;
             q.hr = -up * .14 + down * .16;
             q.fx = -6.2; q.fy = mix(-8, -14, down) - mid * 2;
-            q.nx = mix(5.4, 6.4, down); q.ny = mix(-5.2, -12.4, down);
-            q.wa = mix(1.9 - TAU, -2, down);
-            q.wa = mix(q.wa, -.7 + aim * .5, guard * .8);
+            q.nx += up * .6; q.ny -= down * 2.4 - up;
+            q.wa -= v * .1;
         }
 
         /* приседает, гася удар о землю */
@@ -428,6 +468,7 @@ class KnightBody{
             q.ax = -4.6; q.ay = 0; q.ar = .5; q.bx = 2.4; q.by = 0;
             q.nx = 6.6; q.ny = -11.4 - (1 - k) * 2; q.fx = 6; q.fy = -9.6; q.two = 1;
             q.wa = PI / 2 - .06;
+            q.stuck = true;
             q.stand = true;
             direct = true;
         }
@@ -443,7 +484,7 @@ class KnightBody{
                 const a = aim + o * .78;
 
                 q.nx = S[0] + Math.cos(a) * r;
-                q.ny = S[1] + Math.sin(a) * r;
+                q.ny = S[1] + Math.sin(a) * r * (Math.sin(a) > 0 ? SINK : 1);
             };
 
             swift = true;
@@ -499,7 +540,7 @@ class KnightBody{
 
                 if(!A.freed){
                     A.freed = true;
-                    this.blade.v = (b.o1 - b.o0) * (b.thrust ? 0 : 3.4);
+                    this.blade.v = (b.o1 - b.o0) * (b.thrust ? 0 : 3.4) * s.face;
                 }
 
                 const tx = q.nx, ty = q.ny, ta = q.wa;
@@ -538,12 +579,55 @@ class KnightBody{
 
         /* ---------- жесты ---------- */
 
-        if(act && !(s.dash > 0) && !A)rate = this.gesture(act, M, q, rate, s) || rate;
+        let posed = 0;
+
+        if(!(s.dash > 0) && !A && !s.dive)for(const name in this.poses){
+            const w = ease.io(this.poses[name].w);
+
+            if(w <= 0)continue;
+
+            /* жест строит позу целиком, вес решает, сколько от неё видно */
+            const z = Object.assign({}, q), r0 = this.gesture(name, M || {}, z, rate, s, this.poses[name].t);
+
+            for(const n in BLANK)if(n !== "wa")q[n] = mix(q[n], z[n], w);
+
+            const bent = Math.abs(z.wa - q.wa) > .01;
+
+            q.wa += (Math.abs(z.wa - q.wa) < PI ? z.wa - q.wa : arc(q.wa, z.wa)) * w;
+
+            if(w > .4){
+                for(const n of ["free", "drop", "spark", "shine", "overhead", "stand", "stuck", "fade", "swift"])if(z[n] !== undefined)q[n] = z[n];
+                if(bent)q.follow = false;
+                rate = r0 || rate;
+            }
+
+            posed = Math.max(posed, w);
+        }
+
+        /* меч летит в землю или обратно: корпус разворачивается следом */
+        const u = this.prop.k;
+
+        if(u > 0 && u < 1 && !this.prop.fly){
+            const w = ease.bump(part(u, .08, .92));
+
+            q.lean -= .17 * w; q.hr -= .1 * w; q.hdx -= 1.1 * w;
+            q.hy += 1.5 * ease.bump(part(u, .46, .78));
+        }
+
+        /* страх — дрожь, а не круглые глаза */
+        if(this.fear > .02){
+            const f = this.fear;
+
+            q.hdx += Math.sin(t * 47) * .42 * f;
+            q.hx += Math.sin(t * 39 + 1) * .22 * f;
+            q.wa += Math.sin(t * 53) * .035 * f;
+            q.hy += .5 * f;
+        }
 
         /* последнее сердце: тяжело дышит */
         const g0 = M ? M.pant || 0 : 0;
 
-        if(g0 > .02 && !act && still > .2){
+        if(g0 > .02 && posed < .3 && still > .2){
             const c = Math.sin(t * 6.4);
 
             q.lean += .2 * g0 * still;
@@ -554,42 +638,40 @@ class KnightBody{
         }
 
         q.direct = direct;
-        q.swift = swift;
+        q.swift = q.swift === undefined ? swift : q.swift;
         q.rate = rate;
 
         return q;
     }
 
-    gesture(act, M, q, rate, s){
-        const k = ease.io(M.k), T = M.t || 0, t = this.t;
-        const to = (name, v) => { q[name] = mix(q[name], v, k); };
+    gesture(act, M, q, rate, s, T){
+        const k = 1, t = this.t;
+        const to = (name, v) => { q[name] = v; };
 
         if(act === "sit"){
-            const doze = T > 9, slow = Math.sin(t * (doze ? 1.1 : 1.7));
-            const kick = T > 3 && !doze ? Math.max(0, Math.sin(T * 2.4)) * .8 : 0;
+            /* на земле: одно колено поднято, на нём рука; вторая нога вытянута */
+            const doze = ease.io(part(T, 9, 10.2)), slow = Math.sin(t * mix(1.7, 1.1, doze));
+            const w = M.warm || 0, rub = Math.sin(t * 5);
+            const kick = part(T, 3, 3.4) * (1 - doze) * Math.max(0, Math.sin(T * 2.4)) * .22;
 
-            to("hy", -2.4 + slow * .12); to("lean", doze ? .16 : -.1);
-            to("ax", 5.4); to("ay", 0); to("ar", -1.1);
-            to("bx", 7.4); to("by", -kick * 1.4); to("br", -1.15 - kick * .3);
-            to("hr", doze ? .34 + slow * .04 : Math.sin(T * .6) * .08); to("hdy", doze ? 1.2 + slow * .5 : slow * .2);
-            q.free = true;
-
-            const w = M.warm || 0;
-
-            to("nx", mix(4.6, 9, w)); to("ny", mix(-5.6, -8.4 + Math.sin(t * 5) * .7, w));
-            to("fx", mix(-5.6, 7.6, w)); to("fy", mix(-3.4, -7 - Math.sin(t * 5) * .7, w));
-            q.ground = "lay";
-            return 12;
+            q.hy = -2.7 + slow * .1; q.hx = -1.4; q.lean = mix(-.09, .15, Math.max(doze, w * .7)) + slow * .012;
+            q.la = 3; q.lb = 2.6;
+            q.ax = 8.4; q.ay = -1.4; q.ar = -.75 - kick;
+            q.bx = 5.4; q.by = -.4; q.br = 0;
+            q.hr = mix(Math.sin(T * .6) * .06, .3 + slow * .04, doze); q.hdy = mix(slow * .2, 1.3 + slow * .5, doze); q.hdx = .3;
+            q.nx = mix(6.4, 9.6, w); q.ny = mix(-7.9, -10.8 + rub * .5, w);
+            q.fx = mix(-6.4, 8, w); q.fy = mix(-5.4, -9 - rub * .5, w);
+            return 14;
         }
 
         if(act === "warm"){
+            /* ладони к огню, чуть присел, потирает руки */
             const rub = Math.sin(t * 5.5), close = Math.max(0, Math.sin(T * 1.1));
 
-            to("lean", .16); to("hy", -5.4); to("hr", .1 + Math.sin(t * 1.3) * .03);
-            to("nx", 9 - close); to("ny", -9.6 + close + rub * .6);
-            to("fx", 7.8 - close); to("fy", -7.8 - close - rub * .6);
-            q.free = true;
-            q.ground = "stab";
+            q.lean = .15; q.hy = -5.3; q.hr = .08 + Math.sin(t * 1.3) * .03;
+            q.ax = -2.6; q.bx = 2.8;
+            q.nx = 9 - close; q.ny = -9.6 + close + rub * .6;
+            q.fx = 7.8 - close; q.fy = -7.8 - close - rub * .6;
             return 14;
         }
 
@@ -615,7 +697,7 @@ class KnightBody{
             to("ax", -3 - hop * .2); to("bx", 3.2); q.ay = -hop * .25; q.ar = hop * .08;
             to("nx", 6); to("ny", -16.4 - pump * 1.4); to("wa", -PI / 2 + Math.sin(T * 3) * .05);
             to("fx", -5.6); to("fy", -7 - pump); to("lean", -.09); to("hr", -.12);
-            q.shine = k > .9 ? T : 0;
+            q.shine = T;
             return 30;
         }
 
@@ -672,7 +754,7 @@ class KnightBody{
         if(act === "kneel"){
             to("hy", -3.6); to("ax", -4.4); to("ar", 1.1); to("bx", 3); to("hr", .22); to("hdy", 1); to("lean", .14);
             to("nx", 6.6); to("ny", -11); to("fx", 6); to("fy", -9.4); q.two = 1;
-            q.wa = mix(q.wa, PI / 2, k);
+            q.wa = PI / 2; q.stuck = true;
             q.stand = true;
             return 12;
         }
@@ -692,11 +774,11 @@ class KnightBody{
         if(act === "flail"){
             const a = Math.sin(T * 15), b = Math.cos(T * 15);
 
-            q.y = -Math.abs(Math.sin(T * 7.5)) * 1.8 * k; q.lean = Math.sin(T * 7.5) * .07 * k; q.hr = Math.sin(T * 9) * .15 * k;
+            q.y = -Math.abs(Math.sin(T * 7.5)) * 1.8; q.lean = Math.sin(T * 7.5) * .07; q.hr = Math.sin(T * 9) * .15;
             q.nx = mix(q.nx, 7.4, k); q.ny = mix(q.ny, -13 - a * 4, k);
             q.fx = mix(q.fx, -7.4, k); q.fy = mix(q.fy, -13 - b * 4, k);
             q.ay = -Math.max(0, a) * 1.4 * k; q.by = -Math.max(0, -a) * 1.4 * k;
-            q.free = true; q.ground = "stab";
+            q.wa = -1.35 - a * .45;
             return 40;
         }
 
@@ -704,7 +786,6 @@ class KnightBody{
             const tap = Math.sin(T * 10) * .8;
 
             to("nx", 2.6 + tap); to("ny", -8.4); to("fx", -7.2); to("fy", -9.4); to("hr", -.09); to("hdx", -.5);
-            q.free = true; q.ground = "stab";
             return 26;
         }
 
@@ -712,14 +793,17 @@ class KnightBody{
             const sigh = Math.sin(Math.min(1, T / 1.2) * PI);
 
             to("lean", .2 - sigh * .22); to("hy", -5 - sigh); to("hr", .3 - sigh * .3); to("hdy", 1.6 - sigh * 1.4); to("hdx", .8);
-            to("nx", 5.4); to("ny", -4.2); to("fx", -3.4); to("fy", -3.8);
-            q.free = true; q.ground = "stab";
+            /* руки повисли, остриё меча упало на землю */
+            to("nx", 6); to("ny", -5.4 - sigh * .8); to("fx", -3.4); to("fy", -3.8); to("wa", .2 + sigh * .05);
+            q.swift = false;
             return 12;
         }
 
         if(act === "reach"){
-            to("nx", 10); to("ny", -10); to("lean", .1);
-            q.free = true;
+            /* с мечом в руке тянется другой */
+            if(M.sword === "none"){ q.nx = 10; q.ny = -10; }
+            else{ q.fx = 9.6; q.fy = -11; q.nx = 5.6; q.ny = -6.4; q.wa = .5; }
+            q.lean = .1;
             return 14;
         }
 
@@ -733,7 +817,7 @@ class KnightBody{
         this.t += dt;
 
         /* скорость — в сторону взгляда */
-        const f = s.face;
+        const f = this.f = s.face;
         const kv = 1 - Math.exp(-dt * 16);
 
         this.vx += (s.vx * f - this.vx) * kv;
@@ -747,7 +831,9 @@ class KnightBody{
 
         /* разворот через сужение */
         if(!this.turn)this.turn = f;
-        this.turn += clamp(f - this.turn, -dt * 17, dt * 17);
+        this.turn += clamp(f - this.turn, -dt * 15, dt * 15);
+        this.quiet = Math.abs(arc(this.aimWas, s.aim)) > .012 ? 0 : this.quiet + dt;
+        this.aimWas = s.aim;
 
         /* события */
         if(this.count === null)this.count = s.count;
@@ -794,6 +880,8 @@ class KnightBody{
 
         this.smears.step(dt);
 
+        this.feelings(dt, s, v);
+
         /* поза и её сглаживание */
         const q = this.pose(s, dt), p = this.p;
         const k = 1 - Math.exp(-dt * q.rate);
@@ -805,28 +893,37 @@ class KnightBody{
 
         p.rot = q.rot || 0;
 
+        /* угол клинка хранится в координатах экрана: разворот корпуса его не дёргает */
         const b = this.blade;
+        const wa = f < 0 ? PI - q.wa : q.wa;
 
         if(q.direct){
-            b.x = q.wa;
+            b.x = wa;
             b.v = 0;
         }else{
             /* ближайший виток, чтобы меч не делал лишних оборотов */
-            const goal = b.x + arc(b.x, q.wa);
+            const goal = b.x + arc(b.x, wa);
 
-            spring(b, goal, dt, q.swift ? 620 : 250, q.swift ? 38 : 19);
+            spring(b, goal, dt, q.follow && !this.atk ? 900 : q.swift ? 620 : 250, q.follow && !this.atk ? 47 : q.swift ? 38 : 19);
         }
+
+        this.whoosh(q, s);
 
         spring(this.nod, q.hr, dt, 340, 24);
 
-        const flat = q.stand ? [b.x, 1] : tilt(b.x);
+        /* в ударе клинок лежит в плоскости взмаха, в покое смотрит точно на курсор */
+        this.flat += ((this.atk || !q.follow ? 1 : 0) - this.flat) * (1 - Math.exp(-dt * 22));
 
-        p.wa = flat[0];
-        p.len = flat[1];
+        const flat = q.stand ? [b.x, 1] : tilt(b.x);
+        const down = q.stand ? 1 : 1 - (s.castle || s.air ? 0 : .26) * Math.max(0, Math.sin(b.x));
+
+        p.ww = b.x + arc(b.x, flat[0]) * this.flat;
+        p.wa = f < 0 ? PI - p.ww : p.ww;
+        p.len = mix(down, flat[1], this.flat);
         p.hr = this.nod.x;
         p.spin = q.spin || 0;
         p.free = Boolean(q.free);
-        p.ground = q.ground || "";
+        p.stuck = Boolean(q.stuck) && !s.castle;
         p.toss = q.toss || 0;
         p.spark = q.spark === undefined ? -1 : q.spark;
         p.shine = q.shine || 0;
@@ -847,6 +944,105 @@ class KnightBody{
             if(this.capeP[i] > -.6)this.capeP[i] = -.6;
         }
         this.crestP = this.crest.step(dt, this.crown(-.6, -12.2), push * .55, lift * .5, this.t);
+    }
+
+    /* веса жестов, меч в земле, страх, пыль */
+    feelings(dt, s, v){
+        const M = s.mood;
+        const act = M && (M.k > 0 || M.act === "startle") ? M.act : "";
+        const armed = !(M && M.sword === "none");
+        const rush = Boolean(this.atk || s.dash > 0 || s.dive || s.block > 0 || act === "startle" || act === "fall" || act === "ready");
+        const moving = v > 22 || s.air;
+        const P = this.prop, wx = s.wx || 0, wy = s.wy || 0;
+
+        if(act && !this.poses[act])this.poses[act] = {w:0, t:0};
+
+        for(const name in this.poses){
+            const g = this.poses[name];
+
+            if(name === act){
+                g.t = M.t || 0;
+
+                /* жесты со своим вступлением и сцены, начатые с готовой позы */
+                if(!ENTER[name] || M.k >= 1 && g.t < .06)g.w = 1;
+                else if(name === "sit" && armed && P.k < STUCK)g.w = Math.max(0, g.w - dt * 2);
+                else g.w = Math.min(1, g.w + dt / ENTER[name]);
+            }else{
+                g.t += dt;
+                g.w -= dt / (rush ? .1 : moving ? .24 : name === "sit" ? .6 : .36);
+                if(g.w <= 0)delete this.poses[name];
+            }
+        }
+
+        /* ---------- меч: из руки в землю и обратно ---------- */
+
+        P.t += dt;
+
+        if(P.k > 0 && (!armed || Math.abs(P.x - wx) > 90 || Math.abs(P.y - wy) > 90))P.k = 0;
+
+        if(armed && (PLANTED[act] || act === "flail" && P.k > CATCH) && !rush){
+            const was = P.k;
+
+            if(P.k <= 0){
+                P.x = wx - s.face * (11 + (M.step || 0));
+                P.y = wy;
+                P.f = s.face;
+            }
+
+            P.fly = false;
+            P.k = M.k >= 1 && M.t < .06 ? 1 : Math.min(1, P.k + dt / .95);
+
+            if(was < STUCK && P.k >= STUCK){
+                P.t = 0;
+
+                for(let i = 0; i < 7; i++)this.puffs.push({x:P.x + (Math.random() - .5) * 4, y:P.y, vx:(i % 2 ? 1 : -1) * (6 + Math.random() * 20), vy:-10 - Math.random() * 16, t:0, max:.3 + Math.random() * .25});
+                if(!s.scene && typeof sound === "function")try{ sound(150, .07, "triangle", .018, 62); }catch(error){}
+            }
+        }else if(P.k > 0){
+            if((rush || moving) && P.k > CATCH){
+                P.k = CATCH;
+                P.fly = true;
+            }
+
+            P.k = Math.max(0, P.k - dt / (rush ? .2 : moving ? .56 : .85));
+        }
+
+        /* ---------- страх и усталость ---------- */
+
+        const e = M ? M.eyes : "";
+        const want = e === "shock" ? 1 : e === "wide" ? .5 : 0;
+
+        this.fear += (want - this.fear) * (1 - Math.exp(-dt * (want > this.fear ? 14 : 4)));
+
+        for(const q of this.puffs){
+            q.t += dt;
+            q.vy += 70 * dt;
+            q.x += q.vx * dt;
+            q.y += q.vy * dt;
+        }
+
+        if(this.puffs.length)this.puffs = this.puffs.filter(q => q.t < q.max);
+    }
+
+    /* раскрутил меч курсором — клинок оставляет в воздухе дугу */
+    whoosh(q, s){
+        const b = this.blade;
+
+        if(!q.follow || this.atk || this.prop.k > 0 || Math.abs(b.v) < 11){
+            this.swept = null;
+            return;
+        }
+
+        if(this.swept === null)this.swept = b.x;
+
+        const d = b.x - this.swept;
+
+        if(Math.abs(d) < .85)return;
+
+        const cols = (SWORDS[s.sword] || SWORDS[0]).cols.map(h => R.pack(h));
+
+        this.smears.add({from:this.swept - d * .25, to:b.x, r:33, w:7 + Math.min(6, Math.abs(b.v) * .2), life:.17, under:s.castle || s.air ? 1 : .82, cols:[cols[1], cols[1], cols[2]]});
+        this.swept = b.x;
     }
 
     /* точка корпуса в координатах корня */
@@ -877,6 +1073,47 @@ class KnightBody{
         return [c * x - n * dy, p.y - 11 + n * x + c * dy];
     }
 
+    /* обратный ход: точка у ног рыцаря → координаты рук */
+    reach(x, y){
+        const p = this.p;
+        const c = Math.cos(p.lean), n = Math.sin(p.lean);
+        const X0 = x / p.sx - p.hx, Y0 = (y - p.y) / p.sy - p.hy;
+
+        return [c * X0 + n * Y0, c * Y0 - n * X0 - 6];
+    }
+
+    /* где меч на пути между рукой и землёй. H — рука: [x, y] на экране */
+    flight(s, H, side){
+        const P = this.prop, p = this.p, u = P.k;
+        const G = {x:P.x - (s.wx || 0), y:P.y - (s.wy || 0) - 16, a:PI / 2 + .07 - TAU};
+        const C = {x:G.x, y:G.y - 4.8, a:G.a};
+        const O = {x:7.4 * side, y:p.y - 14.5, a:-1.15};
+        let a0 = norm(s.face < 0 ? PI - this.blade.x : this.blade.x);
+
+        if(a0 > 2)a0 -= TAU;
+
+        let x, y, a, len = 1;
+
+        if(u < TOSS){
+            const k = ease.in(u / TOSS);
+
+            x = mix(H[0], O.x, k); y = mix(H[1], O.y, k); a = mix(a0, O.a, k); len = mix(p.len || 1, 1, k);
+        }else if(u < CATCH){
+            const k = (u - TOSS) / (CATCH - TOSS);
+
+            x = mix(O.x, C.x, k); y = mix(O.y, C.y, k) - 4 * k * (1 - k) * 12; a = mix(O.a, C.a, k); len = mix(1, .8, k);
+        }else{
+            const k = part(u, CATCH, STUCK), d = k < .45 ? -ease.bump(k / .45) * 1.2 : 0;
+
+            x = G.x; y = mix(C.y, G.y, ease.in(part(k, .45, 1))) + d; a = G.a; len = .8;
+            if(u >= STUCK)a += Math.sin(P.t * 41) * .09 * Math.exp(-P.t * 6);
+        }
+
+        const f = u < CATCH ? s.face : P.f;
+
+        return {x, y, len, f, a:f < 0 ? PI - a : a};
+    }
+
     /* след удара в мировых углах */
     cutAir(s){
         const b = BLOWS[this.atk.i];
@@ -884,7 +1121,7 @@ class KnightBody{
         const flip = a => s.face < 0 ? PI - a : a;
         const cols = (SWORDS[s.sword] || SWORDS[0]).cols.map(h => R.pack(h));
 
-        if(b.thrust)this.smears.add({from:flip(aim), to:flip(aim), thrust:1, r:46, life:.17, cols, under:SINK});
+        if(b.thrust)this.smears.add({from:flip(aim), to:flip(aim), thrust:1, r:50, life:.17, cols});
         else this.smears.add({
             from:flip(aim + b.o0 * .92), to:flip(aim + b.o1 * 1.02),
             r:b.heavy ? 42 : 38, w:b.heavy ? 23 : 18, life:b.spin ? .26 : .22, flat:b.spin ? .7 : 1, under:SINK, cols
@@ -897,16 +1134,36 @@ class KnightBody{
     paint(s){
         const rig = this.sheet.rig, p = this.p, t = this.t;
         const spin = p.spin ? Math.cos(p.spin * TAU) : 1;
-        const face = (Math.abs(this.turn) < .28 ? (this.turn < 0 ? -.28 : .28) : this.turn) * (Math.abs(spin) < .3 ? .3 * (spin < 0 ? -1 : 1) : spin);
+        const face = (Math.abs(this.turn) < .62 ? (this.turn < 0 ? -.62 : .62) : this.turn) * (Math.abs(spin) < .3 ? .3 * (spin < 0 ? -1 : 1) : spin);
         const M = s.mood;
 
         rig.begin(face, 1);
 
         const armed = !(M && M.sword === "none");
-        const loose = armed && (p.free || p.ground);
+        const side = face < 0 ? -1 : 1;
+        const away = armed && !p.free && this.prop.k > 0;
+        const held = armed && !p.free && !away;
+        const two = p.two > .5 && !away;
+        const hand = [p.nx, p.ny - p.toss * .12], off = [p.fx, p.fy];
+        let fly = null;
 
-        /* меч отдельно от руки: воткнут, лежит или падает */
-        if(loose)this.dropped(rig, s);
+        /* меч отдельно от руки: падает, летит или стоит в земле */
+        if(armed && p.free)this.dropped(rig, s);
+
+        if(away){
+            const u = this.prop.k, H = this.spot(p.nx, p.ny);
+
+            fly = this.flight(s, [H[0] * face, H[1]], face);
+
+            const at = this.reach(fly.x / face, fly.y);
+            const near = 1 - ease.io(part(u, TOSS, TOSS + .12));
+            const far = this.prop.fly ? 0 : ease.io(part(u, CATCH - .16, CATCH - .02)) * (1 - ease.io(part(u, STUCK + .05, .95)));
+
+            hand[0] = mix(hand[0], at[0], near); hand[1] = mix(hand[1], at[1], near);
+            off[0] = mix(off[0], at[0], far); off[1] = mix(off[1], at[1], far);
+
+            if(u >= CATCH)this.loose(rig, s, fly);
+        }
 
         /* плащ */
         if(this.capeP){
@@ -923,23 +1180,20 @@ class KnightBody{
             r.line(-1.6, -2.7, .9, -2.7, GOLD, v + .1);
         };
 
-        X.leg(rig, p.hx - 1.5, p.hy + .4, p.ax, p.ay, p.ar, DIM, boot(.24));
-        X.leg(rig, p.hx + 1.5, p.hy + .4, p.bx, p.by, p.br, MAIL, boot(.6));
+        X.leg(rig, p.hx + p.la, p.hy + .4, p.ax, p.ay, p.ar, DIM, boot(.24));
+        X.leg(rig, p.hx + p.lb, p.hy + .4, p.bx, p.by, p.br, MAIL, boot(.6));
 
         /* корпус: начало координат в тазу, но числа — как у стоящей модели */
         rig.push(p.hx, p.hy, p.lean);
         rig.push(0, 6);
 
-        const hand = [p.nx, p.ny - p.toss * .12];
-        const held = armed && !loose;
-        const wa = p.wa - p.lean;
-        const back = held && Math.cos(wa) < .12 && Math.sin(wa) < .55 && !p.two;
+        const back = held && Math.cos(p.ww) * side < .12 && Math.sin(p.ww) < .55 && !two;
 
         /* дальняя рука за корпусом, если не занята мечом */
-        const far = () => X.arm(rig, -BONE.shoulder, -9.8, p.fx, p.fy, DIM, {hand:STEEL, bend:p.fx > 0 ? -1 : 1, lower:STEEL, sleeve:1});
+        const far = () => X.arm(rig, -BONE.shoulder, -9.8, off[0], off[1], DIM, {hand:STEEL, bend:off[0] > 0 ? -1 : 1, lower:STEEL, sleeve:1});
 
-        if(!p.two && !p.overhead && p.fx < 3)far();
-        if(back)this.blow0(rig, s, hand, wa, p.toss);
+        if(!two && !p.overhead && off[0] < 3)far();
+        if(back)this.blow0(rig, s, hand, side);
 
         rig.next();
         rig.poly([-3.8, -11.2, 3.8, -11.2, 4.7, -8.6, 3.9, -4.6, -3.9, -4.6, -4.7, -8.6], STEEL, {v:.5, cyl:[0, 4.8]});
@@ -954,7 +1208,7 @@ class KnightBody{
         rig.next();
         rig.ball(.2, -10.7, 5.4, 1.7, RED);
 
-        if(p.two || p.fx >= 3 && !p.overhead)far();
+        if(two || off[0] >= 3 && !p.overhead)far();
 
         /* голова */
         rig.push(p.hdx + .3, -11 + p.hdy, p.hr);
@@ -966,7 +1220,7 @@ class KnightBody{
         if(p.overhead)far();
 
         /* рука с мечом */
-        if(held && !back)this.blow0(rig, s, hand, wa, p.toss);
+        if(held && !back)this.blow0(rig, s, hand, side);
 
         X.arm(rig, BONE.shoulder - .2, -9.8, hand[0], hand[1], MAIL, {hand:STEEL, lower:STEEL, sleeve:1, bend:hand[0] < 0 ? -1 : 1});
         rig.next();
@@ -976,6 +1230,8 @@ class KnightBody{
         rig.pop();
         rig.pop();
         rig.pop();
+
+        if(fly && this.prop.k < CATCH)this.loose(rig, s, fly);
 
         /* плюмаж — в координатах корня, как и плащ */
         if(this.crestP){
@@ -987,42 +1243,53 @@ class KnightBody{
         }
 
         this.extras(rig, s);
+
+        /* след укола лежит ровно на клинке */
+        const g = this.grip;
+
+        if(g)for(const q of this.smears.list)if(q.thrust){
+            q.from = g.a;
+            q.ox = g.x - s.face * 2;
+            q.oy = g.y + 10 - this.p.y;
+        }
     }
 
-    blow0(rig, s, hand, wa, toss){
-        rig.push(hand[0], hand[1] - (toss || 0), wa, this.p.len || 1, 1);
+    /* меч в кулаке: угол — экранный, поэтому разворот корпуса его не сплющивает */
+    blow0(rig, s, hand, side){
+        const p = this.p, at = rig.at(hand[0], hand[1]);
+
+        this.grip = {x:at[0], y:at[1] - p.toss, a:p.ww + p.rot * side};
+        this.loose(rig, s, Object.assign({len:p.len || 1, f:side}, this.grip), true);
+    }
+
+    loose(rig, s, o, held){
+        const keep = rig.m;
+
+        rig.m = [1, 0, 0, 1, rig.ox + .5, rig.oy + .5];
+
+        /* всё, что ниже земли, скрыто: клинок действительно в ней */
+        if(held ? this.p.stuck : this.prop.k > CATCH){
+            const y0 = held ? .5 : this.prop.y - (s.wy || 0);
+
+            rig.clip = (x, y) => y < y0;
+        }
+
+        rig.push(o.x, o.y, o.a, o.len, o.f < 0 ? -1 : 1);
         sword(rig, s.sword, this.t);
         rig.pop();
+        rig.clip = null;
+        rig.m = keep;
     }
 
+    /* гибель: меч выпал из руки — кувырок и звон о землю */
     dropped(rig, s){
         const p = this.p;
+        const k = part(Math.max(0, p.dropT), .04, .5);
+        const x = 7 + ease.out(k) * 6, y = -12 + k * k * 11 - ease.bump(part(p.dropT, .5, .72)) * 2;
 
-        if(p.dropT >= 0){
-            /* выпал из руки: кувырок и звон о землю */
-            const k = part(p.dropT, .04, .5);
-            const x = 7 + ease.out(k) * 6, y = -12 + k * k * 11 - ease.bump(part(p.dropT, .5, .72)) * 2;
-
-            rig.push(x, y, mix(-1.2, .06, ease.in(k)) + ease.bump(part(p.dropT, .5, .72)) * .2);
-            sword(rig, s.sword, this.t);
-            rig.pop();
-            return;
-        }
-
-        if(p.ground === "stab"){
-            /* воткнут в землю рядом: видна только верхняя часть */
-            const w = SWORDS[s.sword] || SWORDS[0];
-
-            rig.clip = (x, y) => y < 0;
-            rig.push(-10, -w.len + 1, PI / 2 + .06);
-            sword(rig, s.sword, this.t);
-            rig.pop();
-            rig.clip = null;
-        }else if(p.ground === "lay"){
-            rig.push(-8, -1.6, PI + .03);
-            sword(rig, s.sword, this.t);
-            rig.pop();
-        }
+        rig.push(x, y, mix(-1.2, .06, ease.in(k)) + ease.bump(part(p.dropT, .5, .72)) * .2);
+        sword(rig, s.sword, this.t);
+        rig.pop();
     }
 
     /* ---------- глаза: ноль — шея, прорезь y -6…-2 ---------- */
@@ -1078,35 +1345,28 @@ class KnightBody{
         }
 
         if(e === "wide" || e === "shock"){
-            /* глаза распахиваются шире прорези */
-            const pop = et < .16 ? ease.back(et / .16) : 1;
+            /* те же жёлтые глаза: замерли, дрожат, вздёрнуты. Всё остальное — пот и поза */
             const shock = e === "shock";
-            const w = 1.35 + pop * .75, h = 1.5 + pop * (shock ? 1.6 : 1.05);
-            const jit = shock ? Math.sin(t * 46) * .5 : 0;
+            const jit = shock ? Math.round(Math.sin(t * 43)) * .5 : 0;
 
-            rig.next(R.F_FLAT);
-            rig.poly([-4.4, -7, 6.4, -7, 6.4, -.7, -4.4, -.7], VOID, {v:.2});
-
-            for(const x of [L + .7, Q + 1.2]){
-                rig.ball(x, -4, w, h, WHITE);
-                box(rig, x - .5 + jit, -4.5, 1.2, shock ? 1.2 : 1.9, PUPIL, .5);
-            }
-
-            if(shock){
-                rig.next();
-                rig.ball(1.6, .4, 1.7, .9 + pop * .5, MOUTH);
+            for(const x of [L + jit, Q + jit]){
+                box(rig, x, shock ? -5.2 : -5.7, 2, shock ? 2.3 : 3.2, col, .45);
+                rig.dot(x + .4, shock ? -4.6 : -5, col, .95);
             }
 
             return;
         }
 
         if(e === "stars"){
-            const big = Math.sin(et * 13) > 0 ? 2 : 1.4;
+            /* восторг: прищур и искры в самих глазах */
+            const on = Math.sin(et * 11) > 0;
 
-            for(const x of [L + .7, Q + 1.1]){
-                rig.poly([x, -4 - big, x + .7, -4.6, x + big, -4, x + .7, -3.3, x, -4 + big, x - .7, -3.3, x - big, -4, x - .7, -4.6], STAR, {v:.5});
-                rig.dot(x, -4, STAR, .95);
+            for(const x of [L - .5, Q - .5]){
+                rig.line(x, -3, x + 1.4, -4.8, col, .95);
+                rig.line(x + 1.4, -4.8, x + 2.8, -3, col, .6);
             }
+
+            rig.dot((on ? L : Q) + .9, -4.8, STAR, .95);
             return;
         }
 
@@ -1185,22 +1445,71 @@ class KnightBody{
             rig.line(tip[0], tip[1] - z, tip[0], tip[1] + z, STAR, .9);
         }
 
-        /* пар из забрала и капля пота */
-        const g = M.pant || 0;
+        /* пыль из-под воткнутого клинка */
+        for(const q of this.puffs)rig.dot((q.x - (s.wx || 0)) * (this.turn < 0 ? -1 : 1), q.y - (s.wy || 0), MIST, 1 - q.t / q.max, q.t < .14 ? 2 : 1);
+
+        /* пар из забрала */
+        const g = Math.max(M.pant || 0, (M.cold || 0) * .8);
 
         if(g > .05){
-            const c = (t * 1.02) % 1;
+            const c = (t * (M.pant > .3 ? 1.02 : .42)) % 1;
 
             for(let i = 0; i < 3; i++){
                 const q = c * 1.4 - i * .18;
 
                 if(q > 0 && q < 1)rig.dot(8 + q * 8, -12 - q * 4 + i * 1.4, MIST, 1 - q, q < .5 ? 2 : 1);
             }
-
-            const d = (t * .8) % 1;
-
-            if(d < .6)rig.limb(-8 - d * 3, -18 + d * d * 20, .5, -8 - d * 3, -17 + d * d * 20, .7, TEAR);
         }
+
+        this.sweat(rig, M);
+    }
+
+    /* ---------- пот: главный язык рыцаря ----------
+       испуг — брызги во все стороны и крупные капли по шлему,
+       тревога, жара и усталость — одна ленивая капля */
+    sweat(rig, M){
+        const p = this.p, t = this.t, et = M.et || 0;
+        const x0 = p.hx + p.hdx, y0 = p.y + p.hy + 6 + p.hdy;
+        const bead = (x, y, r, a) => {
+            rig.push(x, y, a || 0);
+            rig.next();
+            rig.poly([-r * .85, -r * .2, 0, -r * 2.6, r * .85, -r * .2], TEAR, {v:.5});
+            rig.ball(0, 0, r, r, TEAR);
+            if(r > 1.2)rig.dot(-r * .4, -r * .2, WHITE, .95);
+            rig.pop();
+        };
+
+        /* брызги в миг испуга */
+        if(M.eyes === "shock" && et < .62){
+            const k = ease.out(et / .62);
+
+            for(let i = 0; i < 6; i++){
+                const a = -PI * (.1 + i * .16), r = 10 + k * (7 + (i % 2) * 5);
+
+                bead(x0 + Math.cos(a) * r, y0 - 17 + Math.sin(a) * r * .8 + k * k * 9, (i % 2 ? 1.4 : 1.8) * Math.min(1, (1 - et / .62) * 2.6), a + PI / 2);
+            }
+        }
+
+        const wet = Math.max(this.fear, M.pant || 0, M.heat || 0);
+
+        if(wet < .08)return;
+
+        /* капля набухает у виска, срывается и катится вдоль шлема: снаружи
+           силуэта, чтобы её было видно и на светлой стали */
+        const roll = (shift, dir, speed, r) => {
+            const q = (t * speed + shift) % 1;
+
+            if(q > .93)return;
+
+            const grow = ease.out(Math.min(1, q / .24)) * Math.min(1, (.93 - q) * 9), run = ease.in(part(q, .26, .93));
+            const at = this.crown(dir * (8.4 + Math.sin(Math.min(1, run * 1.6) * PI / 2) * 1.2), -8.4 + run * 11);
+
+            bead(at[0], at[1], r * grow, 0);
+        };
+
+        roll(0, -1, .5 + wet * .3, 2.1);
+        if(this.fear > .3)roll(.5, 1, .74, 1.9);
+        if(this.fear > .75)roll(.27, -1, .9, 1.5);
     }
 
     /* собрать кадр целиком и положить на холст */
@@ -1239,7 +1548,7 @@ class KnightBody{
         ctx.save();
         ctx.imageSmoothingEnabled = false;
 
-        if(s.inv > 0 && !s.block && Math.floor(this.t * 16) % 2)ctx.globalAlpha *= .72;
+        if(s.inv > 0 && !s.block && !(root.ArtsBackTheatre && root.ArtsBackTheatre.active) && Math.floor(this.t * 16) % 2)ctx.globalAlpha *= .72;
 
         this.sheet.stamp(ctx, x, y);
         ctx.restore();
@@ -1247,7 +1556,7 @@ class KnightBody{
     }
 }
 
-root.ArtsBackKnightBody = {KnightBody, sword, SWORDS, BLOWS, WIND, STRIKE, REST, STEEL, GOLD, hero:null};
+root.ArtsBackKnightBody = {KnightBody, sword, SWORDS, BLOWS, WIND, STRIKE, REST, STEEL, GOLD, hero:null, clock:0};
 
 if(typeof module === "object" && module && module.exports)module.exports = root.ArtsBackKnightBody;
 
@@ -1277,7 +1586,8 @@ function drive(ctx, d, p){
         if(!b)bodies.set(d.scene, b = new KnightBody());
     }
 
-    const now = p.time;
+    /* во время сцен часы аниматора стоят, но рыцарь продолжает жить */
+    const now = p.time + (scene ? 0 : root.ArtsBackKnightBody.clock);
     let dt = b.last === null ? 0 : now - b.last;
 
     /* один и тот же кадр могут рисовать дважды; после паузы время не проматываем */
@@ -1304,7 +1614,7 @@ function drive(ctx, d, p){
     else b.plunge = Math.max(0, (b.plunge || 0) - dt);
 
     const s = {
-        x:d.x, y:d.y, face:d.facing || 1, aim:d.angle || 0,
+        x:d.x, y:d.y, wx:d.worldX, wy:d.worldY, face:d.facing || 1, aim:d.angle || 0,
         vx, vy:d.castle ? vy : Number(d.vy) || 0,
         air:Boolean(d.air), dive, plant:!dive && b.plunge > 0 ? b.plunge / .3 : 0,
         dash:d.dash || 0, dashX:d.dashX === undefined ? 1 : d.dashX,
@@ -1344,7 +1654,7 @@ record.module = {
             failed = 0;
         }catch(error){
             failed++;
-            console.warn("[KNIGHT 0.25]", error);
+            console.warn("[KNIGHT 0.26]", error);
             ctx.restore();
             return older.draw(ctx, d, p);
         }
@@ -1373,7 +1683,7 @@ if(typeof update === "function"){
     };
 }
 
-record.version = "0.25-CHIBI";
-console.info("[KNIGHT 0.25] рыцарь на общем скелете");
+record.version = "0.26-CHIBI";
+console.info("[KNIGHT 0.26] рыцарь на общем скелете");
 
 })(typeof window !== "undefined" ? window : globalThis);

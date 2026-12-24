@@ -1,19 +1,16 @@
 /* ============================================================
    ARTSBACK ENGINE II — FATE
    ------------------------------------------------------------------
-   Смерть окончательна.
+   Гибель рыцаря — короткая сцена вместо плашки меню.
 
-   · рыцарь погиб — поход стёрт сразу, ещё до сцены: закрыть игру и
-     вернуться к костру нельзя;
-   · сбрасывается всё, что было куплено, найдено и выковано: золото,
-     характеристики, техники, снаряжение, мечи, реликвии, мифики;
-   · новая игра из меню начинается с тех же чистых значений;
-   · остаются только настройки, рекорды, бестиарий и летопись походов —
-     на силу рыцаря они не влияют.
+   Поход при этом не теряется: он сохранён, и рыцарь встаёт у
+   последнего зажжённого костра со всем, что нашёл, купил и выковал.
+   Само возрождение — прежнее (revive07 в base.html), здесь только
+   постановка: удар, меч выпал из руки, темнота, огонёк костра.
 
-   Испытание и полигон к походу не относятся и его не трогают.
+   Любая кнопка ускоряет сцену, после надписи — возвращает в бой.
    ============================================================ */
-;(function fate025(){
+;(function fate026(){
 
 "use strict";
 
@@ -32,65 +29,6 @@ const text = Sky && Sky.text ? Sky.text : (q, s, x, y, size, col, align) => {
     q.textBaseline = "middle";
     q.fillStyle = col;
     q.fillText(s, x, y);
-};
-
-/* поход закончен: сохранять больше нечего, пока не начат новый */
-let gone = false;
-
-/* ============================================================
-   СБРОС
-   ============================================================ */
-
-function forget(){
-    meta.gold = 0;
-    meta.stats = [0, 0, 0, 0];
-    meta.unlocked = [];
-    meta.set = [-1, -1, -1, -1, -1];
-
-    try{
-        for(const key of [CAMPAIGN07, OLD_CAMPAIGN_KEY08, "artsback_before_cycle_013"])localStorage.removeItem(key);
-    }catch(error){}
-
-    campaignExists07 = false;
-    save();
-}
-
-const sum = list => (Array.isArray(list) ? list : []).reduce((a, b) => a + (Number(b) || 0), 0);
-const size = list => Array.isArray(list) ? list.length : 0;
-
-/* что рыцарь теряет: [название, было, стало] */
-function ledger(){
-    const d = picked07 && picked07.__divinity011 || {};
-    const rows = [
-        ["УРОВЕНЬ", Number(player.level) || 1, 1],
-        ["ЗОЛОТО", (Number(meta.gold) || 0) + (Number(currentGold) || 0), 0],
-        ["ХАРАКТЕРИСТИКИ", sum(meta.stats), 0],
-        ["ЗАКАЛКА СНАРЯЖЕНИЯ", sum(d.gear) + (Number(weaponLevel) || 0), 0],
-        ["МЕЧИ", Math.max(1, size(d.swords)), 1],
-        ["РЕЛИКВИИ И РУНЫ", size(d.owned) + size(d.mythics) + size(d.runes) + size(held), 0],
-        ["ТЕХНИКИ", size(learned), 0],
-        ["ЗАМКИ", size(bosses07), 0]
-    ];
-
-    return rows.filter((r, i) => i < 2 || r[1] !== r[2]);
-}
-
-const persistBefore = persist07;
-
-persist07 = function(){
-    if(gone)return undefined;
-
-    return persistBefore.apply(this, arguments);
-};
-
-const initializeBefore = initialize07;
-
-initialize07 = function(type = "normal", customSeed = null, continued = null){
-    if(type === "normal" && !continued)forget();
-
-    gone = false;
-
-    return initializeBefore.apply(this, arguments);
 };
 
 /* ============================================================
@@ -124,20 +62,9 @@ function photo(){
     return shot.canvas;
 }
 
-function fallen(reason, sky){
-    const campaign = runType === "normal";
-    const rows = campaign ? ledger() : [["УРОВЕНЬ", Number(player.level) || 1, 1], ["ПОБЕЖДЕНО ВРАГОВ", runKills, 0]];
+function fallen(reason){
     const cause = String(reason || "Неизвестная опасность");
-    const at = sky ? {x:VW / 2, y:VH / 2 + 26} : project(player.x, player.y);
-    const type = runType, run = worldSeed07;
-
-    meta.history.unshift({room, seed:worldSeed07, reason:cause, kills:runKills});
-    meta.history = meta.history.slice(0, 12);
-
-    if(campaign){
-        gone = true;
-        forget();
-    }else save();
+    const at = project(player.x, player.y);
 
     let sword = 0;
 
@@ -146,27 +73,34 @@ function fallen(reason, sky){
     const hero = new mood.Puppet(at.x, at.y, {sword, face:Math.cos(player.angle || 0) < 0 ? -1 : 1, angle:player.angle || 0, hp:1, max:player.max});
 
     S = {
-        t:0, rate:1, dark:sky ? 1 : 0, zoom:0, shake:0, flash:sky ? 0 : 1, red:0, hero, at,
-        world:sky ? null : photo(), embers:[], title:0, rows, shown:0, ready:false, blink:0, out:0, cause, fast:false
+        t:0, rate:1, dark:0, zoom:0, shake:0, flash:1, hero, at,
+        world:photo(), embers:[], title:0, ready:false, blink:0, out:0, fire:0, cause, fast:false
     };
 
     let choice = "again";
 
     /* ---------- сценарий ---------- */
 
+    /* пауза, которую любая кнопка сокращает */
+    function* rest(sec){
+        const t0 = S.t;
+
+        yield T.until(() => S.fast || S.t - t0 >= sec);
+    }
+
     function* script(){
         /* удар: мир застывает */
-        hero.act("fall", {k:1}).eyes("shock");
+        hero.act("fall", {k:1}).eyes("hurt");
         S.rate = .12;
         S.shake = 1.2;
         fx(125, .7, "sawtooth", .06, 30);
         fx(900, .09, "square", .03, 200);
-        yield wait(.3);
+        yield* rest(.28);
 
-        S.rate = .62;
-        yield tween(.75, k => {
+        S.rate = .7;
+        yield tween(S.fast ? .3 : .65, k => {
             S.zoom = soft(k) * .8;
-            S.dark = Math.max(S.dark, soft(k) * .72);
+            S.dark = soft(k) * .72;
         });
 
         /* колени ударили о камень */
@@ -175,34 +109,27 @@ function fallen(reason, sky){
         fx(70, .3, "triangle", .08, 34);
         fx(1500, .12, "triangle", .018, 620);
         dust(12);
-        hero.eyes("hurt");
-        yield wait(.3);
-        fx(2100, .2, "triangle", .012, 1250);
+        yield* rest(.25);
 
-        yield tween(.9, k => {
+        yield tween(S.fast ? .3 : .7, k => {
             S.zoom = .8 + soft(k) * .2;
-            S.dark = Math.max(S.dark, .72 + soft(k) * .28);
+            S.dark = .72 + soft(k) * .28;
         });
         hero.eyes("closed");
 
-        /* свет уходит */
-        fx(300, 1.6, "sine", .04, 1200);
-        yield tween(1.35, (k, dt) => {
+        /* свет уходит из доспеха… */
+        fx(300, 1.4, "sine", .04, 1200);
+        yield tween(S.fast ? .3 : .9, (k, dt) => {
             for(let i = 0; i < 3; i++)if(Math.random() < dt * 34)ember();
-            S.title = soft((k - .45) / .55);
+            S.title = soft(k * 1.4);
         });
         S.title = 1;
-        yield tween(.55, k => { S.out = soft(k); });
 
-        /* счёт потерь */
-        for(let i = 0; i < rows.length; i++){
-            S.shown = i + 1;
-            rows[i].t = 0;
-            fx(240 - i * 14, .07, "square", .014, 170);
-            yield wait(S.fast ? .03 : .3);
-        }
-
-        yield wait(S.fast ? .1 : .45);
+        /* …и собирается в огонёк: костёр помнит */
+        yield tween(S.fast ? .2 : .5, k => {
+            S.out = soft(k);
+            S.fire = soft(k);
+        });
         S.ready = true;
         yield T.until(() => S.done);
     }
@@ -223,7 +150,6 @@ function fallen(reason, sky){
             S.blink += dt;
             hero.update(dt * S.rate);
 
-            for(const r of rows)if(r.t !== undefined)r.t += dt;
             for(const e of S.embers){
                 e.t += dt;
                 e.vx += Math.sin(e.t * 3 + e.k) * dt * 26;
@@ -233,7 +159,7 @@ function fallen(reason, sky){
             }
 
             S.embers = S.embers.filter(e => e.t < e.max);
-            if(S.t > 4 && Math.random() < dt * 5)S.embers.push({x:Math.random() * VW, y:VH + 4, vx:0, vy:-14 - Math.random() * 16, g:0, t:0, max:7, k:Math.random() * 9, s:1, far:true});
+            if(S.t > 2.4 && Math.random() < dt * 5)S.embers.push({x:Math.random() * VW, y:VH + 4, vx:0, vy:-14 - Math.random() * 16, g:0, t:0, max:7, k:Math.random() * 9, s:1, far:true});
         },
         draw:paint,
         key(code, down, repeat){
@@ -252,25 +178,12 @@ function fallen(reason, sky){
             S = null;
             T.battle = false;
             redFlash = shake = 0;
-
-            if(choice === "menu"){
-                home07 = true;
-                training = false;
-                mainMenu();
-                return;
-            }
-
-            /* с самого первого уровня; испытание — с того же зерна */
-            home07 = true;
             mode = "menu";
             panel = "dead07";
+            T.drop("#05050d", .9);
 
-            T.drop("#05050d", 1.1);
-            travel07(() => {
-                initialize07(type, type === "normal" ? null : run);
-                resume();
-                player.inv = 1.6;
-            }, REGION07[0].name);
+            if(choice === "menu")returnHome07();
+            else revive07();
         }
     });
 }
@@ -376,68 +289,59 @@ function paint(q){
         q.globalAlpha = 1;
     }
 
-    if(S.shown > 0){
-        const n = S.rows.length, step = 15, y0 = 112, x0 = w / 2 - 104, x1 = w / 2 + 104;
+    /* костёр разгорается под надписью */
+    if(S.fire > 0){
+        const x = w / 2, y = 176, k = S.fire, f = Math.sin(S.t * 11) * .5 + Math.sin(S.t * 17.3) * .5;
 
-        for(let i = 0; i < S.shown; i++){
-            const r = S.rows[i], t = r.t || 0, k = soft(t / .22), y = y0 + i * step;
-            const f = soft((t - .3) / .55), value = Math.round(mix(r[1], r[2], f));
+        q.globalAlpha = k;
+        glow(q, x, y - 6, 62 + f * 4, "#ff8a3c", .42 * k);
+        glow(q, x, y - 6, 24 + f * 2, "#ffe08a", .5 * k);
+        for(const [dx, dy, dw, col] of [[-15, 2, 12, "#2c181c"], [3, 2, 12, "#2c181c"], [-11, 0, 9, "#4a2a24"], [2, 0, 10, "#4a2a24"], [-6, -2, 12, "#6b3d2a"]])px(q, x + dx, y + dy, dw, 3, col);
 
-            q.globalAlpha = k;
-            text(q, r[0], x0 - (1 - k) * 8, y, 8, "#a9a3c4", "left");
+        for(let i = 0; i < 22; i++){
+            const u = (S.t * 1.35 + i / 22) % 1, r = (1 - u) * 8, z = Math.max(1, Math.round(5 - u * 5));
 
-            for(let x = x0 + 118; x < x1 - 40; x += 5)px(q, x, y + 3, 1, 1, "#3c3858");
-
-            text(q, String(value), x1, y, 9, f < 1 ? "#ffd27a" : "#e0686e", "right");
-            q.globalAlpha = 1;
+            px(q, x - z / 2 + Math.sin(i * 2.4 + S.t * 6) * r, y - 2 - u * 31 * k, z, z + 1, u < .24 ? "#fff3c0" : u < .55 ? "#ffc25a" : u < .8 ? "#f0803c" : "#c2462e");
         }
 
-        if(S.ready){
-            const y = Math.max(238, y0 + n * step + 10);
+        q.globalAlpha = 1;
+    }
 
-            q.globalAlpha = .62 + .38 * Math.sin(S.blink * 4.4);
-            text(q, "ПРОБЕЛ — НАЧАТЬ С ПЕРВОГО УРОВНЯ", w / 2, y, 9, "#ffe9b0");
-            q.globalAlpha = .7;
-            text(q, "ESC — ГЛАВНОЕ МЕНЮ", w / 2, y + 16, 7, "#8f88ae");
-            q.globalAlpha = 1;
-        }
+    if(S.ready){
+        q.globalAlpha = .62 + .38 * Math.sin(S.blink * 4.4);
+        text(q, "ПРОБЕЛ — ВЕРНУТЬСЯ К КОСТРУ", w / 2, 212, 9, "#ffe9b0");
+        q.globalAlpha = .7;
+        text(q, "ESC — ГЛАВНОЕ МЕНЮ, ПОХОД СОХРАНЁН", w / 2, 229, 7, "#8f88ae");
+        q.globalAlpha = 1;
     }
 }
 
 const dieBefore = die;
 
 die = function(){
-    if(mode !== "play" || training || T.active)return training ? dieBefore.apply(this, arguments) : undefined;
+    if(training || T.active)return T.active && !training ? undefined : dieBefore.apply(this, arguments);
+    if(mode !== "play")return undefined;
 
-    player.hp = 0;
-    fallen(deathReason, false);
+    /* летопись, сохранение и точка возрождения — прежние; плашку меню заменяет сцена */
+    const reason = deathReason, menuBefore = menu;
+
+    try{
+        menu = () => {};
+        dieBefore.apply(this, arguments);
+    }finally{
+        menu = menuBefore;
+    }
+
+    fallen(reason);
 
     return undefined;
 };
 
-/* вопрос перед новой игрой: теперь честный */
-const startBefore = start;
-
-start = function(){
-    const result = startBefore.apply(this, arguments);
-
-    if(panel === "confirm07"){
-        const p = document.querySelector("#window p");
-
-        if(p)p.textContent = "Текущий поход будет стёрт полностью: золото, характеристики, техники, снаряжение и всё, что выковал кузнец. Рыцарь начнёт с самого первого уровня.";
-    }
-
-    return result;
-};
-
 window.ArtsBackFate = {
-    version:"0.25",
-    /* гибель вне обычного боя: финал в небе */
-    lose(reason){ fallen(reason, true); },
-    forget,
+    version:"0.26",
     get state(){ return S; }
 };
 
-console.info("[FATE 0.25] смерть окончательна");
+console.info("[FATE 0.26] гибель и возвращение к костру");
 
 })();

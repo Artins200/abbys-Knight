@@ -707,6 +707,7 @@
         yield wait(.5);
         give(a);
         give(b);
+        B.checkpoint = {phase:B.phase, hp:LIMIT[B.phase]};
         B.calm = false;
         B.move = 0;
     }
@@ -715,7 +716,7 @@
         B.chunks.push({x, y, vx:(Math.random() - .5) * 190, vy:-40 - Math.random() * 110, r:Math.random() * 6, vr:(Math.random() - .5) * 10, s:3 + Math.random() * 6});
     }
 
-    /* рыцарь упал. Смерть окончательна и здесь */
+    /* рыцарь упал: Солнце поднимает его с начала фазы */
     function fall(){
         B.over = "fall";
         B.title = null;
@@ -724,6 +725,25 @@
         B.p.wings = 1;
         B.p.body.act("flail").eyes("shock", "");
         fx(400, 1.4, "sine", .05, 60);
+    }
+
+    function rise(){
+        const p = B.p, k = B.checkpoint;
+
+        clear();
+        B.over = "";
+        B.falls++;
+        B.phase = k.phase;
+        B.hp = B.shown = k.hp;
+        B.c.damage = k.phase;
+        B.move = 0;
+        B.think = run(brain());
+        B.white = 1;
+        Object.assign(p, {hp:p.max, inv:2.6, x:W() / 2, y:H() - 60, vx:0, vy:0, dash:0});
+        p.body.act("").eyes("");
+        ring(p.x, p.y - 12, 150, "#ffd060", .8);
+        spark(p.x, p.y - 12, 40, "#ffe08a", 1.6);
+        fx(330, .6, "sine", .06, 1320);
     }
 
     /* последний удар */
@@ -962,7 +982,7 @@
             p.body.update(dt);
             c0.update(dt * .25);
             effects(dt);
-            if(B.fallT > 1.9)B.lose();
+            if(B.fallT > 5)rise();
             return;
         }
 
@@ -1649,11 +1669,19 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         }
 
         if(B.over === "fall"){
-            const k = soft((B.fallT - .4) / 1.3);
+            const k = soft((B.fallT - .5) / .9);
 
-            /* Солнце в груди Колосса гаснет вместе с рыцарем */
+            q.globalAlpha = k * .86;
+            px(q, 0, 0, w, h, "#07040f");
             q.globalAlpha = k;
-            px(q, 0, 0, w, h, "#05050d");
+
+            const [x, y] = [w / 2, h / 2 - 34], b = 1 + Math.pow(Math.max(0, Math.sin(B.fallT * 5)), 6) * .4;
+
+            glow(q, x, y, 44 * b, "#ff9a3c", .8);
+            disc(q, x, y, 7 * b, "#ffd45a");
+            disc(q, x - 1, y - 1, 5 * b, "#fffbe0");
+            text(q, "СОЛНЦЕ ЕЩЁ БЬЁТСЯ", w / 2, h / 2 + 6, 20, "#ffe9b0", "center", "Georgia,serif");
+            if(B.fallT > 1.3)text(q, "ЛКМ — ПОДНЯТЬСЯ", w / 2, h / 2 + 30, 9, Math.floor(B.fallT * 4) % 2 ? "#ffffff" : "#d8a0ff");
             q.globalAlpha = 1;
         }
 
@@ -1694,6 +1722,8 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         }
 
         if(B.over === "fall"){
+            if(B.fallT > 1.3 && (code === "Mouse0" || code === "Space" || code === "Enter"))rise();
+
             return true;
         }
 
@@ -1704,7 +1734,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         return true;
     }
 
-    /* o: {max — здоровье босса, hp/heart — рыцарь, sword, quit(), lose()} */
+    /* o: {max — здоровье босса, hp/heart — рыцарь, sword, quit()} */
     function create(o){
         const w = VW, h = VH;
         const body = new mood.Puppet(w / 2, h - 60, {sword:o.sword || 0, hp:o.hearts, max:o.hearts});
@@ -1713,7 +1743,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         T.held.clear();
 
         B = {
-            t:0, max:o.max || 1000, quit:o.quit, lose:o.lose || o.quit,
+            t:0, max:o.max || 1000, quit:o.quit,
             c:new Col.Colossus(w, h),
             p:{x:w / 2, y:h - 60, vx:0, vy:0, hp:o.hearts, max:o.hearts, inv:1.5, dash:0, dashCD:0, dashAsk:0, dashA:0, aim:-1.57, cut:0, wave:0, ult:0, swing:0, swingA:0, count:0, wings:1, flap:0, body},
             hp:1, shown:1, lag:0, phase:0, tone:0, move:0, think:null, also:null, second:null,
@@ -1721,7 +1751,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             jawTo:0, fireTo:0, cageTo:0, stare:0, track:16,
             shake:0, red:0, white:1, stop:0, slow:0, dawn:0, dawnTo:0,
             title:{t:0, max:3.2, a:"ПОЖИРАТЕЛЬ ЗВЁЗД", b:"истинный облик"}, hint:9,
-            lost:0, over:"", calm:false, turn:false
+            checkpoint:{phase:0, hp:1}, falls:0, lost:0, over:"", calm:false, turn:false
         };
 
         for(const s of B.c.hands){
