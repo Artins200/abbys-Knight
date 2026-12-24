@@ -4640,6 +4640,11 @@ function hit(e,value,kind=0,knock=0,a=0){
         value-=absorb;
     }
 
+    /* 0.28: темп урона по боссу считается здесь — через это место проходят и меч, и руны, и реликвии */
+    if(e.type==="boss"&&window.ArtsBackMenace?.limit){
+        value=window.ArtsBackMenace.limit(e,value);
+    }
+
     e.hp-=value;
     e.hit=.09;
 
@@ -11833,7 +11838,7 @@ drawWorld=function(){
 
         G05(c,s.x,s.y-8,17,"#72ceff30");
 
-        pixelArt(c,skullMap,{
+        if(!window.ArtsBackBones?.companion(c,s.x,s.y))pixelArt(c,skullMap,{
             k:ink,
             w:"#d4c8ae",
             W:"#fff1c9",
@@ -18995,7 +19000,7 @@ drawWorld=function(){
 
         G05(c,p.x,p.y-8,19,"#72ceff44");
 
-        pixelArt(c,skullMap,{
+        if(!window.ArtsBackBones?.companion(c,p.x,p.y))pixelArt(c,skullMap,{
             k:"#111329",
             w:"#dac7a7",
             W:"#fff0c2",

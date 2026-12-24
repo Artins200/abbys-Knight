@@ -3,7 +3,8 @@
    ------------------------------------------------------------------
    · hands()  — глазами рыцаря: ладони в крови, внутренний спор и выбор;
    · clean()  — те же ладони, отмытые, в свете нового солнца («Чистые руки»);
-   · throne() — престол из костей и души всех убитых («Бог Бездны»).
+   · throne() — престол в тронном зале замка: души всех убитых, всё его
+     золото, мечи и реликвии — и ничто больше не может его ранить («Бог Бездны»).
 
    Каждая часть — генератор для Theatre. Пока она идёт, кадр рисует она
    (E.active), а комнату и диалог с кузнецом ведёт StoryIntro.
@@ -22,8 +23,9 @@
     const Smith = window.ArtsBackBlacksmith;
     const mood = window.ArtsBackKnightMood;
     const Col = window.ArtsBackColossus;
+    const Hall = window.ArtsBackThroneHall;
 
-    if(!T || !F || !R || !H || !Bosses || !Mobs || !X || !Smith || !mood)return;
+    if(!T || !F || !R || !H || !Bosses || !Mobs || !X || !Smith || !mood || !Hall)return;
 
     const {px, layer, glow, soft, clamp} = T;
     const {hash, mix, TAU, material} = R;
@@ -866,6 +868,11 @@
     }
 
     function drawThrone(q0){
+        if(A.out >= 0){
+            Hall.outside(q0, A.t, A.out);
+            return;
+        }
+
         /* плёнка шире экрана: в конце камера отъезжает и показывает всё */
         const t = A.t, W = Math.ceil(VW / 2 * WIDE), h = Math.ceil(VH / 2 * WIDE), pad = (h - VH / 2) / 2;
         const q = A.film = T.film(A.film, W, h);
@@ -910,7 +917,10 @@
 
         q.globalAlpha = 1;
 
+        /* всё, что выше, — за окном; дальше начинается зал */
+        Hall.back(q, t, p);
         if(A.titan > 0)drawTitan(q, sx, sy, t);
+        Hall.fire(q, t, p + A.blaze);
 
         /* души боссов встают за троном */
         const spot = [[24, 118, .5], [232, 118, .5], [58, 88, .52], [198, 88, .52]];
@@ -931,11 +941,26 @@
         }
 
         /* круговорот душ: дальняя половина */
+        const show = A.show ?? 1;
+
+        q.globalAlpha = show;
+        Hall.fan(q, t, A.goods);
+        q.globalAlpha = 1;
         orbs(q, t, false);
+        if(show > .02)Hall.orbit(q, t, A.goods * show, false);
 
         q.drawImage(A.set.steps, 0, 0, TW, TH);
+        Hall.gold(q, t);
         glow(q, SEAT, FEET + 4, 80, "#9a4cff", .3 * p);
         q.drawImage(A.set.seat, SEAT - 95, FEET - 150, 190, 170);
+
+        /* синий лоскут на подлокотнике: единственное, что ему дорого здесь по-настоящему */
+        if(window.ArtsBackFarewell && window.ArtsBackFarewell.lost)for(const [d, col] of [[.5, "#0c1430"], [0, "#4a8ce0"]])for(let i = 0; i < 20; i++){
+            const u = i / 20, x = SEAT - 25 + Math.sin(t * 1.6 - u * 3) * 1.4 * u, w = i < 3 ? 5 : 3 - u;
+
+            q.fillStyle = d || i % 6 ? col : "#a8dcff";
+            q.fillRect(x - w / 2 - d, FEET - 17.5 + i * .75 - d, w + d * 2, .75 + d * 2);
+        }
 
         /* глаза черепов на троне */
         for(const [x, y, r] of [[-2.5, -101, 7], [2.5, -101, 7], [-22.5, -10, 5], [22.5, -10, 5]])glow(q, SEAT + x, FEET + y, r, "#c07aff", .5 + Math.sin(t * 3 + x) * .2);
@@ -964,6 +989,8 @@
         }
 
         orbs(q, t, true);
+        A.foe.draw(q);
+        if(show > .02)Hall.orbit(q, t, A.goods * show, true);
 
         /* души на ступенях кланяются */
         for(const s of A.set.souls){
@@ -1137,22 +1164,29 @@
         hero.act("throne", {k:1});
 
         A = blank("throne", {
-            set:buildThrone(), hero, smith, cam:TH - VH / 2, titan:0, power:0, court:0, swarm:.25, feed:0, crown:0, gaze:0, zoom:1, near:0, black:1, dark:0,
+            set:buildThrone(), hero, smith, cam:TH - VH / 2, titan:0, power:0, court:0, goods:0, blaze:0, out:0, foe:new Hall.Assault(), swarm:.25, feed:0, crown:0, gaze:0, zoom:1, near:0, black:1, dark:0,
             ghosts:[0, 1, 2, 3].map(id => new Ghost(id, HUE[id], .62))
         });
         for(let i = 0; i < 90; i++)hero.update(1 / 60);
         T.music = "final";
+        Hall.ready();
 
-        yield wait(.5);
+        /* снаружи: чёрное солнце над замком, и души всех земель тянутся в его окна */
+        yield wait(.2);
         snd("choir", {vol:.8});
-        yield tween(1.4, k => { A.black = 1 - soft(k); });
-        yield wait(.9);
+        yield tween(3.1, k => {
+            A.black = Math.max(1 - k * 3.2, (k - .8) * 5);
+            A.out = k;
+        });
+        A.out = -1;
+        yield tween(.7, k => { A.black = 1 - soft(k); });
+        yield wait(.5);
 
         /* вверх по ступеням, мимо всех, кого он убил */
         const from = A.cam;
 
         snd("wing", {vol:.4, rate:.5});
-        yield tween(7.2, k => {
+        yield tween(5.8, k => {
             const e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 
             A.cam = from * (1 - e);
@@ -1164,7 +1198,7 @@
         /* души боссов — одна за другой */
         let last = -1;
 
-        yield tween(4.2, k => {
+        yield tween(3.2, k => {
             const n = Math.min(3, Math.floor(k * 4));
 
             if(n !== last){
@@ -1176,14 +1210,82 @@
             A.court = k;
             A.swarm = .85 + k * .15;
         });
-        yield wait(.6);
+        yield wait(.3);
+
+        /* он получил всё: мечи встают за троном, реликвии ложатся на круг */
+        let took = -1;
+
+        snd("choice", {vol:.6, rate:.8});
+        yield tween(2.5, k => {
+            const n = Math.min(5, Math.floor(k * 6 + .1));
+
+            if(n !== took){
+                took = n;
+                snd("parry", {vol:.4, rate:.7 + n * .09, gap:0});
+            }
+
+            A.goods = k;
+        });
+        yield wait(.8);
+
+        /* ---------- и его нечем убить ---------- */
+        const foe = A.foe;
+
+        hero.act("lounge").eyes("sleepy");
+        yield tween(.9, k => { A.near = soft(k) * .92; A.zoom = 1 + soft(k) * .5; });
+        foe.volley(54, 1.3);
+        snd("shot", {vol:.7, gap:0});
+        snd("shot", {vol:.6, wait:.35, rate:.9, gap:0});
+        snd("shot", {vol:.6, wait:.8, rate:1.1, gap:0});
+        yield wait(2.1);
+
+        /* клинок размером с башню — туда же */
+        snd("heavy", {vol:1, rate:.6});
+
+        /* клинок должен поместиться в кадр целиком: камера отступает от трона */
+        const low = A.cam;
+
+        yield tween(.5, k => {
+            const e = soft(k);
+
+            A.near = .92 * (1 - e);
+            A.zoom = mix(1.5, .86, e);
+            A.cam = mix(low, low - 22, e);
+        });
+        foe.cleave();
+        yield () => foe.fall && foe.fall.stop > 0;
+        A.shake = 1.6;
+        hero.eyes("");
+        snd("clang", {vol:1, rate:.7});
+        snd("quake", {vol:.7});
+        yield wait(.72);
+        snd("shatter", {vol:1});
+        foe.shatter();
+        A.shake = .8;
+        yield tween(1, k => {
+            const e = soft(k);
+
+            A.near = .92 * e;
+            A.zoom = mix(.86, 1.5, e);
+            A.cam = mix(low - 22, low, e);
+        });
+        hero.act("flick");
+        yield wait(.16);
+        foe.burst();
+        A.blaze = 1.5;
+        A.shake = 1.2;
+        snd("boom", {vol:.8});
+        snd("choice", {vol:.7, rate:.7});
+        yield tween(1.3, k => { A.blaze = 1.5 * (1 - k * .6); });
+        hero.act("throne");
+        yield wait(.3);
 
         /* души входят в него */
         snd("charge", {vol:.6, rate:.7});
         yield tween(2.6, k => {
             A.feed = soft(k * 2);
-            A.near = soft(k);
-            A.zoom = 1 + soft(k) * 1.5;
+            A.near = mix(.92, 1, soft(k));
+            A.zoom = 1.5 + soft(k);
             A.crown = soft((k - .45) / .55);
         });
         snd("choice", {vol:.9, rate:.6});
@@ -1204,10 +1306,13 @@
             A.zoom = mix(2.5, 1 / WIDE, e);
             A.cam = mix(up, -28, e);
             A.titan = clamp(k * 1.25 - .15, 0, 1);
+            A.goods = 1;
             A.shake = Math.max(A.shake, k < .8 ? .35 : 0);
         });
         yield wait(1.4);
-        yield* finale("БОГ БЕЗДНЫ", "сердце осталось у того, кто его вырвал", 2);
+        /* под титром гаснет всё, что мешает его прочесть */
+        yield tween(.7, k => { A.goods = 1; A.show = 1 - soft(k); });
+        yield* finale("БОГ БЕЗДНЫ", "он получил всё — и убить его больше нечем", 2);
         A = null;
     }
 
@@ -1215,6 +1320,12 @@
         A.hero.update(dt);
         A.smith.update(dt);
         A.shake = Math.max(0, A.shake - dt * 1.6);
+        A.foe.update(dt);
+
+        if(A.foe.struck){
+            A.foe.struck = false;
+            snd("parry", {vol:.22, rate:1.2 + Math.random() * .7, gap:.05});
+        }
 
         if(A.court > 0){
             /* по одному призраку за кадр */
@@ -1325,13 +1436,13 @@
     }
 
     window.ArtsBackEndings = {
-        version:"0.27",
+        version:"0.28",
         hands:handsScene, clean:cleanScene, throne:throneScene, finale,
         update, draw, title:drawTitle, key,
-        clear(){ A = null; plate0 = null; set = null; },
+        clear(){ A = null; plate0 = null; set = null; Hall.clear(); },
         get active(){ return Boolean(A); },
         get state(){ return A; }
     };
 
-    console.info("[ENDINGS 0.27] две концовки готовы");
+    console.info("[ENDINGS 0.28] две концовки готовы");
 })();

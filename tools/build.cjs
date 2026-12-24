@@ -448,6 +448,7 @@
                 ["Chibi", "engine/graphics/characters/Chibi.js"],
                 ["KnightBody", "engine/graphics/characters/KnightBody.js"],
                 ["Mobs", "engine/graphics/characters/Mobs.js"],
+                ["Bones", "engine/graphics/characters/Bones.js"],
                 ["MobStage", "engine/graphics/characters/MobStage.js"],
                 ["Valor", "engine/combat/Valor.js"],
                 ["Menace", "engine/combat/Menace.js"],
@@ -468,7 +469,9 @@
                 ["SkyBattle", "engine/story/SkyBattle.js"],
                 ["Duel", "engine/story/Duel.js"],
                 ["Hands", "engine/graphics/characters/Hands.js"],
+                ["ThroneHall", "engine/story/ThroneHall.js"],
                 ["Endings", "engine/story/Endings.js"],
+                ["Farewell", "engine/story/Farewell.js"],
                 ["Finale", "engine/story/Finale.js"],
                 ["Fate", "engine/story/Fate.js"],
                 ["LevelSelect", "engine/story/LevelSelect.js"]

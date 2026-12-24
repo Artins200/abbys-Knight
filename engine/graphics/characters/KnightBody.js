@@ -229,7 +229,7 @@ const TOSS = .16, CATCH = .46, STUCK = .6;
 const PLANTED = {sit:1, warm:1, point:1};
 
 /* за сколько секунд рыцарь входит в позу */
-const ENTER = {sit:.8, warm:.5, kneel:.55, slump:.55, point:.4, reach:.35, flail:.16, triumph:.12, ready:.1, grip:.3, chop:.03, carry:.4, lift:.2, raise:.35, hide:.2};
+const ENTER = {sit:.8, warm:.5, kneel:.55, slump:.55, point:.4, reach:.35, flail:.16, triumph:.12, ready:.1, grip:.3, chop:.03, clutch:.1, loss:.3, swoop:.12, lounge:.45, flick:.1, carry:.4, lift:.2, raise:.35, hide:.2};
 
 /* ---------- удары ----------
    o0 → o1 — дуга клинка относительно прицела; время в секундах */
@@ -938,6 +938,43 @@ class KnightBody{
             return 70;
         }
 
+        if(act === "clutch"){
+            /* в воздухе: свесился вниз, вытянутой рукой держит того, кто сорвался.
+               M.strain 0..1 — сколько осталось сил */
+            const w = M.strain || 0, shake = Math.sin(t * 47) * (.12 + w * .5), pull = M.pull || 0;
+
+            q.hx = -1; q.hy = -6.2 + w * .5; q.lean = .62 + w * .1 - pull * .3 + shake * .015; q.hr = .02 + w * .1 - pull * .12; q.hdx = .4; q.hdy = shake * .2;
+            q.ax = -7.4 + shake * .3; q.ay = -2.6 - w; q.ar = 1.1; q.bx = -4 - w; q.by = -.8 - Math.abs(shake); q.br = .9;
+            q.fx = 12.4 + shake; q.fy = 2.4 - pull * 4 + w * .8; q.ext = 1.95; q.overhead = true;
+            q.nx = -3.4; q.ny = -14.6 + shake * .5; q.wa = -2.7 + shake * .04;
+            q.swift = true;
+            return 26;
+        }
+
+        if(act === "loss"){
+            /* рука всё ещё тянется вниз, но держать больше некого */
+            const w = Math.sin(t * 2.2) * .3;
+
+            q.hx = -.6; q.hy = -6 + w * .3; q.lean = .5; q.hr = .2; q.hdx = .7; q.hdy = .4;
+            q.ax = -5.4; q.ay = -1.2; q.ar = .9; q.bx = -2; q.by = -.3 + w; q.br = .6;
+            q.fx = 13.4; q.fy = 1.8 + w; q.ext = 1.95; q.overhead = true;
+            q.nx = -5; q.ny = -5; q.wa = 2.5;
+            q.swift = false;
+            return 14;
+        }
+
+        if(act === "swoop"){
+            /* пикирует головой вперёд: рука вытянута над шлемом, ноги вместе */
+            const w = Math.sin(t * 24) * .25;
+
+            q.hy = -6.4; q.lean = 0; q.hr = -.16;
+            q.ax = -1.8; q.ay = .6; q.ar = 1.1 + w * .2; q.bx = 1.2; q.by = 1.2; q.br = 1.2;
+            q.fx = 4.6 + w; q.fy = -25; q.ext = 1.95; q.overhead = true;
+            q.nx = -3.6; q.ny = -5; q.wa = 2.2;
+            q.swift = true;
+            return 30;
+        }
+
         if(act === "raise"){
             /* клинок поднят над собеседником, трофей прижат к груди */
             const u = ease.io(part(T, 0, .7)), w = Math.sin(t * 1.7) * .02;
@@ -987,6 +1024,30 @@ class KnightBody{
             q.fx = -6.4; q.fy = -10.6;
             q.swift = false;
             return 14;
+        }
+
+        if(act === "lounge"){
+            /* развалился на престоле: щека на кулаке, нога на ногу — ему скучно */
+            const w = Math.sin(t * 1.3), tap = Math.max(0, Math.sin(t * 6)) * .5;
+
+            q.hy = -9.2 + w * .1; q.hx = -2.4; q.lean = -.24 + w * .008; q.hr = -.16 + w * .012; q.hdy = w * .15; q.hdx = -.4;
+            q.ax = 4; q.ay = 0; q.ar = 0; q.bx = 8.6; q.by = -4.4 - tap; q.br = -.35;
+            q.nx = 9.6; q.ny = -13.2; q.wa = PI / 2;
+            q.fx = -7.6; q.fy = -16.4; q.ext = 1.3; q.overhead = true;
+            q.swift = false;
+            return 12;
+        }
+
+        if(act === "flick"){
+            /* одно движение ладони от себя */
+            const f = ease.out3(part(T, .02, .2));
+
+            q.hy = -9.4; q.hx = -2; q.lean = mix(-.2, .06, f); q.hr = .05;
+            q.ax = 3.6; q.ay = 0; q.ar = 0; q.bx = 6; q.by = 0; q.br = 0;
+            q.nx = 9.6; q.ny = -13.4; q.wa = PI / 2;
+            q.fx = mix(-4, 10.5, f); q.fy = mix(-16, -19.5, f); q.ext = 1.95; q.overhead = true;
+            q.swift = true;
+            return 40;
         }
 
         if(act === "reach"){

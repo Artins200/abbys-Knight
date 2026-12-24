@@ -19,11 +19,13 @@
 
 const C = {
     tough:[1.6, 1.8, 2.05, 2.3, 2.6],          /* множитель здоровья мобов по регионам */
-    boss:[1.3, 1.5, 1.65, 1.8, 2],         /* и боссов */
+    boss:[.95, 1.1, 1.25, 1.35, 1.4],         /* и боссов */
     armor:[.1, .13, .16, .19, .22],
-    bossArmor:[.12, .15, .18, .21, .24],
-    pace:.0135,                                /* доля здоровья босса в секунду без сопротивления */
-    burst:.055
+    bossArmor:[.08, .1, .12, .13, .14],
+    pace:[.03, .028, .026, .024, .021],       /* доля здоровья босса в секунду без сопротивления */
+    blows:[70, 78, 88, 98, 105],              /* босс рассчитан не больше чем на столько ударов меча рыцаря */
+    burst:.07,
+    leak:.016                                  /* запас и прирост для урона сверх темпа: сильная сборка всегда быстрее слабой */
 };
 
 const run = new WeakMap();                     /* сценарии приёмов: на самом враге их хранить нельзя (сохранение) */
@@ -53,8 +55,44 @@ function toughen(e){
     e.armor025 = (boss ? C.bossArmor : C.armor)[r] + (e.elite ? .12 : 0) + (e.variant06 === "guardian" ? .08 : 0);
     e.r025 = e.r;
 
-    if(boss)e.pool025 = C.burst;
-    else e.speed *= 1.1 + r * .02;
+    if(boss){
+        /* пришёл со слабым мечом — бой длиннее, но не бесконечный */
+        let blow = 0;
+
+        try{ blow = Number(damage()) || 0; }catch(error){}
+
+        const cap = Math.round(blow * C.blows[r]);
+
+        if(blow > 0 && e.max > cap){
+            e.hp = Math.max(1, Math.round(e.hp * cap / e.max));
+            e.max = cap;
+        }
+
+        e.pool025 = C.burst;
+    }else e.speed *= 1.1 + r * .02;
+}
+
+/* пока босс не открылся, лишний темп уходит в броню. Сюда приходит уже
+   весь урон — меч, руны, реликвии, — поэтому лучшая сборка не сжигает
+   босса за три секунды, но всё равно заметно быстрее слабой */
+function limit(e, value){
+    if(value <= 0 || e.dead)return value;
+
+    toughen(e);
+
+    const pool = Math.max(0, e.pool025 === undefined ? C.burst : e.pool025), leak = Math.max(0, e.leak025 === undefined ? C.leak : e.leak025);
+    const pass = Math.min(value, pool * e.max), over = Math.min((value - pass) * .3, leak * e.max);
+
+    e.pool025 = pool - pass / e.max;
+    e.leak025 = leak - over / e.max;
+
+    if(value > pass && !(e.clink025 > visualTime)){
+        e.clink025 = visualTime + .28;
+        burst(e.x, e.y - 14, "#dfe9ff", 7, 90);
+        sound(1500, .06, "square", .015, 700);
+    }
+
+    return Math.max(1, Math.round(pass + over));
 }
 
 const hitBefore = hit;
@@ -69,22 +107,6 @@ hit = function(e, value, ...rest){
     if(e.type === "boss"){
         /* вторая фаза привыкает к любимому удару — но не до неуязвимости */
         if(e.resistant === (rest[0] || 0) && !(e.weak > 0))v *= 1.5;
-
-        /* пока босс не открылся, лишний темп уходит в броню */
-        const room = Math.max(0, e.pool025 || 0) * e.max;
-        const pass = Math.min(v, room);
-
-        e.pool025 = Math.max(0, (e.pool025 || 0) - pass / e.max);
-
-        if(v > pass){
-            v = pass + (v - pass) * .16;
-
-            if(!(e.clink025 > visualTime)){
-                e.clink025 = visualTime + .28;
-                burst(e.x, e.y - 14, "#dfe9ff", 7, 90);
-                sound(1500, .06, "square", .015, 700);
-            }
-        }
     }else if(e.type !== "small" && e.type !== "bomber"){
         v = Math.min(v, e.max * (e.elite ? .34 : .5));
     }
@@ -929,7 +951,8 @@ update = function(dt){
         if(e.type === "boss"){
             const open = e.weak > 0;
 
-            e.pool025 = Math.min(C.burst * (open ? 1.7 : 1), (e.pool025 || 0) + C.pace * (open ? 2.1 : 1) * step);
+            e.pool025 = Math.min(C.burst * (open ? 1.7 : 1), (e.pool025 || 0) + C.pace[region()] * (open ? 2.1 : 1) * step);
+            e.leak025 = Math.min(C.leak, (e.leak025 === undefined ? C.leak : e.leak025) + C.leak * (open ? 1.6 : 1) * step);
             shieldRule(e, step);
             shoulder(e, step);
             advance(e, step);
@@ -1185,7 +1208,8 @@ drawHero07 = function(){
 window.ArtsBackMenace = {
     foe,
     touch,
-    version:"0.25",
+    limit,
+    version:"0.28",
     think,
     config:C,
     busy,

@@ -261,13 +261,6 @@
             }
         }
 
-        /* скелетик без реликвии висит на месте: у костра уступает его рыцарю */
-        if(camp && (M.act === "warm" || M.act === "sit") && !has(6) && Math.abs(companion.y - player.y) < 40){
-            const back = player.x - M.face * 36, gap = (companion.x - back) * M.face;
-
-            if(gap > 0 && gap < 90)companion.x += (back - companion.x) * (1 - Math.exp(-dt * 3));
-        }
-
         M.warm += ((camp && (M.act === "warm" || M.act === "sit") ? 1 : 0) - M.warm) * (1 - Math.exp(-dt * 5));
 
         /* ---------- глаза ---------- */

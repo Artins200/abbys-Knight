@@ -693,38 +693,10 @@ drawSword05=function(x,y,a,level){
     return OLD018.sword.apply(this,arguments);
 };
 /* =========================================================
-   6. СКЕЛЕТ-СПУТНИК — СЛАБАЯ ПОДДЕРЖКА
+   6. СКЕЛЕТ-СПУТНИК
+   Без «Костяного яйца» его в игре нет; с реликвией его рисует
+   engine/graphics/characters/Bones.js.
    ========================================================= */
-const SKULL_PALETTE018={
-    k:"#111329",
-    w:"#dac7a7",
-    W:"#fff0c2",
-    r:"#8cf5ff",
-    b:"#3d6c97",
-    g:"#dca45c"
-};
-function drawCompanion018(){
-    if(home07||transition07)return;
-    if(has(6))return;
-    try{
-        let s;
-        if(castleMode08()){
-            s=project(
-                companion.x,
-                companion.y,
-                7+Math.sin(visualTime*5)*2
-            );
-        }else{
-            s=project(
-                companion.x,
-                companion.y,
-                Math.sin(visualTime*5)*2
-            );
-        }
-        glow013(c,s.x,s.y-8,16,"#72ceff",.2);
-        pixelArt(c,skullMap,SKULL_PALETTE018,s.x,s.y,1);
-    }catch(error){}
-}
 /* =========================================================
    7. БОССЫ — БОЛЬШЕ HP, БРОНЯ, БОЛЬШЕ АТАК
    ========================================================= */
@@ -1536,7 +1508,6 @@ drawWorld=function(...args){
     const result=OLD018.drawWorld.apply(this,args);
     if(!home07&&!transition07){
         try{
-            drawCompanion018();
             drawMythic018();
             if(bossUI018.flash>0){
                 c.save();
@@ -1737,7 +1708,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.27.0-alpha.1",
+        version:"0.28.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,

@@ -6,7 +6,8 @@
    тела вырываются руки. Снаружи замок рвут щупальца. Искра Солнца даёт
    рыцарю крылья, и бой уходит в небо.
 
-   Порядок: зал → замок снаружи → бой (SkyBattle) → последняя схватка (Duel) → дорога домой → кузница.
+   Порядок: зал → замок снаружи → прощание со скелетиком, если он был
+   (Farewell) → бой (SkyBattle) → последняя схватка (Duel) → дорога домой → кузница.
    ESC пропускает сцены, но не сам бой.
    ============================================================ */
 ;(function finale024(){
@@ -17,6 +18,8 @@
     const F = window.ArtsBackFallenCastle;
     const Sky = window.ArtsBackSkyBattle;
     const Duel = window.ArtsBackDuel;
+    const Bye = window.ArtsBackFarewell;
+    const Skel = window.ArtsBackBones;
     const Col = window.ArtsBackColossus;
     const Wings = window.ArtsBackWings;
     const mood = window.ArtsBackKnightMood;
@@ -183,7 +186,9 @@
         const hero = new mood.Puppet(VW / 2, 0, {sword:blade()});
         const art = new F.Castle();
         const col = new Col.Colossus(VW, VH);
+        const mate = Bye && Skel && Bye.due() ? new Skel.Bones().act("fall") : null;
 
+        if(Bye && !mate)Bye.lost = false;
         hero.aloft = true;
         S = {
             t:0, cam:0, white:1, bars:1, shake:0, black:0, art, col, hero,
@@ -220,7 +225,28 @@
             yield wait(.35);
             hero.eyes("stars");
             fx(880, .5, "triangle", .03, 1320);
-            yield wait(1.25);
+            yield wait(mate ? .8 : 1.25);
+
+            if(mate){
+                /* мимо летит скелетик: его выбросило следом */
+                S.mate = {x:S.fly.x + 40, y:S.fly.y - 74, vx:-9, vy:30, r:-.5, vr:3.4};
+                mate.look = "wide";
+                T.sfx("wing", {vol:.4, rate:1.7});
+                yield wait(.5);
+                hero.face = 1;
+                hero.act("").eyes("shock", "!");
+                fx(980, .3, "square", .03, 1500);
+                yield T.until(() => S.mate.y > S.fly.y + 34);
+
+                /* и рыцарь — головой вниз, за ним */
+                hero.act("swoop").eyes("shock");
+                T.sfx("wing", {vol:1, rate:1.1});
+                yield tween(.28, k => { S.fly.r = soft(k) * 2.6; S.fly.y -= k * .7; S.wings = 1 - k * .7; });
+                S.dive = 40;
+                yield tween(.4, k => { S.white = soft((k - .4) / .6); });
+                return;
+            }
+
             hero.eyes("");
             hero.act("triumph", {restart:true});
             yield wait(.8);
@@ -296,15 +322,30 @@
                         f.vr *= 1 - d * .4;
                         f.y = Math.min(f.y, VH - 92);
                     }else{
-                        f.r += -f.r * Math.min(1, dt * 9);
+                        if(!S.mate)f.r += -f.r * Math.min(1, dt * 9);
                         if(S.up)S.up += dt;
-                        f.y -= S.up ? S.up * S.up * 260 * dt : -Math.sin(S.t * 3) * 5 * dt;
+                        if(S.dive){
+                            S.dive += 900 * dt;
+                            f.y += S.dive * dt;
+                            f.x += S.dive * .22 * dt;
+                        }else f.y -= S.up ? S.up * S.up * 260 * dt : -Math.sin(S.t * 3) * 5 * dt;
                     }
 
                     if(S.mote && S.mote.k !== undefined){
                         S.mote.x = mix(VW / 2, f.x, S.mote.k);
                         S.mote.y = mix(col.y + 88, f.y - 12, S.mote.k) - Math.sin(S.mote.k * Math.PI) * 34;
                     }
+                }
+
+                const m = S.mate;
+
+                if(m){
+                    m.vy += 60 * dt;
+                    m.x += m.vx * dt;
+                    m.y += m.vy * dt;
+                    m.r += m.vr * dt;
+                    m.vr *= 1 - dt * .8;
+                    mate.update(dt, {vx:20, vy:m.vy * 2});
                 }
 
                 S.flap += dt * (S.up ? 15 : 7);
@@ -346,6 +387,11 @@
                     s.restore();
                 }
 
+                if(S.mate){
+                    glow(s, S.mate.x, S.mate.y - 9, 20, "#5cc8ff", .4);
+                    mate.draw(s, S.mate.x - Math.sin(S.mate.r) * -9, S.mate.y - 9 + Math.cos(S.mate.r) * 9, {rot:S.mate.r, face:-1, k:.9});
+                }
+
                 if(S.mote){
                     glow(s, S.mote.x, S.mote.y, 26, "#ffb84a", .9);
                     disc(s, S.mote.x, S.mote.y, 3, "#ffd45a");
@@ -373,7 +419,7 @@
                 bars(q, S.bars);
                 cover(q, S.white, "#fff6e0");
             },
-            end:battle
+            end:() => mate ? Bye.begin(battle, {sword:blade()}) : battle()
         });
     }
 

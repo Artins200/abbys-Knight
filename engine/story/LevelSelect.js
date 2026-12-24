@@ -2,9 +2,9 @@
    ARTSBACK ENGINE II — LEVEL SELECT
    ------------------------------------------------------------------
    Главное меню → «ВЫБОР УРОВНЯ»: любая земля, любой босс и каждая
-   часть финала отдельно. Это проверочный заход: рыцарь получает силу,
-   с которой обычно приходят в эти земли, а поход, золото и летопись
-   игрока не меняются — ни при победе, ни при гибели.
+   часть финала отдельно. Это проверочный заход: рыцарь получает
+   лучшее снаряжение в игре, а поход, золото и летопись игрока
+   не меняются — ни при победе, ни при гибели.
    ============================================================ */
 ;(function levelSelect027(){
 
@@ -20,13 +20,13 @@ const LANDS = [
 ];
 
 const FINALE = [
-    ["castle", "Гибель замка", "сцена: рыцарь получает крылья"],
+    ["castle", "Гибель замка", "сцена: крылья и прощание со спутником"],
     ["battle", "Бой на крыльях", "истинный облик Пожирателя"],
     ["duel", "Последняя схватка", "сцена на минуту, без слов"],
     ["home", "Возвращение", "кузнец, выбор и две концовки"]
 ];
 
-const L = {on:false, version:"0.27", go, menu:open};
+const L = {on:false, version:"0.28", go, menu:open};
 let keep = null;
 let queued = null;
 
@@ -55,23 +55,58 @@ function restore(){
     runType = "normal";
 }
 
-/* ---------- снаряжение по земле ---------- */
+/* закрыли окно посреди проверочного захода: на диск уходит настоящая летопись */
+window.addEventListener("beforeunload", () => {
+    if(!keep)return;
 
-function equip(r){
-    player.max = 6 + r * 2;
+    restore();
+    saveBefore();
+});
+
+/* ---------- лучшее снаряжение в игре ---------- */
+
+const BEST = {
+    hearts:16, level:20, weapon:12,
+    sword:5,                              /* Чёрное солнце */
+    /* осколок титана, глаз палача, челюсть Бездны, око слепого короля,
+       зрачок бесконечности, раскалённая цепь */
+    relics:[16, 23, 5, 36, 40, 38],
+    /* по руне на каждый удар связки: повтор, раскол брони, клеймо, повтор, раскол */
+    runes:[7, 21, 29, 43, 57],
+    tech:[4, 5, 5, 3, 2],                 /* Тяжесть, Эхо, Разрыв, Сокрушение, Казнь */
+    items:[1, 2, 5, 6, 7, 9]              /* в том числе костяное яйцо и вторая пружина */
+};
+
+function equip(){
+    player.max = BEST.hearts;
     player.hp = player.max;
     player.rage = 100;
-    weaponLevel = r * 2;
+    player.level = BEST.level;
+    player.dashCharges = 2;
+    weaponLevel = BEST.weapon;
     currentGold = 0;
+    meta.stats = [12, 10, 10, 8];
+    held = BEST.items.slice();
+    learned = Array.from({length:30}, (_, i) => i);
+    equipped = BEST.tech.slice();
 
     try{
         const st = state011();
 
-        st.swords = Array.isArray(st.swords) ? st.swords : [0];
-        for(let i = 0; i <= Math.min(5, r); i++)if(!st.swords.includes(i))st.swords.push(i);
-        st.sword = Math.min(5, r);
+        st.swords = [0, 1, 2, 3, 4, 5];
+        st.sword = BEST.sword;
+        st.owned = Array.from({length:41}, (_, i) => i);
+        st.equipped = BEST.relics.slice();
+        st.runes = Array.from({length:60}, (_, i) => i);
+        st.activeRunes = BEST.runes.slice();
+        st.gear = st.gear.map(() => 5);
+        st.maximumBonus = 0;
         if(Array.isArray(st.mythics) && !st.mythics.length)st.mythics.push(1, 0);
-    }catch(error){}
+        recalcMaximum011();
+        player.hp = player.max;
+    }catch(error){
+        console.error("[LEVELS 0.28]", error);
+    }
 
     stamina011 = 100;
 }
@@ -89,7 +124,7 @@ function go(kind, r){
         L.on = true;
         initialize07(TYPE);
         bosses07 = Array.from({length:r}, (_, i) => i);
-        equip(scene ? 4 : r);
+        equip();
 
         if(kind === "road"){
             loadMap07(r, false, {x:115, y:410});
@@ -101,7 +136,7 @@ function go(kind, r){
             if(scene)enemies = [];
         }
 
-        equip(scene ? 4 : r);
+        equip();
         /* первый экран не должен начинаться ударом в лицо */
         player.inv = 1;
         if(scene)queued = kind;
@@ -145,7 +180,7 @@ const STYLE = `
 
 function open(){
     menu("ВЫБОР УРОВНЯ", STYLE + `
-        <p class="note27">Проверочный заход: меч и сердца — под стать землям, шкала полна. R — ярость, потом ещё R — реликвия. Твой поход и золото не меняются.</p>
+        <p class="note27">Проверочный заход с лучшим снаряжением: Чёрное солнце, все руны и реликвии, 20-й уровень. R — ярость, потом ещё R — реликвия. Твой поход и золото не меняются.</p>
         <div class="lv027">
             ${LANDS.map(([land, boss, col], i) => `
                 <div class="row27" style="--c:${col}">
@@ -195,6 +230,6 @@ try{
     if(home07 && document.querySelector(".navigation06"))mainMenu();
 }catch(error){}
 
-console.info("[LEVELS 0.27] выбор уровня");
+console.info("[LEVELS 0.28] выбор уровня");
 
 })();
