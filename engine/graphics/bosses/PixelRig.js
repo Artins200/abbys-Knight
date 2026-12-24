@@ -101,16 +101,21 @@ function ik(ax, ay, tx, ty, l1, l2, bend){
 
 class PixelRig{
 
-    constructor(width, height, originX, originY){
-        this.w = width;
-        this.h = height;
-        this.ox = originX;
-        this.oy = originY;
+    /* density — пикселей буфера на одну единицу модели: 1 у боссов,
+       2 у рыцаря и других маленьких персонажей */
+    constructor(width, height, originX, originY, density){
+        const den = this.den = density || 1;
+        const size = width * den * height * den;
 
-        this.col = new Uint32Array(width * height);
-        this.out = new Uint32Array(width * height);
-        this.id = new Uint16Array(width * height);
-        this.fl = new Uint8Array(width * height);
+        this.w = width * den;
+        this.h = height * den;
+        this.ox = originX * den;
+        this.oy = originY * den;
+
+        this.col = new Uint32Array(size);
+        this.out = new Uint32Array(size);
+        this.id = new Uint16Array(size);
+        this.fl = new Uint8Array(size);
 
         this.glows = [];
         this.stack = [];
@@ -128,7 +133,7 @@ class PixelRig{
         this.fl.fill(0);
         this.glows.length = 0;
         this.stack.length = 0;
-        this.m = [scaleX === undefined ? 1 : scaleX, 0, 0, scaleY || 1, this.ox + .5, this.oy + .5];
+        this.m = [(scaleX === undefined ? 1 : scaleX) * this.den, 0, 0, (scaleY || 1) * this.den, this.ox + .5, this.oy + .5];
         this.part = 1;
         this.flags = 0;
         this.shift = 0;
@@ -168,7 +173,7 @@ class PixelRig{
 
     /* точка модели в координатах корня — для шлейфов и ткани */
     at(x, y){
-        return [this.sx(x, y) - this.ox - .5, this.sy(x, y) - this.oy - .5];
+        return [(this.sx(x, y) - this.ox - .5) / this.den, (this.sy(x, y) - this.oy - .5) / this.den];
     }
 
     /* новая часть: линия разделения появится там, где она лежит поверх прежних */
@@ -206,12 +211,12 @@ class PixelRig{
     }
 
     shade(x, y, m, v){
-        if(this.clip && !this.clip(x + .5 - this.ox, y + .5 - this.oy))return;
+        if(this.clip && !this.clip((x + .5 - this.ox) / this.den, (y + .5 - this.oy) / this.den))return;
 
         v += this.shift;
 
         if(m.fn){
-            const c = m.fn(x - this.ox, y - this.oy, v, this);
+            const c = m.fn((x - this.ox) / this.den, (y - this.oy) / this.den, v, this);
 
             if(c){
                 this.put(x, y, c, this.flags | (m.glow ? F_GLOW : 0));
@@ -329,7 +334,7 @@ class PixelRig{
 
         const wind = area < 0 ? -1 : 1;
         const base = o && o.v !== undefined ? o.v : .5;
-        const bevel = o && o.bevel || 0;
+        const bevel = (o && o.bevel || 0) * this.den;
         const power = o && o.power || .34;
         const cyl = o && o.cyl;
         const grad = o && o.grad;
@@ -461,12 +466,34 @@ class PixelRig{
             this.shade(x, y, m, v);
 
             if(wide)this.shade(x + 1, y, m, v);
+
+            /* на плотном листе линия остаётся толщиной в единицу модели */
+            for(let j = 1; j < this.den; j++){
+                this.shade(x + j, y, m, v);
+                this.shade(x, y + j, m, v);
+            }
         }
+    }
+
+    /* волосок: ровно один пиксель листа */
+    hair(x1, y1, x2, y2, m, v){
+        const ax = this.sx(x1, y1), ay = this.sy(x1, y1);
+        const bx = this.sx(x2, y2), by = this.sy(x2, y2);
+        const n = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay))));
+
+        for(let i = 0; i <= n; i++)this.shade(Math.floor(mix(ax, bx, i / n)), Math.floor(mix(ay, by, i / n)), m, v);
+    }
+
+    /* точка из n×n пикселей листа */
+    pip(x, y, m, v, n){
+        const px = Math.floor(this.sx(x, y)), py = Math.floor(this.sy(x, y)), s = n || 1;
+
+        for(let j = 0; j < s; j++)for(let i = 0; i < s; i++)this.shade(px + i, py + j, m, v);
     }
 
     dot(x, y, m, v, size){
         const px = Math.floor(this.sx(x, y)), py = Math.floor(this.sy(x, y));
-        const s = size || 1;
+        const s = (size || 1) * this.den;
 
         for(let j = 0; j < s; j++)for(let i = 0; i < s; i++)this.shade(px + i, py + j, m, v);
     }
@@ -504,7 +531,7 @@ class PixelRig{
         if(r <= 0 || alpha <= .01)return;
 
         this.glows.push([
-            this.sx(x, y) - this.ox, this.sy(x, y) - this.oy,
+            (this.sx(x, y) - this.ox) / this.den, (this.sy(x, y) - this.oy) / this.den,
             r, hex, Math.min(1, alpha)
         ]);
     }
@@ -561,8 +588,8 @@ class PixelRig{
 
                 if(melt > 0){
                     const q =
-                        noise(x * .16, y * .16) * .6 +
-                        hash(x >> 1, y >> 1) * .25 +
+                        noise(x * .16 / this.den, y * .16 / this.den) * .6 +
+                        hash(x / this.den >> 1, y / this.den >> 1) * .25 +
                         (1 - y / h) * .15;
 
                     if(q < melt)continue;

@@ -214,13 +214,13 @@
                 const v = Math.max(1, Math.hypot(a.vx, a.vy));
 
                 c.globalAlpha = alpha;
-                c.drawImage(sheet.canvas, px - sheet.ox - Math.round(a.vx / v * d), py - sheet.oy - Math.round(a.vy / v * d * (castle() ? 1 : 0)));
+                sheet.stamp(c, px - a.vx / v * d, py - a.vy / v * d * (castle() ? 1 : 0));
             }
 
             c.globalAlpha = 1;
         }
 
-        c.drawImage(sheet.canvas, px - sheet.ox, py - sheet.oy);
+        sheet.stamp(c, px, py);
 
         if(rig.glows.length && dead < .4){
             c.globalCompositeOperation = "lighter";

@@ -583,9 +583,7 @@ function paint(q, e, id){
     q.save();
     drawWorld();
     q.restore();
-    q.setTransform(1, 0, 0, 1, 0, 0);
-    q.globalAlpha = 1;
-    q.globalCompositeOperation = "source-over";
+    T.base(q);
 
     const at = project(e.x, e.y, 0), eye = project(S.at.x, S.at.y, 0);
     const head = at.y - [58, 52, 56, 60, 62][id];
@@ -631,9 +629,7 @@ function paint(q, e, id){
 
     /* ---------- камера ---------- */
 
-    if(!copy || copy.canvas.width !== w || copy.canvas.height !== h)copy = layer(w, h);
-
-    copy.drawImage(canvas, 0, 0);
+    copy = T.grab(T.film(copy, w, h));
 
     const z = 1 + S.zoom + S.up * .35 + S.near * .9, vw = w / z, vh = h / z;
     const fx0 = eye.x, fy0 = eye.y - mix(27, 17, S.near);
@@ -648,9 +644,9 @@ function paint(q, e, id){
         for(let y = 0; y < h; y += 4){
             const d = Math.round(Math.sin(y * .11 + S.t * 46) * 4 * S.warp + Math.sin(y * .37 - S.t * 71) * 2 * S.warp);
 
-            q.drawImage(copy.canvas, cx, cy + y / z, vw, 4 / z, sx + d, sy + y, w, 4);
+            T.blit(q, copy, cx, cy + y / z, vw, 4 / z, sx + d, sy + y, w, 4);
         }
-    }else q.drawImage(copy.canvas, cx, cy, vw, vh, sx, sy, w, h);
+    }else T.blit(q, copy, cx, cy, vw, vh, sx, sy, w, h);
 
     /* каменная крошка с потолка */
     for(const d of S.dust){

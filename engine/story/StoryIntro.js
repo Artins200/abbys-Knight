@@ -467,11 +467,7 @@
     function stage(){
         const W = Math.ceil(VW / 2), H = Math.ceil(VH / 2);
 
-        if(!stageArt || stageArt.canvas.width !== W || stageArt.canvas.height !== H)stageArt = layer(W, H);
-
-        stageArt.setTransform(1, 0, 0, 1, 0, 0);
-        stageArt.globalAlpha = 1;
-        stageArt.globalCompositeOperation = "source-over";
+        stageArt = T.film(stageArt, W, H);
 
         return [stageArt, W, H];
     }
@@ -576,39 +572,54 @@
 
         drawBill(q, cam, oy);
 
+        for(const [x, y, s] of S.trail){
+            px(q, x - cam - .5, y + oy, s + 1, 1, "#4a0a16");
+            px(q, x - cam, y + oy, s, 1, "#b01c30");
+        }
+
+        drawHammer(q, cam, oy);
+
         if(!S.lie)drawHero(q, cam, oy);
 
         light(q, cam, W, H, oy);
         glow(q, 259 - cam, 86 + oy, 34, "#ff8a3c", .3 + Math.sin(t * 10) * .05);
+
+        if(S.flare){
+            const k = clamp(S.flare - 1, 0, 1);
+
+            glow(q, 259 - cam, 80 + oy, 60 + k * 170, "#ffd060", 1);
+            glow(q, 259 - cam, 80 + oy, 30 + k * 80, "#ffffff", 1);
+        }
+
         glow(q, 338 - cam + sw, 27 + oy, 15, "#ffd890", .5);
         drawGem(q, cam, oy, t);
     }
 
-    /* эпилог: осколок Солнца — тот самый ингредиент */
+    /* эпилог: сердце Пожирателя — тот самый ингредиент */
     function drawGem(q, cam, oy, t){
         const g = S.gem;
 
         if(!g)return;
 
-        const x = Math.round(g.x - cam), y = Math.round(g.y + oy + Math.sin(t * 2.4) * 1.2), b = Math.sin(t * 5) * .08;
+        glow(q, g.x - cam, FLOOR + 3 + oy, 40, "#ff9a3c", .16);
+        window.ArtsBackDuel?.heartAt(q, g.x - cam, g.y + oy + Math.sin(t * 1.9) * .4, t, g.k || 1, S.held === "chest" ? .1 : .26);
+    }
 
-        glow(q, x, y, 74, "#ffb04a", .4 + b);
-        glow(q, x, y, 26, "#ffe9a0", .75 + b);
+    function drawHammer(q, cam, oy){
+        if(!S.hammer)return;
 
-        for(let i = 0; i < 8; i++){
-            const a = i / 8 * TAU + t * .8, l = 7 + Math.sin(t * 4 + i * 2) * 1.5;
+        /* молот выпал из рук и лёг на бок */
+        const k = Math.min(1, S.hammer / .3);
 
-            px(q, x + Math.cos(a) * l, y + Math.sin(a) * l, 1, 1, "#ffe08a");
-        }
-
-        for(let j = -4; j <= 4; j++){
-            const w = 4 - Math.abs(j);
-
-            px(q, x - w, y + j, w * 2 + 1, 1, "#8a3a1c");
-            if(w > 0)px(q, x - w + 1, y + j, w * 2 - 1, 1, j < 0 ? "#fff6c4" : "#ffc04a");
-        }
-
-        px(q, x - 1, y - 2, 1, 3, "#ffffff");
+        q.save();
+        q.translate(SMITH - 15 - cam, FLOOR - 9 * (1 - k * k) + oy);
+        q.rotate(k * 1.5 - 1.5);
+        px(q, -1, -3, 11, 4, "#120a14");
+        px(q, 0, -2, 9, 2, "#8f5a32");
+        px(q, 8, -5, 6, 8, "#120a14");
+        px(q, 9, -4, 4, 6, "#8ea0b8");
+        px(q, 9, -4, 4, 1, "#e0ecf6");
+        q.restore();
     }
 
     /* счёт за лечение: разворачивается с прилавка прямо к ногам рыцаря */
@@ -939,12 +950,13 @@
         q.drawImage(road, -cam * .05, 0);
 
         /* солнце встаёт прямо за замком */
-        const sx = W * .73 - cam * .08, sy = 82 - S.rise * 7;
+        const sun = S.solar === undefined ? 1 : S.solar;
+        const sx = W * (S.solar === undefined ? .73 : .56) - cam * .08, sy = S.solar === undefined ? 82 - S.rise * 7 : 88 - sun * 46, sr = S.solar === undefined ? 20 : 24;
 
         for(let i = 0; i < 14; i++){
             const a = i / 14 * TAU + t * .05;
 
-            q.globalAlpha = .1;
+            q.globalAlpha = .1 * sun + (S.solar === undefined ? 0 : sun * .06);
             q.fillStyle = "#fff0b0";
             q.beginPath();
             q.moveTo(sx, sy);
@@ -954,12 +966,14 @@
         }
 
         q.globalAlpha = 1;
-        glow(q, sx, sy, 70, "#ffb45a", .6);
+        glow(q, sx, sy, 70 + (S.solar === undefined ? 0 : sun * 60), "#ffb45a", .6 * sun);
 
-        for(let j = -20; j <= 20; j++){
-            const w = Math.sqrt(400 - j * j);
+        for(let j = -sr; j <= sr; j++){
+            const w = Math.sqrt(sr * sr - j * j);
 
-            px(q, sx - w, sy + j, w * 2, 1, j < -6 ? "#fffbe0" : j < 6 ? "#ffeaa0" : "#ffcf6a");
+            if(sun > .15)px(q, sx - w, sy + j, w * 2, 1, j < -6 ? "#fffbe0" : j < 6 ? "#ffeaa0" : "#ffcf6a");
+            /* остывшее солнце: бурый уголь с тлеющей кромкой */
+            else px(q, sx - w, sy + j, w * 2, 1, j < -16 ? "#a4503c" : j < 0 ? "#5a2a3c" : "#3c1c34");
         }
 
         for(let i = 0; i < 5; i++){
@@ -970,7 +984,7 @@
         }
 
         hills(q, W, 1.2, 84, 7, "#8a4474", "#e07a72", cam * .12);
-        silhouette(q, sx - 4, 92, .92, "#3a1f52", "#ffd36a");
+        silhouette(q, W * .73 - cam * .08 - 4, 92, .92, "#3a1f52", "#ffd36a");
         hills(q, W, 4.4, 94, 5, "#54306a", "#a4507a", cam * .3);
 
         for(let i = 0; i < 17; i++){
@@ -1037,6 +1051,14 @@
         px(q, -1, 8, 3, 3, "#d8e4f0");
         q.restore();
 
+        /* вдвоём у порога */
+        if(S.pair){
+            q.save();
+            q.translate(S.pair - cam, FLOOR + 1);
+            S.smith.draw(q, 0, 0);
+            q.restore();
+        }
+
         /* кузнец машет из дверей */
         if(S.wave){
             q.save();
@@ -1046,6 +1068,29 @@
         }
 
         drawHero(q, cam, 0);
+
+        if(S.solar !== undefined && sun < 1){
+            /* предрассветная мгла отступает */
+            q.save();
+            q.globalCompositeOperation = "multiply";
+            q.globalAlpha = (1 - sun) * .8;
+            q.fillStyle = "#34346e";
+            q.fillRect(0, -60, W, 210);
+            q.restore();
+            glow(q, x + 44, 92, 44, "#ff9a4a", .6);
+        }
+
+        if(S.beam > 0){
+            /* огонь уходит в небо и загибается к солнцу */
+            const bx = x + 48, by = 20, n = 46;
+
+            for(let i = Math.floor(n * S.wake); i < n * S.beam; i++){
+                const u = i / n, X = bx + (sx - bx) * u * u, Y = by + (sy - by) * u - Math.sin(u * Math.PI) * 26, r = 9 - u * 4 + Math.sin(t * 22 - i) * 1.4;
+
+                glow(q, X, Y, r * 2.4, "#ffb040", .5);
+                glow(q, X, Y, r, "#fff4c8", .8);
+            }
+        }
 
         /* утренний отсвет */
         q.save();
@@ -1275,7 +1320,7 @@
         });
     }
 
-    /* ---------- эпилог: долг возвращён ---------- */
+    /* ---------- эпилог: сердце, руки, выбор ---------- */
 
     /* удивление: резкий отскок назад, глаза на пол-лица, «!» над головой */
     function* startle(h, back){
@@ -1296,80 +1341,254 @@
         h.eyes("");
     }
 
-    function* homecoming(){
-        const h = S.hero, smith = S.smith;
+    /* рыцарь входит в кузницу с сердцем в руке; с латной перчатки капает */
+    function* homecoming(only){
+        const E = window.ArtsBackEndings, h = S.hero, smith = S.smith;
         const talk = (text, o) => T.say("КУЗНЕЦ", text, o);
 
-        yield tween(.9, k => { S.black = 1 - soft(k); });
-        yield wait(1.1);
-        fx(110, .3, "sawtooth", .012, 190);
-        yield tween(.45, k => { S.door = soft(k); });
-        smith.set("lean");
-        S.gem = {x:h.x, y:FLOOR - 32};
-        S.held = true;
-        yield walk(372, 40);
-        yield tween(.4, k => { S.door = 1 - soft(k); });
-        fx(120, .12, "square", .014, 70);
-        S.follow = true;
-        yield walk(276);
-        h.face = 1;
-        h.angle = .12;
-        yield wait(.3);
-        smith.set("hello");
-        yield talk("О! Живой! А над замком-то, гляди, — солнце!");
+        T.music = "menu";
+        S.gem = {x:h.x, y:FLOOR - 14, k:1};
+        S.held = "hand";
+        h.act("carry", {k:1});
 
-        /* кладёт осколок на прилавок */
+        if(!only){
+            yield tween(.9, k => { S.black = 1 - soft(k); });
+            yield wait(1.1);
+            fx(110, .3, "sawtooth", .012, 190);
+            yield tween(.45, k => { S.door = soft(k); });
+            S.bleed = true;
+            yield walk(372, 34);
+            yield tween(.4, k => { S.door = 1 - soft(k); });
+            fx(120, .12, "square", .014, 70);
+            smith.set("lean");
+            S.follow = true;
+            S.catAwake = true;
+            yield walk(276, 36);
+            h.face = 1;
+            h.angle = .12;
+            yield wait(.7);
+
+            smith.set("ask");
+            yield talk("Ты достал ингредиенты?");
+            smith.set("lean");
+            yield wait(.35);
+            h.act("nod", {restart:true, k:1});
+            yield wait(.3);
+            fx(300, .06, "triangle", .01, 240);
+            yield wait(.85);
+            h.act("carry");
+            yield wait(.4);
+
+            smith.set("demand");
+            yield talk("Отлично, отдавай.");
+            yield wait(.5);
+
+            /* потянулся отдать — и увидел собственную руку */
+            h.eyes("wide");
+            yield wait(.8);
+            S.bleed = false;
+            yield tween(1.1, k => { S.zoom = 2 + soft(k) * 2.4; });
+            yield wait(.35);
+            yield tween(.35, k => { S.black = soft(k); });
+        }else{
+            S.follow = true;
+            S.cam = 306 - Math.ceil(VW / 2) / 2;
+            h.x = 276;
+            h.face = 1;
+            h.angle = .12;
+            smith.set("demand");
+            h.update(1 / 60);
+            yield wait(.1);
+        }
+
+        /* ---------- выбор ---------- */
+
+        S.choosing = true;
+        S.black = 0;
+        S.zoom = 2;
+
+        const pick = E ? yield* E.hands({from:stageArt, x:SMITH - 38 - S.view[0], y:FLOOR - 44 + S.view[1], w:104, only}) : -1;
+
+        S.choosing = false;
+        S.chosen = true;
+        h.eyes("");
+
+        if(pick < 0)yield* given(talk);
+        else yield* refused(talk);
+    }
+
+    /* ---------- отдал: солнце снова горит ---------- */
+
+    function* given(talk){
+        const E = window.ArtsBackEndings, h = S.hero, smith = S.smith;
+
+        S.white = 1;
         h.act("reach");
-        S.held = false;
+        smith.set("demand");
+        yield tween(.7, k => { S.white = 1 - soft(k); });
+        S.held = "";
         fx(660, .8, "sine", .04, 1320);
+
+        const x0 = S.gem.x, y0 = S.gem.y;
+
         yield tween(.7, k => {
             const e = soft(k);
 
-            S.gem.x = 281 + 25 * e;
-            S.gem.y = FLOOR - 32 - Math.sin(e * Math.PI) * 9;
+            S.gem.x = x0 + (SMITH - 13 - x0) * e;
+            S.gem.y = y0 - Math.sin(e * Math.PI) * 10 + e * 1;
         });
+        smith.set("take");
         h.act("");
-        h.eyes("happy");
-        S.catAwake = true;
         yield wait(.5);
-        smith.set("lean");
-        yield talk("Солнечное сердце… Тёплое. Вот он, мой ингредиент!");
-        smith.set("cross");
-        yield talk("Ладно. За зелья мы в расчёте.");
-        h.eyes("stars");
-        h.act("triumph", {restart:true});
-        fx(523, .3, "triangle", .03, 784);
-        yield wait(1.7);
-        h.act("");
-        h.eyes("");
-        yield wait(.25);
+        yield talk("Тёплое… Живое. Ты и правда его достал.");
 
-        /* …или не совсем */
-        smith.set("stern");
-        S.kick = 1;
-        S.billOn = true;
-        fx(170, .16, "square", .03, 60);
-        yield talk("…А вот за замок кто платить будет?", {pitch:88});
-        h.act("startle", {restart:true, k:1});
-        h.eyes("shock", "!");
-        S.shock = .001;
-        S.billOn = true;
-        fx(95, .7, "sawtooth", .04, 40);
-        yield tween(.22, k => { S.zoom = 2 + soft(k) * 2; });
-        yield wait(1.5);
-        yield tween(.3, k => { S.zoom = 4 - soft(k) * 2; S.shock = Math.max(0, .9 - k); });
-        S.shock = 0;
-        smith.set("laugh");
-        for(let i = 0; i < 5; i++){
-            fx(140 - i * 8, .1, "square", .014, 100);
-            yield wait(.16);
-        }
+        /* замечает руки */
+        smith.set("lean");
+        yield wait(.35);
         h.act("slump");
         h.eyes("sad", "...");
-        yield wait(1.5);
-        S.end = .001;
-        yield wait(2.6);
-        yield tween(.9, k => { S.black = soft(k); });
+        yield talk("Погоди-ка. Руки покажи.");
+        smith.set("ask");
+        yield talk("Это отмоется. Не сразу — но отмоется.");
+        h.act("");
+        h.eyes("wide", "?");
+        smith.set("point");
+        yield talk("Солнце гаснет, парень. Давно уже. Кто-то должен был принести ему огня.");
+
+        /* сердце — в горн */
+        smith.set("hello");
+        fx(420, .5, "sine", .03, 1100);
+
+        const x1 = S.gem.x, y1 = S.gem.y;
+
+        yield tween(1.1, k => {
+            const e = soft(k);
+
+            S.gem.x = x1 + (259 - x1) * e;
+            S.gem.y = y1 + (88 - y1) * e - Math.sin(e * Math.PI) * 34;
+        });
+        S.gem = null;
+        S.kick = 1;
+        S.flare = 1;
+        T.sfx("fire", {vol:1});
+        T.sfx("choir", {vol:.9});
+        smith.set("laugh");
+        h.act("startle", {restart:true, k:1});
+        h.eyes("stars");
+        yield tween(1, k => { S.white = soft((k - .25) / .75); });
+
+        /* луч из трубы поджигает солнце */
+        S.place = "road";
+        S.panRoad = false;
+        S.follow = false;
+        S.cam = 0;
+        S.flare = 0;
+        S.solar = .001;
+        S.rise = 0;
+        S.pair = 94;
+        h.x = 118;
+        h.y = FLOOR;
+        h.face = 1;
+        h.angle = .12;
+        h.act("");
+        h.eyes("");
+        smith.set("cross");
+        yield tween(.7, k => { S.white = 1 - soft(k); });
+        yield wait(.5);
+        T.sfx("charge", {vol:.7});
+        yield tween(1.1, k => { S.beam = soft(k); });
+        T.sfx("choir", {vol:1});
+        h.eyes("wide");
+        yield tween(3.6, k => {
+            S.solar = Math.max(.001, soft(k));
+            S.wake = soft((k - .12) / .4);
+        });
+        S.beam = 0;
+        yield wait(.4);
+        smith.set("hello");
+        yield talk("Гляди-ка. Встало!");
+        smith.set("cross");
+        h.eyes("happy");
+        h.act("sit");
+        yield wait(2.4);
+        yield tween(.7, k => { S.white = soft(k); });
+
+        if(E)yield* E.clean({from:stageArt, x:Math.ceil(VW / 2) * .56 - 62, y:6, w:124});
+
+        S.white = 1;
+        yield tween(.9, k => { S.white = 1 - soft(k); });
+        yield wait(1.1);
+
+        if(E)yield* E.finale("ЧИСТЫЕ РУКИ", "и новое солнце над пятью королевствами", 1);
+    }
+
+    /* ---------- отказался: престол ---------- */
+
+    function* refused(talk){
+        const E = window.ArtsBackEndings, h = S.hero, smith = S.smith;
+
+        S.black = 1;
+        S.held = "chest";
+        h.act("hide", {k:1});
+        smith.set("demand");
+        T.music = "quiet";
+        yield tween(.5, k => { S.black = 1 - soft(k); });
+        yield wait(.5);
+
+        /* шаг назад */
+        fx(150, .05, "triangle", .01, 90);
+        yield tween(.45, k => { h.x = 276 - 10 * soft(k); });
+        yield wait(.5);
+        smith.set("shock");
+        S.kick = 1;
+        fx(620, .16, "square", .02, 980);
+        yield wait(.55);
+        yield talk("Что? Отдай мои ингредиенты!", {pitch:135, speed:44});
+        smith.set("stern");
+        yield wait(.7);
+
+        /* клинок вверх — и в кузнице темнеет */
+        T.sfx("heavy", {vol:.7, rate:.8});
+        h.act("raise", {restart:true});
+        S.focus = 31;
+        yield tween(.7, k => { S.night = soft(k) * .62; S.zoom = 2 + soft(k); });
+        T.sfx("parry", {vol:.8, rate:.7});
+        S.glint = .001;
+        S.kick = .6;
+        yield wait(.25);
+        smith.set("fear");
+        T.sfx("clang", {vol:.5, rate:.7});
+        S.hammer = .001;
+        yield wait(1.2);
+        yield talk("С-стой… Я же сам тебя выходил!", {pitch:150, speed:30});
+        yield wait(.3);
+
+        /* шаг вперёд — и кузнец всё понимает */
+        fx(90, .16, "square", .02, 50);
+        yield tween(.5, k => { h.x = 266 + 12 * soft(k); });
+        S.kick = .4;
+        yield wait(.9);
+        smith.set("yield");
+        yield wait(1);
+        yield talk("…Бери. Мне тебя не остановить.", {pitch:84, speed:20});
+        yield wait(.4);
+
+        /* горн гаснет, остаются глаза */
+        T.sfx("titan", {vol:.6, rate:.7});
+        yield tween(1.3, k => { S.night = .62 + soft(k) * .38; });
+        yield wait(.8);
+        T.sfx("heart", {vol:1, rate:.7});
+        S.crush = .001;
+        yield tween(1.1, k => { S.crush = Math.max(.001, k); });
+        T.sfx("shatter", {vol:.9, rate:.7});
+        S.white = 1;
+        yield wait(.12);
+        S.white = 0;
+        S.black = 1;
+        S.gem = null;
+        yield wait(.6);
+
+        if(E)yield* E.throne(h.sword);
     }
 
     function update(dt){
@@ -1377,12 +1596,24 @@
 
         S.time += dt;
         S.pastT += dt;
-        if(S.end)S.end += dt;
-        if(S.held && S.gem){
-            S.gem.x = h.x + h.face * 6;
-            S.gem.y = FLOOR - 33;
-        }
+        if(window.ArtsBackEndings)window.ArtsBackEndings.update(dt);
         h.update(dt);
+
+        if(S.held && S.gem){
+            /* на вытянутой ладони или прижато к груди */
+            S.gem.x = h.x + h.face * (S.held === "hand" ? 10.5 : 5);
+            S.gem.y = FLOOR - (S.held === "hand" ? 14.5 : 10);
+        }
+
+        if(S.flare)S.flare += dt;
+        if(S.glint)S.glint = S.glint + dt < .5 ? S.glint + dt : 0;
+        if(S.hammer)S.hammer += dt;
+
+        /* след на половицах */
+        if(S.bleed && S.held && (S.owe = (S.owe || 0) + dt) > .16){
+            S.owe = noise(S.time, 1) * .09;
+            S.trail.push([h.x + h.face * (6 + noise(S.time, 2) * 5), FLOOR + 1 + noise(S.time, 3) * 7, noise(S.time, 4) > .6 ? 2 : 1]);
+        }
         S.smith.talk = T.line ? (T.line.shown < T.line.text.length ? 1 : 0) : 0;
         /* провожает рыцаря взглядом */
         S.smith.face = S.place === "room" && h.x > SMITH + 4 ? 1 : -1;
@@ -1433,6 +1664,15 @@
     }
 
     function draw(q){
+        const E = window.ArtsBackEndings;
+
+        /* пока идёт «от первого лица» или престол, комната не нужна */
+        if(E && E.active){
+            E.draw(q);
+
+            return;
+        }
+
         const [s, W, H] = stage();
         const t = S.time;
 
@@ -1456,16 +1696,60 @@
             drawHero(s, S.view[0], S.view[1]);
         }
 
+        if(S.night > 0 && S.view){
+            const n = S.night, hx = S.hero.x - S.view[0], hy = S.hero.y + S.view[1], c = S.crush || 0;
+
+            s.globalAlpha = n;
+            px(s, 0, 0, W, H, "#07030f");
+            s.globalAlpha = 1;
+
+            /* из темноты видно только его: лиловый свет сердца */
+            const lone = clamp((1 - n) / .3, 0, 1);
+
+            glow(s, hx, hy - 12, 60 + c * 60, "#a03cff", .4 * lone + c * .7);
+
+            if(lone > 0){
+                s.globalAlpha = lone;
+                glow(s, SMITH - S.view[0], FLOOR - 12 + S.view[1], 34, "#ff8a4a", .22);
+                S.smith.draw(s, SMITH - S.view[0], FLOOR + 1 + S.view[1]);
+                drawHammer(s, S.view[0], S.view[1]);
+                drawHero(s, S.view[0], S.view[1]);
+                s.globalAlpha = 1;
+                if(S.gem)drawGem(s, S.view[0], S.view[1], t);
+            }else{
+                for(const [a, w1] of [[1.5, 2], [6, 2]]){
+                    px(s, hx + a, hy - 17.5, w1, 4, "#ffd84a");
+                    px(s, hx + a, hy - 17.5, w1, 1, "#fff6c0");
+                }
+
+                glow(s, hx + 5, hy - 16, 16, "#ffcf40", .5);
+
+                if(c > 0 && S.gem){
+                    glow(s, S.gem.x - S.view[0], S.gem.y + S.view[1], 20 + c * 90, "#ffcf70", c);
+                    glow(s, S.gem.x - S.view[0], S.gem.y + S.view[1], 10 + c * 40, "#ffffff", c);
+                }
+            }
+
+            if(S.glint){
+                /* блик бежит по клинку */
+                const k = S.glint / .5, x = hx + 11 + k * 12, y = hy - 21 - k * 21, l = Math.sin(k * Math.PI) * 14;
+
+                glow(s, x, y, l * 2, "#ffffff", .9);
+                px(s, x - l, y, l * 2, 1, "#ffffff");
+                px(s, x, y - l, 1, l * 2, "#ffffff");
+            }
+        }
+
         /* рыцарь в центре крупного плана */
         const z = S.zoom, w = VW / z, hh = VH / z;
-        const fx0 = z > 2.01 && S.view ? S.hero.x - S.view[0] : W / 2;
+        const fx0 = z > 2.01 && S.view ? S.hero.x + S.focus - S.view[0] : W / 2;
         const fy0 = z > 2.01 && S.view ? S.hero.y - 14 + S.view[1] : H / 2;
         const u = clamp((z - 2) * 1.2, 0, 1);
         const cx = W / 2 + (fx0 - W / 2) * u, cy = H / 2 + (fy0 - H / 2) * u;
         const shakeX = S.kick > 0 ? Math.sin(t * 70) * S.kick * 3 : 0;
 
         px(q, 0, 0, VW, VH, "#05040a");
-        q.drawImage(s.canvas, clamp(cx - w / 2, 0, W - w), clamp(cy - hh / 2, 0, H - hh), w, hh, Math.round(shakeX), 0, VW, VH);
+        T.blit(q, s, clamp(cx - w / 2, 0, W - w), clamp(cy - hh / 2, 0, H - hh), w, hh, Math.round(shakeX), 0, VW, VH);
 
         drawPast(q, S.past);
         drawMap(q, S.map);
@@ -1487,30 +1771,6 @@
 
             px(q, VW / 2 - 90 * k, 76, 180 * k, 1, "#ffd98a");
             px(q, VW / 2 - 2, 74, 5, 5, "#ffd98a");
-            q.restore();
-        }
-
-        if(S.end){
-            const k = soft(S.end / .8);
-
-            /* титр ложится на притушенную сцену, а не поверх лиц */
-            q.save();
-            q.globalAlpha = k * .66;
-            q.fillStyle = "#0a0510";
-            q.fillRect(0, 0, VW, VH);
-            q.globalAlpha = k;
-            q.textAlign = "center";
-            q.textBaseline = "middle";
-            q.font = "bold 40px Georgia,serif";
-
-            for(const [d, col] of [[2, "#2a1030"], [1, "#a4502a"], [0, "#ffe9b0"]]){
-                q.fillStyle = col;
-                q.fillText("КОНЕЦ", Math.round(VW / 2) + d, Math.round(VH * .42) + d);
-            }
-
-            q.fillStyle = "#ffd98a";
-            q.fillRect(Math.round(VW / 2 - 70 * k), Math.round(VH * .42) + 27, Math.round(140 * k), 1);
-
             q.restore();
         }
 
@@ -1536,6 +1796,8 @@
                 q.globalAlpha = 1;
             }
         }
+
+        if(E)E.title(q);
     }
 
     function blank(hero, extra){
@@ -1544,11 +1806,13 @@
             lie:true, rot:1, sheet:0, lids:1, swordHere:true, door:0, white:0, black:0,
             sparks:[], kick:0, blade:0, bill:0, billOn:false, past:0, pastOn:false, pastT:0,
             map:0, mapOn:false, lands:{}, cue:null, shock:0, catAwake:false, wave:false,
-            rise:0, title:0, panRoad:false, view:null, gem:null, held:false, end:0
+            rise:0, title:0, panRoad:false, view:null, gem:null, held:"", trail:[], bleed:false,
+            focus:0, solar:undefined, beam:0, wake:0, pair:0, flare:0, night:0, glint:0, hammer:0, crush:0, choosing:false, chosen:false
         }, extra);
     }
 
-    function epilogue(done){
+    function epilogue(done, only){
+        const E = window.ArtsBackEndings;
         let sword = 0;
 
         try{
@@ -1558,13 +1822,30 @@
         const hero = new mood.Puppet(407, FLOOR, {sword, face:-1, angle:Math.PI - .12});
 
         S = blank(hero, {lie:false, rot:0, sheet:1, lids:0, swordHere:false, black:1, cam:ROOM});
+        if(E)E.clear();
 
         T.start({
             skippable:true,
-            script:homecoming, update, draw,
+            script:() => homecoming(only), update, draw,
+
+            key(code, down){
+                if(!S)return false;
+
+                /* до решения Esc ведёт сразу к выбору, а не мимо него */
+                if(code === "Escape" && down && !S.chosen && E){
+                    if(!S.choosing || !E.state?.asked)setTimeout(() => { if(S && !S.chosen && !E.state?.asked)epilogue(done, true); }, 0);
+
+                    return true;
+                }
+
+                return E ? E.key(code, down) : false;
+            },
+
             end(){
                 S = null;
                 roomArt = road = past = null;
+                T.music = "";
+                if(E)E.clear();
                 done();
             }
         });

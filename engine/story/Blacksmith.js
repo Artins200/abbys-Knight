@@ -160,6 +160,50 @@ class Blacksmith{
             p.brow = -.4; p.hr = -.16; p.hdx = -.6; p.lean = -.07;
             break;
 
+        case "demand":
+            /* рука вперёд ладонью кверху, пальцы поторапливают */
+            p.nx = 10; p.ny = -10.8 + Math.max(0, Math.sin(t * 6.5)) * 1.1; p.hold = 0; p.fx = -5; p.fy = -7;
+            p.lean = .15; p.hdx = .5; p.brow = -.4; p.bx = 3.8; p.hr = .02;
+            break;
+
+        case "take":
+            /* держит подарок двумя руками и не верит */
+            p.nx = 8.2; p.ny = -11.6 + breath * .3; p.fx = 7; p.fy = -10.8 + breath * .3; p.two = 1; p.hold = 0;
+            p.brow = -1; p.hr = .12; p.lean = .06; p.hdx = .3;
+            break;
+
+        case "shock":{
+            const k = ease.out ? ease.out(Math.min(1, m * 5)) : Math.min(1, m * 5);
+
+            p.nx = 9; p.ny = -15.4 + Math.sin(t * 17) * .3; p.fx = -8.4; p.fy = -14.6 - Math.sin(t * 17) * .3; p.hold = 0;
+            p.lean = -.2 * k; p.hr = -.16; p.brow = -1.5; p.y = -Math.sin(Math.min(1, m * 4) * PI) * 3; p.ax = -3.6;
+            rate = 24;
+            break;
+        }
+
+        case "fear":{
+            /* вжался, ладони вперёд, дрожит */
+            const j = Math.sin(t * 34) * .28;
+
+            p.hx = -1.6; p.hy = -5; p.lean = -.26 + j * .03; p.hr = .16; p.hdy = .8 + j * .3; p.hdx = -.4; p.brow = -1.5;
+            p.nx = 6.8 + j; p.ny = -13.4; p.fx = 5 - j; p.fy = -11.6; p.two = 1; p.hold = 0; p.ax = -5; p.ar = .2; p.bx = 1.6;
+            rate = 18;
+            break;
+        }
+
+        case "yield":
+            /* понял, что ничего не сделает: руки повисли, голова вниз */
+            p.hy = -5.3; p.lean = .16; p.hr = .34; p.hdy = 1.3 + breath * .2; p.hdx = .6; p.brow = -1.3;
+            p.nx = 4; p.ny = -4 + breath * .2; p.fx = -3; p.fy = -4 + breath * .2; p.hold = 0;
+            rate = 6;
+            break;
+
+        case "bow":
+            /* на коленях у трона */
+            p.hy = -4.4; p.hx = -1.6; p.lean = .48 + breath * .02; p.hr = .5; p.hdy = 1; p.hdx = .6; p.brow = -1.2;
+            p.ax = -5.6; p.ar = .5; p.bx = 2.6; p.nx = 5.6; p.ny = -6; p.fx = 4.6; p.fy = -6.2; p.two = 1; p.hold = 0;
+            break;
+
         case "laugh":{
             const s = Math.abs(Math.sin(t * 9.5));
 
@@ -203,7 +247,7 @@ class Blacksmith{
         p.hr = this.nod.x;
 
         /* рот */
-        const want = this.talk ? .35 + Math.abs(Math.sin(this.t * 13) * Math.sin(this.t * 5.3)) * .75 : this.mode === "laugh" ? .95 : 0;
+        const want = this.talk ? .35 + Math.abs(Math.sin(this.t * 13) * Math.sin(this.t * 5.3)) * .75 : this.mode === "laugh" ? .95 : this.mode === "shock" ? .8 : this.mode === "fear" ? .32 + Math.sin(this.t * 34) * .08 : 0;
 
         this.jaw += (want - this.jaw) * (1 - Math.exp(-dt * 26));
 
@@ -347,6 +391,9 @@ class Blacksmith{
             if(joy){
                 rig.line(ex - .7, -4.2, ex + .4, -5.3, DARK, .5);
                 rig.line(ex + .4, -5.3, ex + 1.5, -4.2, DARK, .5);
+            }else if(this.mode === "shock" || this.mode === "fear"){
+                box(rig, ex - .9, -6.6, 2.8, 3, EYE, .6);
+                box(rig, ex + .4, -5.6, .9, 1, DARK, .2);
             }else if(blink)box(rig, ex - .4, -5, 1.9, .9, DARK, .5);
             else{
                 box(rig, ex - .5, -6, 2, 2.1, EYE, .6);

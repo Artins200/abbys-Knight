@@ -235,16 +235,21 @@ function sign(rig, name, x, y, t){
     }
 }
 
-/* ---------- лист кадра: растеризатор + холст ---------- */
+/* ---------- лист кадра: растеризатор + холст ----------
+   Лист вдвое плотнее координат игры, как и сам холст (HD в base.html):
+   маленький персонаж получает вчетверо больше пикселей */
+const DEN = root.ArtsBackDensity || 2;
+const snap = v => Math.round(v * DEN) / DEN;
 
 class Sheet{
 
-    constructor(width, height, ox, oy){
+    constructor(width, height, ox, oy, density){
         this.w = width;
         this.h = height;
         this.ox = ox;
         this.oy = oy;
-        this.rig = new R.PixelRig(width, height, ox, oy);
+        this.den = density || DEN;
+        this.rig = new R.PixelRig(width, height, ox, oy, this.den);
         this.canvas = null;
     }
 
@@ -254,10 +259,10 @@ class Sheet{
 
         if(!this.canvas){
             this.canvas = document.createElement("canvas");
-            this.canvas.width = this.w;
-            this.canvas.height = this.h;
+            this.canvas.width = this.rig.w;
+            this.canvas.height = this.rig.h;
             this.paint = this.canvas.getContext("2d");
-            this.image = new ImageData(new Uint8ClampedArray(this.rig.out.buffer), this.w, this.h);
+            this.image = new ImageData(new Uint8ClampedArray(this.rig.out.buffer), this.rig.w, this.rig.h);
         }
 
         this.paint.putImageData(this.image, 0, 0);
@@ -266,22 +271,22 @@ class Sheet{
     }
 
     stamp(q, x, y){
-        q.drawImage(this.canvas, Math.round(x) - this.ox, Math.round(y) - this.oy);
+        q.drawImage(this.canvas, snap(x) - this.ox, snap(y) - this.oy, this.w, this.h);
     }
 }
 
 /* ступенчатая тень под ногами */
 function shadow(q, x, y, r, alpha){
-    const rows = Math.max(1, Math.round(r * .28));
+    const rows = Math.max(1, Math.round(r * .28 * DEN));
 
     q.save();
     q.globalAlpha *= alpha === undefined ? .42 : alpha;
     q.fillStyle = "#060512";
 
     for(let i = -rows; i <= rows; i++){
-        const w = Math.round(r * Math.sqrt(1 - Math.pow(i / (rows + .6), 2)));
+        const w = snap(r * Math.sqrt(1 - Math.pow(i / (rows + .6), 2)));
 
-        q.fillRect(Math.round(x) - w, Math.round(y) + i, w * 2, 1);
+        q.fillRect(snap(x) - w, Math.round(y) + i / DEN, w * 2, 1 / DEN);
     }
 
     q.restore();
@@ -293,8 +298,9 @@ function shadow(q, x, y, r, alpha){
 class Smear{
 
     constructor(size){
-        this.s = size;
-        this.data = new Uint32Array(size * size);
+        this.size = size;
+        this.s = size * DEN;
+        this.data = new Uint32Array(this.s * this.s);
         this.canvas = null;
         this.list = [];
     }
@@ -317,7 +323,7 @@ class Smear{
     draw(ctx, x, y){
         if(!this.list.length)return;
 
-        const s = this.s, h = s / 2, d = this.data;
+        const s = this.s, d = this.data, half = this.size / 2;
 
         d.fill(0);
 
@@ -331,7 +337,7 @@ class Smear{
         }
 
         this.paint.putImageData(this.image, 0, 0);
-        ctx.drawImage(this.canvas, Math.round(x) - h, Math.round(y) - h);
+        ctx.drawImage(this.canvas, snap(x) - half, snap(y) - half, this.size, this.size);
     }
 
     fill(q){
@@ -348,13 +354,13 @@ class Smear{
 
         if(q.thrust){
             /* укол: копьё света */
-            const len = q.r * head, back = q.r * (.25 + tail * .75);
+            const len = q.r * head * DEN, back = q.r * (.25 + tail * .75) * DEN;
             const ca = Math.cos(q.from), sa = Math.sin(q.from);
-            const x0 = h + (q.ox || 0), y0 = h + (q.oy || 0);
+            const x0 = h + (q.ox || 0) * DEN, y0 = h + (q.oy || 0) * DEN;
 
             for(let r = back; r <= len; r += .5){
                 const k = (r - back) / Math.max(1, len - back);
-                const w = Math.sin(k * Math.PI * .92 + .08) * 3.4 * (1 - age * .7);
+                const w = Math.sin(k * Math.PI * .92 + .08) * 3.4 * DEN * (1 - age * .7);
 
                 for(let o = -w; o <= w; o += .5){
                     const px = Math.round(x0 + ca * r - sa * o), py = Math.round(y0 + sa * r + ca * o);
@@ -371,8 +377,8 @@ class Smear{
         }
 
         for(let py = 0; py < s; py++)for(let px = 0; px < s; px++){
-            const v = py + .5 - h;
-            const x = px + .5 - h, y = v / (v > 0 && q.under ? q.under : q.flat);
+            const v = (py + .5 - h) / DEN;
+            const x = (px + .5 - h) / DEN, y = v / (v > 0 && q.under ? q.under : q.flat);
             const r = Math.hypot(x, y);
 
             if(r > q.r + 1 || r < q.r - q.w * 1.6)continue;

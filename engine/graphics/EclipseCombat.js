@@ -1005,6 +1005,12 @@
                 2.1
             );
 
+            /* юла режет по десять раз в секунду: полная вспышка — лишь изредка */
+            if (window.ArtsBackRage?.on && time016 - lastHitTime < .3) {
+
+                return result;
+            }
+
             hitsTotal++;
 
             lastHitTime = time016;

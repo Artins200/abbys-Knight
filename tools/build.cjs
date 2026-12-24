@@ -430,6 +430,7 @@
             const layer019 = [
 
                 ["audio019", "legacy/extensions/audio019.js"],
+                ["SoundBank", "engine/audio/SoundBank.js"],
                 ["motion019", "legacy/extensions/motion019.js"],
                 ["bossart019", "legacy/extensions/bossart019.js"],
 
@@ -450,6 +451,8 @@
                 ["MobStage", "engine/graphics/characters/MobStage.js"],
                 ["Valor", "engine/combat/Valor.js"],
                 ["Menace", "engine/combat/Menace.js"],
+                ["Rage", "engine/combat/Rage.js"],
+                ["Foley", "engine/audio/Foley.js"],
 
                 /* 0.24: характер рыцаря, мифики, вступление и финал */
                 ["KnightMood", "engine/animation/KnightMood.js"],
@@ -463,8 +466,12 @@
                 ["MythicArt", "engine/graphics/effects/MythicArt.js"],
                 ["FallenCastle", "engine/story/FallenCastle.js"],
                 ["SkyBattle", "engine/story/SkyBattle.js"],
+                ["Duel", "engine/story/Duel.js"],
+                ["Hands", "engine/graphics/characters/Hands.js"],
+                ["Endings", "engine/story/Endings.js"],
                 ["Finale", "engine/story/Finale.js"],
-                ["Fate", "engine/story/Fate.js"]
+                ["Fate", "engine/story/Fate.js"],
+                ["LevelSelect", "engine/story/LevelSelect.js"]
             ];
 
             const point019 =

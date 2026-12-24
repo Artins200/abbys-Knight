@@ -5,6 +5,8 @@
 
    Поход при этом не теряется: он сохранён, и рыцарь встаёт у
    последнего зажжённого костра со всем, что нашёл, купил и выковал.
+   Но земля, где он пал, забывает его победы: босс, стражи и твари
+   возвращаются со всеми силами (reset).
    Само возрождение — прежнее (revive07 в base.html), здесь только
    постановка: удар, меч выпал из руки, темнота, огонёк костра.
 
@@ -54,10 +56,7 @@ function photo(){
         drawPlayer = b;
     }
 
-    const shot = layer(VW, VH);
-
-    shot.setTransform(1, 0, 0, 1, 0, 0);
-    shot.drawImage(canvas, 0, 0);
+    const shot = T.grab(T.film(null, VW, VH));
 
     return shot.canvas;
 }
@@ -209,21 +208,15 @@ function paint(q){
     /* поля вокруг кадра: рыцарь мог погибнуть у самого края */
     const M = 90;
 
-    if(!copy || copy.canvas.width !== w + M * 2 || copy.canvas.height !== h + M * 2)copy = layer(w + M * 2, h + M * 2);
-
-    q.setTransform(1, 0, 0, 1, 0, 0);
-    q.globalAlpha = 1;
-    q.globalCompositeOperation = "source-over";
+    copy = T.film(copy, w + M * 2, h + M * 2);
+    T.base(q);
 
     const m = copy;
 
-    m.setTransform(1, 0, 0, 1, M, M);
-    m.globalAlpha = 1;
-    m.globalCompositeOperation = "source-over";
-    m.imageSmoothingEnabled = false;
+    m.translate(M, M);
     px(m, -M, -M, w + M * 2, h + M * 2, "#05050d");
 
-    if(S.world && S.dark < 1)m.drawImage(S.world, 0, 0);
+    if(S.world && S.dark < 1)m.drawImage(S.world, 0, 0, w, h);
 
     if(S.dark > 0){
         m.globalAlpha = S.dark;
@@ -260,7 +253,7 @@ function paint(q){
 
     q.imageSmoothingEnabled = false;
     px(q, 0, 0, w, h, "#05050d");
-    q.drawImage(m.canvas, cx + M, cy + M, vw, vh, sx, sy, w, h);
+    T.blit(q, m, cx + M, cy + M, vw, vh, sx, sy, w, h);
 
     if(S.flash > 0){
         q.globalAlpha = S.flash;
@@ -312,8 +305,48 @@ function paint(q){
         text(q, "ПРОБЕЛ — ВЕРНУТЬСЯ К КОСТРУ", w / 2, 212, 9, "#ffe9b0");
         q.globalAlpha = .7;
         text(q, "ESC — ГЛАВНОЕ МЕНЮ, ПОХОД СОХРАНЁН", w / 2, 229, 7, "#8f88ae");
+        q.globalAlpha = .8;
+        text(q, "ВРАГИ И БОСС ЭТИХ ЗЕМЕЛЬ СНОВА В СТРОЮ", w / 2, 246, 7, "#d8747a");
         q.globalAlpha = 1;
     }
+}
+
+/* ============================================================
+   ЗЕМЛЯ ЗАБЫВАЕТ ПОБЕДЫ
+   ============================================================ */
+
+/* враги, босс, засады и залы этой земли — как в первый раз; сундуки,
+   подобранное, карта и награды остаются: дважды их не выдают */
+function reset(r){
+    const mine = k => k.startsWith("outside" + r + ":") || k.startsWith("road08:" + r + ":") || k.startsWith("castle08:" + r + ":");
+
+    for(const k of Object.keys(defeated07))if(mine(k))delete defeated07[k];
+
+    delete picked07["pending08:" + r];
+
+    for(const k of Object.keys(picked07)){
+        const hall = picked07[k];
+
+        if(!k.startsWith("castle08:" + r + ":") || !hall || typeof hall !== "object")continue;
+
+        hall.cleared = false;
+        hall.risen027 = true;
+        hall.enemies = null;
+        hall.zones = null;
+        hall.obstacles = null;
+        delete hall.nextID;
+        delete hall.challengeHits;
+        delete hall.challengeTime;
+    }
+
+    bosses07 = bosses07.filter(v => v !== r);
+    encounter08 = null;
+    bossHazards06 = [];
+
+    /* снимок зала больше не нужен: иначе раненый босс вернулся бы из него */
+    hallReady08 = false;
+    enemies = [];
+    persist07();
 }
 
 const dieBefore = die;
@@ -334,11 +367,18 @@ die = function(){
 
     fallen(reason);
 
+    try{
+        reset(region07);
+    }catch(error){
+        console.warn("[FATE 0.27] сброс земли", error);
+    }
+
     return undefined;
 };
 
 window.ArtsBackFate = {
-    version:"0.26",
+    version:"0.27",
+    reset,
     get state(){ return S; }
 };
 

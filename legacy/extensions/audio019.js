@@ -4,6 +4,8 @@
    Музыка (HTMLAudio, потоково, без раздувания памяти):
      · Pixel Path      — меню
      · Битва в замке   — игра
+     · Final Boss Theme — боссы на земле
+     · Финальный босс  — последний бой, когда рыцарь на крыльях
    Кроссфейд, приглушение на паузе, M — выключить/включить.
    SFX удара: сэмпл hard punch через биткрашер + высокий питч —
    звучит «пиксельно» и по-игрушечному.
@@ -35,7 +37,9 @@
 
     const MUSIC_SRC = {
         menu:["audio/menu.mp3", "game/audio/menu.mp3", "/game/audio/menu.mp3"],
-        battle:["audio/battle.mp3", "game/audio/battle.mp3", "/game/audio/battle.mp3"]
+        battle:["audio/battle.mp3", "game/audio/battle.mp3", "/game/audio/battle.mp3"],
+        boss:["audio/boss.mp3", "game/audio/boss.mp3", "/game/audio/boss.mp3"],
+        final:["audio/final.mp3", "game/audio/final.mp3", "/game/audio/final.mp3"]
     };
 
     const SFX_SRC = {
@@ -45,6 +49,8 @@
     const VOLUME = {
         menu:.34,
         battle:.40,
+        boss:.46,
+        final:.5,
         duck:.35,
         sfx:.55
     };
@@ -64,6 +70,8 @@
     };
 
     window.artsAudio019 = audio019;
+    audio019.open = ()=>context019();
+    audio019.quiet = ()=>muted019();
 
     function fail019(where, error){
         if(audio019.errors.length < 8){
@@ -205,19 +213,22 @@
     }
 
     function tickMusic019(){
-        const menu = elementFor019("menu");
-        const battle = elementFor019("battle");
+        elementFor019("menu");
+        elementFor019("battle");
 
-        if(!menu || !battle)return;
-
-        const smooth = .16;
-
-        [[menu, "menu"], [battle, "battle"]].forEach(([el, name])=>{
+        Object.keys(audio019.elements).forEach(name=>{
+            const el = audio019.elements[name];
             const target = musicTarget019(name);
-            const next = el.volume + (target - el.volume) * smooth;
+            const next = el.volume + (target - el.volume) * (target > el.volume ? .3 : .2);
 
             try{
-                el.volume = Math.max(0, Math.min(1, next < .004 ? 0 : next));
+                el.volume = Math.max(0, Math.min(1, next < .006 ? 0 : next));
+
+                /* темы боссов не крутятся вхолостую: затихли — встали на начало */
+                if(el.volume === 0 && audio019.track !== name && (name === "boss" || name === "final") && !el.paused){
+                    el.pause();
+                    el.currentTime = 0;
+                }
             }catch(error){}
         });
     }
@@ -227,7 +238,7 @@
 
         audio019.track = name;
 
-        const el = elementFor019(name);
+        const el = name === "quiet" ? null : elementFor019(name);
 
         if(el && audio019.started)playElement019(el);
     }
@@ -250,12 +261,24 @@
         return "";
     }
 
+    /* живой босс в зале (спит он или уже дерётся) — играет тема босса */
+    function bossNear019(){
+        try{
+            return !home07 && castleMode08() && enemies.some(e=>e.type === "boss" && !e.dead);
+        }catch(error){
+            return false;
+        }
+    }
+
     function sync019(){
         if(!audio019.started)return;
 
-        const playing = gameMode019() === "play" || Boolean(window.ArtsBackTheatre?.battle);
+        const T = window.ArtsBackTheatre;
+        const playing = gameMode019() === "play" || Boolean(T?.battle);
+        /* сцена может заказать свою тему: "final", "boss", "menu", "quiet" */
+        const scene = T?.active || T?.battle ? T?.music : "";
 
-        setTrack019(playing ? "battle" : "menu");
+        setTrack019(scene || (playing || T?.active && !home07 ? bossNear019() ? "boss" : playing ? "battle" : "menu" : "menu"));
 
         audio019.ducked = playing && gamePanel019() !== "" && !window.ArtsBackTheatre?.battle;
 
@@ -309,7 +332,7 @@
         Object.values(audio019.elements).forEach(el=>{
             try{
                 if(document.hidden)el.pause();
-                else if(audio019.started)playElement019(el);
+                else if(audio019.started && (el.volume > 0 || el === audio019.elements[audio019.track]))playElement019(el);
             }catch(error){}
         });
     });

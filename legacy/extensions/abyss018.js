@@ -277,7 +277,7 @@ activateMythic011=function(){
     return false;
 };
 /* =========================================================
-   3. УЛЬТИМЕЙТ R — ФОРМА БЕЗДНЫ
+   3. УЛЬТИМЕЙТ R — ЯРОСТЬ БЕЗДНЫ
    ========================================================= */
 function startForm018(){
     if(home07||mode!=="play"||transition07)return false;
@@ -294,7 +294,7 @@ function startForm018(){
         ring(player.x,player.y,180,"#ff5d7c",.5);
         area(player.x,player.y,150,damage()*2.2,3,220);
         sound(90,.5,"sawtooth",.05,60);
-        notice("ФОРМА БЕЗДНЫ","#ff8aa4");
+        notice("ЯРОСТЬ БЕЗДНЫ","#ff8aa4");
     }catch(error){}
     return true;
 }
@@ -329,12 +329,16 @@ function tickForm018(dt){
             player.ult=0;
             blast(player.x,player.y,130,"#ff2d55");
             area(player.x,player.y,124,damage()*1.6,3,200);
-            notice("ФОРМА УГАСЛА","#c792a8");
+            notice("ЯРОСТЬ УГАСЛА","#c792a8");
             sound(70,.5,"sawtooth",.035,30);
         }catch(error){}
     }
 }
+/* полная шкала — всегда ярость; реликвия ждёт, пока шкала не полна.
+   Второе нажатие во время ярости реликвию не тратит */
 ultimate=function(...args){
+    if(form018.active)return true;
+    if(startForm018())return true;
     try{
         const st=state011();
         if(st&&Array.isArray(st.mythics)&&st.mythics.length){
@@ -342,7 +346,6 @@ ultimate=function(...args){
             if(castMythic018(id))return true;
         }
     }catch(error){}
-    if(startForm018())return true;
     return OLD018.ultimate.apply(this,args);
 };
 /* =========================================================
@@ -447,6 +450,9 @@ window.ArtsBackMythic={
         bossUI018.intro=0;
         bossUI018.flash=0;
         bossUI018.track=null;
+    },
+    get kind(){
+        return myth018.kind;
     },
     get active(){
         return Boolean(myth018.kind)&&myth018.t<myth018.dur;
@@ -1557,22 +1563,6 @@ drawHero07=function(...args){
     const result=withMythic018(()=>OLD018.drawHero07.apply(this,args));
     if(!home07&&!transition07){
         try{
-            if(form018.active){
-                const p=playerPoint011();
-                c.save();
-                c.globalAlpha=.5;
-                c.strokeStyle="#ff8aa4";
-                c.lineWidth=1;
-                c.beginPath();
-                c.arc(
-                    p.x,
-                    p.y-12,
-                    24+Math.sin(visualTime*7)*3,
-                    0,TAU
-                );
-                c.stroke();
-                c.restore();
-            }
         }catch(error){}
     }
     return result;
@@ -1672,7 +1662,7 @@ drawHUD=function(...args){
                 4
             );
             c.fillStyle="#ffd0da";
-            c.fillText("ФОРМА БЕЗДНЫ "+Math.ceil(form018.time),8,70);
+            c.fillText("ЯРОСТЬ БЕЗДНЫ "+Math.ceil(form018.time),8,70);
         }
         c.restore();
     }catch(error){}
@@ -1747,7 +1737,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.26.0-alpha.1",
+        version:"0.27.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,

@@ -45,6 +45,43 @@
         return q;
     }
 
+    /* ---------- кадр сцены в полной плотности холста ---------- */
+
+    /* вернуть обычную систему координат (на холсте игры и на его копиях) */
+    function base(q){
+        q.setTransform(HD, 0, 0, HD, 0, 0);
+        q.globalAlpha = 1;
+        q.globalCompositeOperation = "source-over";
+        q.imageSmoothingEnabled = false;
+
+        return q;
+    }
+
+    /* запасной холст w×h в координатах игры; old — прошлый, если размер не менялся */
+    function film(old, w, h){
+        if(old && old.lw === w && old.lh === h)return base(old);
+
+        const q = layer(w * HD, h * HD);
+
+        q.lw = w;
+        q.lh = h;
+
+        return base(q);
+    }
+
+    /* снять готовый кадр игры */
+    function grab(q){
+        q.setTransform(1, 0, 0, 1, 0, 0);
+        q.drawImage(canvas, 0, 0);
+
+        return base(q);
+    }
+
+    /* часть такого холста — в прямоугольник на экране */
+    function blit(q, from, sx, sy, sw, sh, dx, dy, dw, dh){
+        q.drawImage(from.canvas, sx * HD, sy * HD, sw * HD, sh * HD, dx, dy, dw, dh);
+    }
+
     const spots = new Map();
 
     /* мягкое пятно света; ступенчатое, чтобы не спорить с пикселями */
@@ -406,7 +443,7 @@
 
     window.ArtsBackTheatre = {
         version:"0.24",
-        px, layer, glow, soft, clamp, say,
+        px, layer, base, film, grab, blit, glow, soft, clamp, say,
         start, stop, drop,
         held,
         /* музыка боя вместо музыки меню (audio019) */
@@ -427,6 +464,9 @@
 
                 return t >= time;
             };
+        },
+        sfx(name, o){
+            try{ window.ArtsBackSound.play(name, o); }catch(error){}
         },
         /* ждать, пока не случится */
         until:fn => dt => Boolean(fn(dt)),

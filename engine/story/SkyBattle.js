@@ -10,6 +10,11 @@
 
    Урон — от силы рыцаря, но в рамках: ни слабый, ни переросший игру
    рыцарь не закончит этот бой ни вечностью, ни одним ударом.
+
+   0.27: истинный облик и дерётся как истинный. Пауз почти нет, с первой
+   же фазы атаки идут парами, руки бьют сериями, из глазниц — лучи, что
+   ведут рыцаря, кулак и луч с середины боя снимают по два сердца. Последний
+   удар теперь — отдельная сцена (Duel).
    ============================================================ */
 ;(function skyBattle024(){
 
@@ -30,6 +35,7 @@
 
     const LIMIT = [1, .66, .33, 0];
     const fx = (...a) => { try{ sound(...a); }catch(error){} };
+    const snd = (name, o) => { try{ window.ArtsBackSound.play(name, o); }catch(error){} };
 
     let B = null;
 
@@ -112,18 +118,66 @@
         B.shake = Math.max(B.shake, v);
     }
 
-    const pace = () => [1, .86, .74][B.phase];
+    const pace = () => [.84, .7, .58][B.phase];
     const angleTo = (x, y) => Math.atan2(B.p.y - 13 - y, B.p.x - x);
+
+    /* прижаться к черепу и рубить без остановки нельзя: он копит вой и
+       отбрасывает; рывок сквозь волну спасает */
+    const COIL = 104;
+
+    function crowd(dt){
+        const p = B.p, c0 = B.c, x = c0.x, y = c0.y + 34, d = Math.hypot((p.x - x) / 1.1, p.y - 13 - y);
+
+        if(B.over || B.calm || B.lock || B.big){
+            B.near = 0;
+            return;
+        }
+
+        B.near = Math.max(0, (B.near || 0) + (d < COIL ? dt : -dt * .8));
+
+        if(B.near < [1.5, 1.15, .85][B.phase] || B.coil > 0){
+            B.coil = Math.max(0, (B.coil || 0) - dt);
+            return;
+        }
+
+        B.near = 0;
+        B.coil = [1.7, 1.3, 1][B.phase];
+        snd("charge", {vol:.5, rate:1.5});
+        B.marks.push({type:"coil", t:0, max:[.52, .46, .4][B.phase], fire(){
+            const X = c0.x, Y = c0.y + 34, k = Math.hypot((p.x - X) / 1.1, p.y - 13 - Y), a = Math.atan2(p.y - 13 - Y, p.x - X);
+
+            c0.flash = .3;
+            ring(X, Y, COIL * 1.15, "#ffd0ff", .38);
+            ring(X, Y, COIL * .8, "#ffffff", .3);
+            spark(X, Y, 40, "#e0a8ff", 2.4);
+            shakeBy(1.4);
+            snd("roar4", {vol:.55, rate:1.35, gap:.4});
+            snd("boom", {vol:.6});
+
+            if(k < COIL + 8 && p.dash <= 0){
+                hurtKnight("", true);
+                p.vx = Math.cos(a) * 520;
+                p.vy = Math.sin(a) * 520;
+                p.push = .22;
+            }
+
+            /* осколки воя летят дальше круга */
+            const n = [10, 14, 20][B.phase], a0 = Math.random() * TAU;
+
+            for(let i = 0; i < n; i++)shoot(X, Y, a0 + i / n * TAU, 92 + B.phase * 14, "star", {life:4});
+        }});
+    }
 
     /* ---------- урон ---------- */
 
-    function hurtKnight(reason){
+    function hurtKnight(reason, heavy){
         const p = B.p;
 
         if(p.inv > 0 || p.dash > 0 || B.over || B.calm)return;
 
-        p.hp = Math.max(0, p.hp - 1);
-        p.inv = 1.25;
+        p.hp = Math.max(0, p.hp - (heavy && B.phase > 0 ? 2 : 1));
+        p.inv = 1.05;
+        snd(heavy ? "crunch" : "hurt", {vol:.8});
         p.body.hurt = .3;
         B.red = .4;
         B.stop = .07;
@@ -144,7 +198,9 @@
         B.hp = Math.max(0, B.hp - value);
         B.lag = Math.max(B.lag, .35);
         spark(x, y, weak ? 12 : 6, weak ? "#ffe08a" : "#f0e4ff", weak ? 1.2 : .8);
-        fx(weak ? 520 : 330, .07, "square", weak ? .022 : .015, weak ? 880 : 210);
+        fx(weak ? 520 : 330, .07, "square", weak ? .012 : .008, weak ? 880 : 210);
+        snd(weak ? "heavy" : "slash", {vol:weak ? .55 : .4, gap:.06});
+        if(Math.random() < .16)snd("pain4", {vol:.6, gap:1.4});
 
         if(part === "skull")c0.flash = .55;
         else if(part === "heart"){ c0.flash = .4; c0.beat = 1; }
@@ -166,7 +222,7 @@
             d = damage() / Math.max(1, B.max);
         }catch(error){}
 
-        return clamp(d * .32, .0025, .0044) * k;
+        return clamp(d * .18, .0014, .0025) * k;
     }
 
     const PARTS = [
@@ -285,22 +341,22 @@
 
         yield wait(.18 * pace());
         h.hot = 1;
-        yield move(h, x, H() - 48, .16, drop);
+        snd("wing", {vol:.5, rate:.7});
+        yield move(h, x, H() - 48, .13, drop);
         shakeBy(1.4);
+        snd("slam", {vol:.95});
         fx(66, .5, "sawtooth", .07, 26);
         fx(180, .14, "square", .04, 50);
         ring(x, H() - 24, 74, "#ffd0ff");
         spark(x, H() - 22, 26, "#cfc0e8", 1.4, 60);
 
-        const n = 6 + B.phase * 2;
+        const n = 8 + B.phase * 2;
 
-        for(let i = 0; i < n; i++)shoot(x, H() - 34, -Math.PI * (i + .5) / n, 105 + B.phase * 14, "bone");
+        for(let i = 0; i < n; i++)shoot(x, H() - 34, -Math.PI * (i + .5) / n, 118 + B.phase * 16, "bone");
 
         yield wait(.1);
         h.hot = 0;
-        h.weak = 1.25;
-        yield wait(1.25);
-        give(h);
+        yield* tired(h, .95);
     }
 
     /* ладонь сметает всё на своей высоте */
@@ -322,14 +378,16 @@
         fx(90, .45, "sawtooth", .05, 240);
 
         let left = 0;
-        const go = move(h, s < 0 ? W() - 26 : 26, y0, .55, k => k * k * (3 - 2 * k));
+        snd("wing", {vol:.8, rate:.6});
+
+        const go = move(h, s < 0 ? W() - 26 : 26, y0, .46, k => k * k * (3 - 2 * k));
 
         yield dt => {
             const done = go(dt);
 
             left += dt;
 
-            if(B.phase > 0 && left > .075){
+            if(left > .075){
                 left = 0;
                 shoot(h.x, h.y, (hash(B.t * 60 | 0, 3) - .5) * .7 + (Math.random() < .5 ? -1 : 1) * Math.PI / 2, 26, "star", {grow:1.5, max:120});
             }
@@ -339,9 +397,7 @@
             return done;
         };
         h.hot = 0;
-        h.weak = .75;
-        yield wait(.75);
-        give(h);
+        yield* tired(h, .6);
     }
 
     /* хлопок с двух сторон */
@@ -365,7 +421,8 @@
         B.also = move(b, x0 + 17, y0, .2, drop);
         yield move(a, x0 - 17, y0, .2, drop);
         shakeBy(1.6);
-        fx(80, .4, "square", .07, 30);
+        snd("boom", {vol:.9});
+        fx(80, .4, "square", .04, 30);
         fx(900, .3, "triangle", .03, 200);
         ring(x0, y0, 110, "#ffffff");
         spark(x0, y0, 34, "#ffffff", 1.8);
@@ -376,8 +433,8 @@
 
         yield wait(.12);
         a.hot = b.hot = 0;
-        a.weak = b.weak = 1.3;
-        yield wait(1.3);
+        a.weak = b.weak = 1;
+        yield wait(1);
         give(a);
         give(b);
     }
@@ -397,7 +454,7 @@
             h.want = a - Math.PI / 2;
             yield wait(.26 * pace());
             h.pose = "open";
-            fx(640 - v * 60, .12, "square", .022, 260);
+            snd("shot", {vol:.6, rate:1 - v * .06});
 
             for(let i = -2; i <= 2; i++){
                 const q = a + i * .19;
@@ -424,7 +481,7 @@
         const n = 15 + B.phase * 3, volleys = 3 + (B.phase > 1 ? 1 : 0);
 
         for(let v = 0; v < volleys; v++){
-            fx(720 + v * 70, .2, "triangle", .03, 240);
+            snd("cast", {vol:.6, rate:1 + v * .08});
             ring(c0.x, c0.y + 6, 66, "#e0a0ff", .35);
             c0.jaw = .5;
 
@@ -452,13 +509,13 @@
         B.fireTo = 1;
         B.track = 34;
         B.marks.push({type:"beam", t:0, max:1.15 * pace()});
-        fx(70, 1.2, "sawtooth", .03, 340);
+        snd("charge", {vol:.8});
         yield wait(1.15 * pace());
         B.beam = {t:0, w:0, life:2.3 + B.phase * .4};
         B.track = 46 + B.phase * 12;
         shakeBy(1.2);
-        fx(110, 2.2, "sawtooth", .055, 60);
-        fx(1200, .5, "square", .02, 200);
+        snd("beam", {vol:.95});
+        fx(110, 2.2, "sawtooth", .025, 60);
 
         let t = 0;
 
@@ -487,19 +544,19 @@
         shakeBy(.6);
         c0.spread = 1.05;
 
-        const n = 9 + B.phase * 4;
+        const n = 12 + B.phase * 5;
 
         for(let i = 0; i < n; i++){
             const aim = i % 3 === 0 ? B.p.x : 20 + Math.random() * (W() - 40);
 
             B.marks.push({type:"thin", x:aim, w:12, t:0, max:.75 * pace(), fire(m){
                 shoot(m.x, -12, Math.PI / 2, 340, "fang");
-                fx(500, .09, "triangle", .018, 180);
+                snd("shot", {vol:.35, rate:1.3});
             }});
-            yield wait(.17 * pace());
+            yield wait(.15 * pace());
         }
 
-        yield wait(.6);
+        yield wait(.4);
     }
 
     /* щупальца из облаков */
@@ -514,7 +571,7 @@
             yield wait(.36 * pace());
         }
 
-        yield wait(.9);
+        yield wait(.55);
     }
 
     /* рука ловит рыцаря */
@@ -529,7 +586,7 @@
             t += dt;
 
             const [cx, cy] = handAt(B.c.hands.indexOf(h));
-            const d = Math.hypot(B.p.x - cx, B.p.y - 13 - cy) || 1, v = 118 * Math.min(1, t / .5);
+            const d = Math.hypot(B.p.x - cx, B.p.y - 13 - cy) || 1, v = 134 * Math.min(1, t / .5);
 
             h.want = clamp((h.x - B.p.x) / 90, -1.1, 1.1);
             h.x += (B.p.x - cx) / d * v * dt;
@@ -539,13 +596,142 @@
         };
         h.pose = "grab";
         h.hot = 1;
-        fx(150, .16, "square", .05, 60);
+        snd("punch", {vol:.9});
         yield wait(.16);
         h.pose = "fist";
         h.hot = 0;
-        h.weak = 1.3;
-        yield wait(1.3);
+        yield* tired(h, 1);
+    }
+
+    /* выдохшаяся рука открыта для удара; со второй фазы она не прощает:
+       ровно через .53 с после передышки бьёт в ответ */
+    function* tired(h, time){
+        h.weak = time;
+        yield wait(time);
         give(h);
+        if(B.phase > 0 && !B.calm && !B.over && Math.random() < .3 + B.phase * .2)yield* jab(h, .53);
+    }
+
+    /* прямой удар кулаком по линии: замах, черта, выпад сквозь цель */
+    function* jab(h, time){
+        take(h, "fist");
+
+        const s = h.side, x0 = clamp(B.p.x + s * 118, 12, W() - 12), y0 = clamp(B.p.y - 78, 26, H() - 90);
+        const mark = {type:"line", x:x0, y:y0, a:0, len:190, w:34, t:0, max:time};
+
+        B.marks.push(mark);
+        snd("wing", {vol:.35, rate:.8});
+
+        let t = 0;
+
+        yield dt => {
+            t += dt;
+
+            const f = 1 - Math.exp(-dt * 13);
+
+            h.x += (x0 - h.x) * f;
+            h.y += (y0 - h.y) * f;
+
+            /* последнюю пятую долю секунды направление уже не меняется */
+            if(t < time - .17){
+                const a = Math.atan2(B.p.y - 13 - h.y, B.p.x - h.x);
+
+                mark.a = a;
+                h.want = a - Math.PI / 2;
+            }
+
+            mark.x = h.x;
+            mark.y = h.y;
+
+            return t >= time;
+        };
+
+        const a = mark.a, l = 172;
+
+        h.hot = 1;
+        h.rot = h.want;
+        yield move(h, clamp(h.x + Math.cos(a) * l, 10, W() - 10), clamp(h.y + Math.sin(a) * l, 14, H() - 34), .13, k => 1 - (1 - k) * (1 - k));
+        snd("punch", {vol:.85});
+        shakeBy(.7);
+
+        const [hx, hy] = handAt(B.c.hands.indexOf(h));
+
+        ring(hx, hy, 46, "#ffd0ff", .3);
+        spark(hx, hy, 12, "#e8d8ff", 1.2);
+        yield wait(.05);
+        h.hot = 0;
+        give(h);
+    }
+
+    /* град кулаков: правый, левый, правый… */
+    function* flurry(n){
+        let h = nearHand();
+
+        n = n || 4 + B.phase;
+        snd("growl4", {vol:.6, gap:1});
+
+        for(let i = 0; i < n; i++){
+            yield* jab(h, (i ? .4 : .56) * pace() + .06);
+            h = other(h);
+        }
+
+        h = other(h);
+        take(h, "open");
+        yield* tired(h, .8);
+    }
+
+    /* лучи из глазниц: тонкая нить ведёт рыцаря, потом по ней бьёт свет */
+    function ray(from, a, o){
+        const v = Object.assign({from, a, t:0, warn:.6, life:.42, w:7, turn:0, follow:true, col:0}, o);
+
+        B.rays.push(v);
+
+        return v;
+    }
+
+    const socket = s => () => [B.c.x + s * 21 + B.c.look[0] * 5, B.c.y + 8 + s * B.c.tilt * 20];
+
+    function* lasers(n){
+        n = n || 3 + B.phase;
+        B.stare = 1;
+        snd("charge", {vol:.6, rate:1.5});
+
+        for(let i = 0; i < n; i++){
+            const two = B.phase > 1 || B.phase > 0 && i % 2;
+
+            for(const s of two ? [-1, 1] : [i % 2 ? 1 : -1]){
+                const [x, y] = socket(s)();
+
+                ray(socket(s), angleTo(x, y) + (two ? s * -.13 : 0), {
+                    warn:.62 * pace() + .06, bias:two ? s * -.13 : 0,
+                    /* во второй половине боя луч доворачивает за рыцарем */
+                    turn:B.phase * .34
+                });
+            }
+
+            yield wait(.6 * pace());
+        }
+
+        yield wait(.5);
+        B.stare = 0;
+    }
+
+    /* звёздная решётка: лучи с краёв неба, один за другим */
+    function* lattice(){
+        const n = 5 + B.phase * 2;
+
+        snd("choir", {vol:.35, gap:2});
+
+        for(let i = 0; i < n; i++){
+            const side = i % 4;
+            const x = side === 0 ? -6 : side === 1 ? W() + 6 : 30 + Math.random() * (W() - 60), y = side < 2 ? 50 + Math.random() * (H() - 90) : side === 2 ? -6 : H() + 6;
+            const a = Math.atan2(B.p.y - 13 - y, B.p.x - x);
+
+            ray(() => [x, y], a, {warn:.72 * pace() + .08, follow:false, life:.36, w:6, col:1});
+            yield wait(.19 * pace());
+        }
+
+        yield wait(.7);
     }
 
     /* рёбра раскрыты: Солнце горит, но и уязвимо */
@@ -557,7 +743,9 @@
         ring(c0.core[0], c0.core[1], 90, "#ffd060", .6);
         yield wait(.8 * pace());
 
-        const time = B.phase > 1 ? 6 : 4.4, arms = B.phase > 1 ? 4 : 3;
+        snd("choice", {vol:.5});
+
+        const time = B.phase > 1 ? 5.4 : 4.2, arms = B.phase > 1 ? 5 : 4;
         let t = 0, next = 0, a = Math.random() * 6;
 
         yield dt => {
@@ -591,13 +779,15 @@
     }
 
     const DECK = [
-        [slam, sweep, fingers, rings, slam, beam, rain],
-        [clap, beam, roots, slam, rain, sweep, sun, rings, fingers],
-        [grab, sun, clap, beam, roots, slam, rings, sun, rain]
+        [slam, lasers, flurry, rings, sweep, rain, fingers, beam, lattice],
+        [flurry, beam, clap, lasers, slam, roots, sun, sweep, lattice, rings, grab, rain],
+        [lattice, flurry, sun, grab, lasers, clap, beam, flurry, roots, rings, sun, rain, slam]
     ];
 
+    const FAR = new Set([rain, rings, roots, lattice, lasers]);
+
     function* brain(){
-        yield wait(1.1);
+        yield wait(1);
 
         for(;;){
             const deck = DECK[B.phase];
@@ -605,11 +795,14 @@
 
             B.move++;
 
-            /* в последней фазе руки бьют одновременно с другими атаками */
-            if(B.phase > 0 && B.move % 3 === 0 && (next === rain || next === rings || next === roots))B.second = run(slam(nearHand()));
+            /* небо занято — руки свободны: вторая атака идёт одновременно с первой */
+            if(!B.second && (B.phase > 0 || B.move % 2)){
+                if(FAR.has(next))B.second = run(B.phase > 1 && B.move % 2 ? flurry(3) : B.phase ? slam(nearHand()) : jab(nearHand(), .62));
+                else if(B.phase > 0 && next !== sun && B.move % 2)B.second = run(lasers(1 + B.phase));
+            }
 
             yield* next();
-            yield wait([.75, .5, .32][B.phase]);
+            yield wait([.36, .2, .08][B.phase]);
         }
     }
 
@@ -648,6 +841,7 @@
 
         B.shots.length = 0;
         B.marks.length = 0;
+        B.rays.length = 0;
         B.roots.length = 0;
         B.beam = null;
         B.also = B.second = null;
@@ -675,8 +869,9 @@
 
         for(let i = 0; i < 14; i++)shootDebris(c0.x + (Math.random() - .5) * 80, c0.y - 20 + (Math.random() - .5) * 50);
 
-        fx(70, 1.4, "sawtooth", .09, 28);
-        fx(1500, .5, "square", .03, 120);
+        snd("boom");
+        snd("roar4", {wait:.35, vol:1});
+        fx(70, 1.4, "sawtooth", .05, 28);
 
         /* хватается за голову и кричит */
         const [a, b] = c0.hands;
@@ -724,7 +919,8 @@
         B.fallT = 0;
         B.p.wings = 1;
         B.p.body.act("flail").eyes("shock", "");
-        fx(400, 1.4, "sine", .05, 60);
+        snd("death", {vol:.9});
+        fx(400, 1.4, "sine", .03, 60);
     }
 
     function rise(){
@@ -743,10 +939,10 @@
         p.body.act("").eyes("");
         ring(p.x, p.y - 12, 150, "#ffd060", .8);
         spark(p.x, p.y - 12, 40, "#ffe08a", 1.6);
-        fx(330, .6, "sine", .06, 1320);
+        snd("rage", {vol:.8});
     }
 
-    /* последний удар */
+    /* сил у него не осталось, но упасть он отказывается: дальше — сцена Duel */
     function* finish(){
         const c0 = B.c, p = B.p;
 
@@ -756,80 +952,32 @@
         B.white = 1;
         B.stop = .2;
         c0.damage = 2;
-        fx(60, 2, "sawtooth", .09, 24);
+        snd("boom");
+        snd("pain4", {wait:.2});
 
         for(let i = 0; i < 20; i++)shootDebris(c0.x + (Math.random() - .5) * 90, c0.y + (Math.random() - .5) * 70);
 
-        /* руки обвисли, рёбра раскрылись */
         for(const h of c0.hands){
-            take(h, "open");
-            h.want = h.side * .3;
+            take(h, "claw");
+            h.want = -h.side * 2.5;
         }
 
         B.cageTo = 1;
         B.track = 60;
-        B.also = move(c0.hands[1], W() / 2 + W() * .3, H() - 40, 1.4);
-        yield move(c0.hands[0], W() / 2 - W() * .3, H() - 40, 1.4);
-
-        const [hx, hy] = c0.core;
-        const x0 = p.x, y0 = p.y;
-        let t = 0;
-
         p.body.eyes("");
-        yield dt => {
-            t += dt;
+        B.also = move(c0.hands[1], W() / 2 + 62, c0.y + 46, .5);
+        yield move(c0.hands[0], W() / 2 - 62, c0.y + 46, .5);
+        yield wait(.5);
+        snd("roar4", {vol:1.1});
+        c0.jaw = 1;
 
-            const k = soft(t / .8);
+        for(let i = 0; i < 4; i++){
+            ring(c0.x, c0.y + 40, 170 + i * 46, i % 2 ? "#ffb0c8" : "#ffd060", .7);
+            shakeBy(1.8);
+            yield wait(.22);
+        }
 
-            p.x = mix(x0, hx - 96, k);
-            p.y = mix(y0, hy + 22, k);
-            p.aim = Math.atan2(hy - p.y + 13, hx - p.x);
-
-            return t >= .8;
-        };
-
-        /* ждём игрока; если он просто смотрит — рыцарь решится сам */
-        B.prompt = 1;
-        t = 0;
-        B.go = false;
-        yield dt => {
-            t += dt;
-            B.slow = Math.min(1, t);
-
-            return B.go || t > 6;
-        };
-        B.prompt = 0;
-        B.slow = 0;
-
-        /* рывок сквозь сердце */
-        fx(1800, .5, "sine", .06, 300);
-        p.body.slash();
-        B.cut = {t:0, x:p.x, y:p.y - 13};
-        yield dt => {
-            B.cut.t += dt;
-            p.x = mix(B.cut.x, W() / 2 + 130, clamp(B.cut.t / .09, 0, 1));
-            p.y = mix(B.cut.y + 13, hy - 6, clamp(B.cut.t / .09, 0, 1));
-
-            return B.cut.t > 1.15;
-        };
-        B.cut = null;
-        B.white = 1.6;
-        fx(50, 2.4, "sawtooth", .11, 20);
-        fx(2400, 1.2, "triangle", .05, 200);
-        shakeBy(2.6);
-        c0.shatter();
-        c0.eyes = 0;
-        ring(hx, hy, 260, "#fff0b0", 1);
-        ring(hx, hy, 190, "#ffffff", .7);
-        spark(hx, hy, 90, "#ffe08a", 2.6);
-        p.body.eyes("wide");
-        yield wait(1);
-        B.dawnTo = 1;
-        B.free = true;
-        yield wait(1.5);
-        p.body.eyes("stars");
-        fx(520, 1.6, "sine", .05, 1040);
-        yield wait(1.6);
+        yield T.tween(.5, k => { B.white = k * 1.4; });
     }
 
     /* ---------- кадр ---------- */
@@ -859,8 +1007,12 @@
         }else{
             const f = 1 - Math.exp(-dt * 11);
 
-            p.vx += (dx / d * speed - p.vx) * f;
-            p.vy += (dy / d * speed - p.vy) * f;
+            /* отброшенного ещё несёт */
+            const g = p.push > 0 ? f * .25 : f;
+
+            p.push = Math.max(0, (p.push || 0) - dt);
+            p.vx += (dx / d * speed - p.vx) * g;
+            p.vy += (dy / d * speed - p.vy) * g;
         }
 
         p.x = clamp(p.x + p.vx * dt, 14, W() - 14);
@@ -871,7 +1023,7 @@
             p.dash = .17;
             p.dashCD = .62;
             p.dashA = dx || dy ? Math.atan2(dy, dx) : p.aim;
-            fx(420, .16, "triangle", .03, 1100);
+            snd("wing", {vol:.5, rate:1.25});
         }
 
         p.dashAsk = Math.max(0, p.dashAsk - dt);
@@ -883,7 +1035,7 @@
             p.swing = .2;
             p.swingA = p.aim;
             p.count++;
-            fx(760 + (p.count % 3) * 90, .08, "triangle", .02, 300);
+            snd("slash", {vol:.28, rate:1.2, gap:.04});
 
             const x = p.x + Math.cos(p.aim) * 26, y = p.y - 13 + Math.sin(p.aim) * 26;
 
@@ -897,7 +1049,7 @@
             }
 
             if(saved){
-                fx(1300, .08, "square", .018, 700);
+                snd("parry", {vol:.4});
                 p.ult = Math.min(100, p.ult + saved * 1.2);
             }
 
@@ -907,7 +1059,7 @@
         /* солнечная волна */
         if(K.has("Mouse2") && p.wave <= 0){
             p.wave = .95;
-            fx(560, .3, "sawtooth", .03, 1250);
+            snd("heavy", {vol:.5, rate:1.2});
             B.waves.push({x:p.x + Math.cos(p.aim) * 16, y:p.y - 13 + Math.sin(p.aim) * 16, a:p.aim, t:0, hits:0, cd:0});
         }
     }
@@ -931,8 +1083,8 @@
         ring(p.x, p.y - 13, 220, "#ffb84a", .6);
         ring(p.x, p.y - 13, 130, "#ffffff", .4);
         spark(p.x, p.y - 13, 80, "#ffe08a", 2.6);
-        fx(220, 1, "sine", .08, 1760);
-        fx(70, .8, "sawtooth", .06, 30);
+        snd("rage");
+        snd("boom", {vol:.8});
         wound(force(7), B.c.x, B.c.y + 40, "skull", true);
     }
 
@@ -951,10 +1103,19 @@
 
             const [hx, hy] = handAt(i);
 
-            if(Math.hypot(hx - x, hy - y) < 31)hurtKnight("Рука Колосса");
+            if(Math.hypot(hx - x, hy - y) < 31)hurtKnight("Рука Колосса", true);
         });
 
-        if(B.beam && B.beam.w > .6 && Math.abs(x - B.c.x) < 24 && y > B.c.y + 44)hurtKnight("Дыхание бездны");
+        if(B.beam && B.beam.w > .6 && Math.abs(x - B.c.x) < 24 && y > B.c.y + 44)hurtKnight("Дыхание бездны", true);
+
+        for(const v of B.rays){
+            if(!(v.on > .5))continue;
+
+            const [ox, oy] = v.from(), dx = x - ox, dy = y - oy;
+            const along = dx * Math.cos(v.a) + dy * Math.sin(v.a), off = Math.abs(dx * Math.sin(v.a) - dy * Math.cos(v.a));
+
+            if(along > 0 && off < v.w + 3)hurtKnight("Взгляд бездны");
+        }
 
         for(const o of B.roots){
             if(o.up > .4 && Math.abs(x - o.x) < 14 && y > H() - (H() - o.top) * o.up)hurtKnight("Щупальце");
@@ -987,6 +1148,7 @@
         }
 
         control(dt);
+        crowd(dt);
 
         /* ---------- разум ---------- */
 
@@ -1001,7 +1163,7 @@
         if(B.second && B.second(dt))B.second = null;
 
         if(B.think && B.think(dt)){
-            if(B.over === "last"){
+            if(B.over === "last" || B.lock){
                 B.done = true;
                 return;
             }
@@ -1017,8 +1179,10 @@
         c0.beat = Math.max(c0.beat - dt * 3, Math.pow(Math.max(0, Math.sin(B.t * beat)), 10));
 const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo ? 1 : .34)) - c0.x;
 
-        c0.x += clamp(aimX / 12, -1, 1) * B.track * dt;
-        c0.x = clamp(c0.x, W() * .3, W() * .7);
+        if(!B.lock){
+            c0.x += clamp(aimX / 12, -1, 1) * B.track * dt;
+            c0.x = clamp(c0.x, W() * .3, W() * .7);
+        }
 
         if(!B.lock)c0.y += ((B.over === "last" ? 82 : 70) + Math.sin(B.t * .9) * 4 - c0.y) * (1 - Math.exp(-dt * 3));
 
@@ -1026,7 +1190,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         c0.look[0] += (Math.cos(look) - c0.look[0]) * dt * 5;
         c0.look[1] += (Math.sin(look) - c0.look[1]) * dt * 5;
-        c0.tilt += (clamp((p.x - c0.x) / W() * .16, -.1, .1) + (B.over === "last" ? .16 : 0) + (B.calm && B.over !== "last" ? Math.sin(B.t * 40) * .05 : 0) - c0.tilt) * dt * 5;
+        c0.tilt += (clamp((p.x - c0.x) / W() * .16, -.1, .1) + (B.over === "last" ? .16 : 0) + (B.calm && B.over !== "last" ? Math.sin(B.t * 40) * .05 : 0) + (B.reel || 0) - c0.tilt) * dt * (B.lock ? 11 : 5);
         c0.jaw += (Math.max(B.jawTo, B.over === "last" ? .7 : 0) - c0.jaw) * (1 - Math.exp(-dt * 7));
         c0.fire += (B.fireTo - c0.fire) * (1 - Math.exp(-dt * 5));
         c0.cage += (B.cageTo - c0.cage) * (1 - Math.exp(-dt * 4));
@@ -1104,6 +1268,28 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         B.marks = B.marks.filter(m => m.t < m.max);
 
+        for(const v of B.rays){
+            v.t += dt;
+
+            const k = v.t - v.warn;
+
+            v.on = k < 0 ? 0 : Math.min(1, k / .05) * clamp((v.life - k) / .1, 0, 1);
+
+            if(v.follow && k < -.17 || k >= 0 && v.turn){
+                const [ox, oy] = v.from(), g = angleTo(ox, oy) + (k < 0 ? v.bias || 0 : 0), d = Math.atan2(Math.sin(g - v.a), Math.cos(g - v.a));
+
+                v.a += k < 0 ? d * Math.min(1, dt * 14) : clamp(d, -v.turn * dt, v.turn * dt);
+            }
+
+            if(k >= 0 && !v.fired){
+                v.fired = true;
+                shakeBy(.55);
+                snd("laser", {vol:.6, gap:.05});
+            }
+        }
+
+        B.rays = B.rays.filter(v => v.t < v.warn + v.life);
+
         for(const o of B.roots){
             o.t += dt;
 
@@ -1115,7 +1301,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
                 o.hit = true;
                 shakeBy(.8);
                 spark(o.x, h - 14, 14, "#8a5ac0", 1.2, 90);
-                fx(80, .3, "sawtooth", .045, 200);
+                snd("rip", {vol:.6});
             }
         }
 
@@ -1304,6 +1490,39 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
                     px(q, x, m.y - hh / 2, 8, 1, "#ff9aa8");
                     px(q, x, m.y + hh / 2 - 1, 8, 1, "#ff9aa8");
                 }
+            }else if(m.type === "line"){
+                /* направление прямого удара */
+                const ww = m.w * (.4 + .6 * k), c0 = Math.cos(m.a), s0 = Math.sin(m.a);
+
+                for(let i = 18; i < m.len + 40; i += 5)for(const s of [-1, 1]){
+                    const f = (i - m.t * 160) % 20;
+
+                    q.globalAlpha = (f + 20) % 20 < 11 ? on ? .95 : .45 : .12;
+                    px(q, m.x + c0 * i - s0 * s * ww / 2, m.y + s0 * i + c0 * s * ww / 2, 2, 2, "#ff9aa8");
+                }
+
+                q.globalAlpha = .1 + k * .2;
+                q.save();
+                q.translate(Math.round(m.x), Math.round(m.y));
+                q.rotate(m.a);
+                px(q, 14, -ww / 2, m.len + 26, ww, "#ff4a6a");
+                q.restore();
+            }else if(m.type === "coil"){
+                /* кольцо воя: граница видна сразу, наполнение — это время до удара */
+                const x = B.c.x, y = B.c.y + 34, n = 72;
+
+                q.globalAlpha = .1 + k * .16;
+                q.fillStyle = "#ff4a9a";
+                q.beginPath();
+                q.ellipse(x, y, COIL * 1.1 * k, COIL * k, 0, 0, TAU);
+                q.fill();
+
+                for(let i = 0; i < n; i++){
+                    const a = i / n * TAU + m.t * 1.6;
+
+                    q.globalAlpha = i % 3 ? on ? .95 : .5 : .15;
+                    px(q, x + Math.cos(a) * COIL * 1.1, y + Math.sin(a) * COIL, 2, 2, "#ffb0d8");
+                }
             }else if(m.type === "beam"){
                 const x = B.c.x, y = B.c.y + 52;
 
@@ -1348,8 +1567,53 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         glow(q, x, h - 6, 70, "#ffd060", .7 * k);
     }
 
+    const BEAMS = [
+        [[1, "#5c1024"], [.78, "#e0304a"], [.52, "#ff8a5c"], [.26, "#ffffff"]],
+        [[1, "#2a0f5c"], [.78, "#8a3ae0"], [.52, "#d89aff"], [.26, "#ffffff"]]
+    ];
+
+    /* луч: до выстрела — дрожащая нить, потом столб света; пиксельный под любым углом */
+    function drawRay(q, v){
+        const [x, y] = v.from(), c0 = Math.cos(v.a), s0 = Math.sin(v.a), far = v.len || 760, tone = BEAMS[v.col] || BEAMS[0];
+
+        if(!(v.on > 0)){
+            if(v.t >= v.warn)return;
+
+            const k = v.t / v.warn;
+
+            q.globalAlpha = .35 + k * .6;
+
+            for(let i = 6; i < far; i += 6){
+                if((i + Math.floor(B.t * 90)) % 18 < 5 && k < .75)continue;
+                px(q, x + c0 * i, y + s0 * i, k > .75 && Math.floor(B.t * 30) % 2 ? 2 : 1, 1, k > .75 ? "#ffffff" : v.col ? "#d89aff" : "#ff6a7a");
+            }
+
+            q.globalAlpha = 1;
+            glow(q, x, y, 8 + k * 14, v.col ? "#c88aff" : "#ff5a6a", .4 + k * .5);
+
+            return;
+        }
+
+        const w = v.w * 2 * v.on;
+
+        for(const [k, col] of tone){
+            q.fillStyle = col;
+
+            for(let i = 0; i < far; i += 3){
+                const n = Math.max(1, Math.round(w * k * (1 + Math.sin(i * .16 - B.t * 40) * .13) * Math.min(1, .5 + i / 30)));
+
+                q.fillRect(Math.round(x + c0 * i - n / 2), Math.round(y + s0 * i - n / 2), n, n);
+            }
+        }
+
+        glow(q, x, y, 34, v.col ? "#c88aff" : "#ff7a5c", .8 * v.on);
+    }
+
     function drawKnight(q){
         const p = B.p;
+
+        if(B.under)B.under(q);
+        if(p.hide)return;
 
         if(B.over === "fall"){
             q.save();
@@ -1369,6 +1633,15 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         const hover = Math.sin(p.flap) * 1.6;
 
+        /* в сцене поединка рыцаря крутит от ударов */
+        q.save();
+
+        if(p.roll){
+            q.translate(Math.round(p.x), Math.round(p.y - 12));
+            q.rotate(p.roll);
+            q.translate(-Math.round(p.x), -Math.round(p.y - 12));
+        }
+
         q.save();
         q.translate(0, Math.round(hover));
         if(blink)q.globalAlpha = .45;
@@ -1378,6 +1651,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         p.body.aloft = true;
 
         if(!blink)p.body.draw(q, p.x, p.y + Math.round(hover));
+        q.restore();
 
         /* дуга клинка */
         if(p.swing > 0){
@@ -1501,47 +1775,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     function draw(q){
         const w = W(), h = H(), c0 = B.c, t = B.t;
 
-        /* решающий удар: чёрный кадр, белая черта */
-        if(B.cut && B.cut.t < 1.02){
-            const [hx, hy] = c0.core;
-
-            px(q, 0, 0, w, h, B.cut.t < .05 ? "#ffffff" : "#07040f");
-            glow(q, hx, hy, 70, "#ff8a3c", .8);
-            q.save();
-            q.translate(Math.round(hx), Math.round(hy));
-            q.scale(1.5, 1.5);
-
-            const a = Col.build().heart, k = clamp((B.cut.t - .3) * 9, 0, 1);
-
-            /* сердце расходится надвое по линии удара */
-            for(const s of [-1, 1]){
-                q.save();
-                q.beginPath();
-                q.moveTo(-60, -60 * .17 * -1);
-                q.lineTo(60, 60 * .17 * -1);
-                q.lineTo(60, s * 80);
-                q.lineTo(-60, s * 80);
-                q.clip();
-                q.drawImage(a.lit, -a.ox + s * k * 3, -a.oy + s * k * 4);
-                q.drawImage(a.img, -a.ox + s * k * 3, -a.oy + s * k * 4);
-                q.restore();
-            }
-
-            q.restore();
-
-            const f = clamp(B.cut.t / .07, 0, 1), e = clamp((1.02 - B.cut.t) / .5, 0, 1);
-
-            for(let x = -20; x < w * f + 20; x += 2){
-                const u = Math.abs(x - w / 2) / (w / 2), ww = (1 - u * u) * 5 * e + .5;
-
-                px(q, x, hy - (x - hx) * .17 - ww / 2, 2, ww, "#ffffff");
-            }
-
-            drawKnight(q);
-
-            return;
-        }
-
         q.save();
 
         if(B.shake > 0)q.translate(Math.round(Math.sin(t * 73) * B.shake * 4), Math.round(Math.sin(t * 59) * B.shake * 3));
@@ -1572,6 +1805,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         drawMarks(q, w, h);
         drawBeam(q, w, h);
+        for(const v of B.rays)drawRay(q, v);
 
         for(const o of B.roots){
             if(o.t < o.warn){
@@ -1599,26 +1833,8 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             q.restore();
         }
 
-        /* освобождённое Солнце */
-        if(B.free){
-            const [hx, hy] = c0.core, k = clamp(B.dawn, 0, 1), r = 10 + k * 34, y = mix(hy, 74, soft(k));
-
-            c0.heart = Math.max(0, 1 - k * 5);
-            glow(q, hx, y, r * 5, "#ffb84a", .9);
-            glow(q, hx, y, r * 2.6, "#fff0b0", .9);
-
-            for(let i = 0; i < 24; i++){
-                const a = i / 24 * TAU + t * .25, l = r + 8 + (i % 2) * 12 * k + Math.sin(t * 3 + i) * 3;
-
-                for(let v = r + 3; v < l; v += 2)px(q, hx + Math.cos(a) * v, y + Math.sin(a) * v, 2, 2, "#ffe08a");
-            }
-
-            disc(q, hx, y, r, "#ffd45a");
-            disc(q, hx - r * .08, y - r * .08, r * .86, "#ffec9a");
-            disc(q, hx - r * .18, y - r * .2, r * .56, "#fffbe0");
-        }
-
         drawKnight(q);
+        if(B.above)B.above(q);
         drawShots(q);
 
         for(const m of B.motes){
@@ -1658,15 +1874,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         hud(q, w, h);
         drawTitle(q, w, h);
-
-        if(B.prompt){
-            const s = 1 + Math.sin(t * 9) * .04, y = h - 58;
-
-            q.globalAlpha = .7;
-            px(q, w / 2 - 96, y - 14, 192, 28, "#07040f");
-            q.globalAlpha = 1;
-            text(q, "ЛКМ — ПОСЛЕДНИЙ УДАР", w / 2, y, Math.round(13 * s), Math.floor(t * 9) % 2 ? "#ffffff" : "#ffe08a");
-        }
 
         if(B.over === "fall"){
             const k = soft((B.fallT - .5) / .9);
@@ -1727,7 +1934,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             return true;
         }
 
-        if(B.prompt && (code === "Mouse0" || code === "Space" || code === "Enter" || code === "KeyF"))B.go = true;
         if(code === "Space" || code === "ShiftLeft")B.p.dashAsk = .16;
         if(code === "KeyR" || code === "KeyE")nova();
 
@@ -1747,7 +1953,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             c:new Col.Colossus(w, h),
             p:{x:w / 2, y:h - 60, vx:0, vy:0, hp:o.hearts, max:o.hearts, inv:1.5, dash:0, dashCD:0, dashAsk:0, dashA:0, aim:-1.57, cut:0, wave:0, ult:0, swing:0, swingA:0, count:0, wings:1, flap:0, body},
             hp:1, shown:1, lag:0, phase:0, tone:0, move:0, think:null, also:null, second:null,
-            shots:[], marks:[], roots:[], waves:[], parts:[], rings:[], chunks:[], motes:[], beam:null,
+            shots:[], marks:[], rays:[], roots:[], waves:[], parts:[], rings:[], chunks:[], motes:[], beam:null,
             jawTo:0, fireTo:0, cageTo:0, stare:0, track:16,
             shake:0, red:0, white:1, stop:0, slow:0, dawn:0, dawnTo:0,
             title:{t:0, max:3.2, a:"ПОЖИРАТЕЛЬ ЗВЁЗД", b:"истинный облик"}, hint:9,
@@ -1762,16 +1968,20 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         }
 
         B.think = run(brain());
+        T.music = "final";
 
         return B;
     }
 
     window.ArtsBackSkyBattle = {
-        version:"0.24",
-        create, update, draw, key, backdrop, front, text,
-        end(){ B = null; },
+        version:"0.27",
+        create, update, draw, key, backdrop, front, text, spark, ring, shakeBy, move, take, give, handAt, ray, drawRay, socket, snd, shoot, debris:shootDebris,
+        end(){
+            B = null;
+            T.music = "";
+        },
         get state(){ return B; },
-        attacks:{slam, sweep, clap, fingers, rings, beam, rain, roots, grab, sun},
+        attacks:{slam, sweep, clap, fingers, rings, beam, rain, roots, grab, sun, jab, flurry, lasers, lattice},
         run
     };
 })();

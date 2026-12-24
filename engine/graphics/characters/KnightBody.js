@@ -42,31 +42,93 @@ const STAR = material(["#ffb53e", "#ffe36e", "#ffffff"], {glow:true});
 const MIST = material(["#9fb4d6", "#e6eefb"], {glow:true});
 const TEAR = material(["#2a78d8", "#3fa2f4", "#7fd0ff"], {glow:true});
 
-/* ---------- шлем: ручной пиксель-арт, прорезь сдвинута по взгляду ---------- */
+/* ---------- шлем: лист 26×24, вдвое плотнее координат модели ----------
+   Купол с гребнем, золотой налобник на заклёпках, забрало с прорезью,
+   нащёчники с отверстиями для дыхания. Свет слева-сверху, поворот на 3/4. */
+const HELM_W = 26, HELM_H = 24;
+const [HELMET, INKS] = (() => {
+    const rows = [], inks = {}, seen = new Map();
+    let code = 0x4e00;
 
-const HELMET = [
-    "....44333....",
-    "..344544332..",
-    ".34555443321.",
-    ".35554433221.",
-    "3444433332211",
-    "33GGGGGGGGG11",
-    "321bbbbbbbbb1",
-    "321bbbbbbbbb1",
-    "321bbbbbbbbb1",
-    "2211bbbbbbb11",
-    ".2212332221..",
-    "...2233221..."
-];
+    const put = (m, v) => {
+        const k = clamp(Math.round(v * 24), 0, 23), id = (m === GOLD ? "g" : m === VOID ? "v" : "s") + k;
 
-const INKS = {
-    "1":[STEEL, .1], "2":[STEEL, .3], "3":[STEEL, .5], "4":[STEEL, .7], "5":[STEEL, .95],
-    "G":[GOLD, .52], "b":[VOID, .6]
-};
+        if(!seen.has(id)){
+            const ch = String.fromCharCode(code++);
+
+            seen.set(id, ch);
+            inks[ch] = [m, k / 24 + .02];
+        }
+
+        return seen.get(id);
+    };
+
+    for(let v = 0; v < HELM_H; v++){
+        let row = "";
+
+        for(let u = 0; u < HELM_W; u++){
+            const half = v < 11 ? 13 * Math.sqrt(Math.max(0, 1 - Math.pow((10.6 - v) / 11.4, 2))) : v < 18 ? 13 : 13 - (v - 17) * 1.25;
+            const x = u + .5 - HELM_W / 2;
+
+            if(Math.abs(x) > half){ row += "."; continue; }
+
+            const nx = x / half, ny = (v - 10) / 12;
+            let tone = .47 - nx * .26 - ny * .2 + ((u + v) & 1) * .03;
+
+            /* блик на куполе и холодный отсвет по правому краю */
+            tone += .34 * Math.exp(-(Math.pow(nx + .4, 2) + Math.pow(ny + .45, 2)) * 15);
+            if(nx > .82)tone += .16;
+
+            /* гребень: светлая грань и тень за ней */
+            if(v < 10){
+                if(u === 14)tone += .3;
+                if(u === 15)tone += .12;
+                if(u === 16)tone -= .16;
+                /* шов пластины */
+                if(u === 7 + Math.round((10 - v) * .28) && v > 3)tone -= .2;
+            }
+
+            const gap = v >= 13 && v <= 18 && u >= 5 && u <= 23 || v === 19 && u >= 6 && u <= 22 || v === 20 && u >= 8 && u <= 20;
+
+            if(v >= 10 && v <= 12 && u > 0 && u < 25){
+                const nail = (u === 4 || u === 10 || u === 17 || u === 22) && v === 11;
+
+                row += put(GOLD, nail ? .98 : (v === 10 ? .74 : v === 11 ? .52 : .16) - nx * .16);
+                continue;
+            }
+
+            if(gap){
+                row += put(VOID, v === 13 || u === 5 ? .1 : .7);
+                continue;
+            }
+
+            /* кромка прорези: сверху тень, снизу свет */
+            if(u === 4 && v >= 13 && v <= 19)tone -= .26;
+            if(v === 21 && u >= 7 && u <= 21 || v === 20 && (u === 7 || u === 21) || v === 19 && (u === 5 || u === 23))tone += .26;
+
+            /* шарнир забрала */
+            if(u >= 1 && u <= 3 && v >= 14 && v <= 16){
+                row += put(GOLD, u === 2 && v === 15 ? .16 : u === 1 || v === 14 ? .8 : .45);
+                continue;
+            }
+
+            /* отверстия для дыхания */
+            if((v === 22 || v === 23) && (u === 11 || u === 13 || u === 15 || u === 17))tone = .04;
+
+            row += put(STEEL, clamp(tone, .03, .99));
+        }
+
+        rows.push(row);
+    }
+
+    return [rows, inks];
+})();
 
 /* ---------- мечи ---------- */
 
 const metal = ramp => material(ramp, {metal:true});
+
+const RAGE = metal(["#7a0c2a", "#ff3b3b", "#ff8a4a", "#ffd27a", "#fff6d8"]);
 
 const SWORDS = [
     /* 0 — клинок кузнеца */
@@ -92,8 +154,11 @@ function sword(rig, id, t){
 
     rig.next();
     rig.limb(-3.2, 0, 1, 2.4, 0, 1, LEATHER);
+    /* обмотка рукояти */
+    for(let i = 0; i < 5; i++)rig.hair(-2.7 + i * 1.05, -1, -2.1 + i * 1.05, 1, LEATHER, i % 2 ? .02 : .1);
     rig.next();
-    rig.ball(-4, 0, 1.4, 1.4, GOLD);
+    rig.ball(-4, 0, 1.5, 1.5, GOLD);
+    rig.pip(-4.2, -.2, w.jewel, .1, 2);
 
     rig.next();
 
@@ -113,8 +178,13 @@ function sword(rig, id, t){
         rig.poly([3.5, -h, L - 2, -h + .3, L + 4, 0, L - 2, h - .3, 3.5, h], B, {v:.55, bevel:1.2, power:.55});
     }
 
-    /* дол и бегущий по клинку блик */
-    rig.line(5, .2, L - 3, .2, B, w.shape === "cleaver" ? .34 : .26);
+    /* дол, светлая кромка и бегущий по клинку блик */
+    rig.hair(5, .1, L - 3, .1, B, w.shape === "cleaver" ? .3 : .16);
+    rig.hair(5, .6, L - 4.5, .6, B, .74);
+    if(!w.shape || w.shape === "sun"){
+        rig.hair(5, -h + .3, L - 1, -h + .55, B, .98);
+        rig.hair(5, h - .4, L - 1, h - .6, B, .1);
+    }
 
     const g = (t * .33) % 1;
 
@@ -127,9 +197,13 @@ function sword(rig, id, t){
     /* гарда и самоцвет */
     rig.next();
     if(w.shape === "sun")rig.poly([1.8, -4.8, 3.6, -5.8, 4.6, -2, 6, 0, 4.6, 2, 3.6, 5.8, 1.8, 4.8, 2.4, 0], GOLD, {v:.62, bevel:1});
-    else rig.poly([2, -4.6, 4.2, -4.9, 4.4, 4.9, 2, 4.6], GOLD, {v:.6, bevel:1});
-    rig.dot(3, 0, w.jewel, .1);
-    rig.dot(3, -1, w.jewel, .9);
+    else{
+        rig.poly([1.9, -4.4, 3.1, -5.4, 4.6, -5, 4.2, -2, 4.7, 0, 4.2, 2, 4.6, 5, 3.1, 5.4, 1.9, 4.4, 2.3, 0], GOLD, {v:.6, bevel:1});
+        rig.hair(2.6, -4.2, 2.8, -1.6, GOLD, .98);
+        rig.hair(3.9, 1.6, 4, 4.2, GOLD, .08);
+    }
+    rig.ball(3.2, 0, 1.15, 1.35, w.jewel);
+    rig.pip(2.9, -.7, WHITE, .95, 1);
 }
 
 /* плоскость взмаха лежит под углом к зрителю: всё, что ниже пояса,
@@ -155,7 +229,7 @@ const TOSS = .16, CATCH = .46, STUCK = .6;
 const PLANTED = {sit:1, warm:1, point:1};
 
 /* за сколько секунд рыцарь входит в позу */
-const ENTER = {sit:.8, warm:.5, kneel:.55, slump:.55, point:.4, reach:.35, flail:.16, triumph:.12, ready:.1};
+const ENTER = {sit:.8, warm:.5, kneel:.55, slump:.55, point:.4, reach:.35, flail:.16, triumph:.12, ready:.1, grip:.3, chop:.03, carry:.4, lift:.2, raise:.35, hide:.2};
 
 /* ---------- удары ----------
    o0 → o1 — дуга клинка относительно прицела; время в секундах */
@@ -176,8 +250,49 @@ const BLANK = {
     ax:-2, ay:0, ar:0, bx:2.2, by:0, br:0,
     nx:6, ny:-6.4, fx:-5.4, fy:-6.2,
     wa:-1.1, two:0,
-    la:-1.5, lb:1.5          /* откуда растут дальняя и ближняя нога */
+    la:-1.5, lb:1.5,         /* откуда растут дальняя и ближняя нога */
+    ext:1                    /* насколько дальняя рука тянется сверх длины */
 };
+
+/* кольцо: [высота, внешний радиус, внутренний, отставание, плотность] */
+const RINGS = [[-11, 42, 13, 0, 1], [-22, 25, 17, 2.1, .7], [-4, 23, 13, 4.2, .75], [0, 15, 8, 1, .5]];
+const abgr = (r, g, b, a) => (a << 24 | b << 16 | g << 8 | r) >>> 0;
+const GALE = [abgr(255, 250, 226, 255), abgr(255, 190, 96, 240), abgr(255, 96, 54, 214), abgr(190, 30, 62, 150)];
+
+/* растр вихря: вдвое плотнее координат игры, чистая функция времени */
+function galePaint(d, W, H, cx, cy, head, power, front, t){
+    d.fill(0);
+
+    const F = .36;
+
+    for(const [z, out, inn, lag, dense] of RINGS){
+        const R = out * power, y0 = cy + z * 2, h0 = head - lag;
+        const top = Math.floor(front ? y0 : y0 - R * 2 * F), bottom = Math.ceil(front ? y0 + R * 2 * F : y0);
+
+        for(let py = Math.max(0, top); py < Math.min(H, bottom); py++)for(let px = Math.floor(cx - R * 2); px < cx + R * 2; px++){
+            const x = (px + .5 - cx) / 2, y = (py + .5 - y0) / 2 / F, r = Math.sqrt(x * x + y * y);
+
+            if(r > R || r < inn)continue;
+
+            let u = (h0 - Math.atan2(y, x)) % TAU;
+
+            if(u < 0)u += TAU;
+
+            u /= 5.1;
+
+            if(u > 1)continue;
+
+            const k = 1 - u, edge = (R - r) / (R - inn);
+            /* струи: у каждого радиуса своя длина следа */
+            const band = Math.floor(r * 1.15), n = Math.sin(band * 12.9898 + lag * 7 + Math.floor(t * 14) * .7) * 43758.5453, j = n - Math.floor(n);
+
+            if(edge > .16 && (j > (k > .94 ? .9 : k * k * (.78 - edge * .5)) * dense || k < .6 && (px + py & 1)))continue;
+            if(edge <= .16 && k < .3 && (px + py & 1))continue;
+
+            d[py * W + px] = edge < .09 && k > .22 ? GALE[0] : edge < .2 && k > .3 ? GALE[1] : k > .8 ? GALE[1] : k > .42 ? GALE[2] : GALE[3];
+        }
+    }
+}
 
 class KnightBody{
 
@@ -799,6 +914,81 @@ class KnightBody{
             return 12;
         }
 
+        if(act === "grip"){
+            /* держит врага за голову, клинок занесён за плечо */
+            const lift = ease.io(part(T, .1, .55)), shake = Math.sin(t * 31) * .12;
+
+            q.hy = -5.7; q.lean = mix(.12, -.1, lift); q.hr = .1;
+            q.ax = -4; q.bx = 3.8; q.ay = q.by = 0;
+            q.fx = 11 + shake; q.fy = -8.6; q.ext = 1.95; q.overhead = true;
+            q.nx = mix(6, -3.4, lift); q.ny = mix(-7, -17.4, lift); q.wa = mix(-.4, -2.62, lift) + shake * .1;
+            q.swift = true;
+            return 20;
+        }
+
+        if(act === "chop"){
+            /* один удар сверху вниз, вес уходит вперёд */
+            const c = ease.out3(part(T, 0, .1));
+
+            q.hy = -5.2; q.lean = mix(-.1, .3, c); q.hr = -.05;
+            q.ax = -5.4; q.ar = .5 * c; q.bx = 4.6; q.ay = q.by = 0;
+            q.fx = 11; q.fy = -9; q.ext = 1.95; q.overhead = true;
+            q.nx = mix(-3.4, 7.6, c); q.ny = mix(-17.4, -6.4, c); q.wa = mix(-2.62, .72, c);
+            q.swift = true;
+            return 70;
+        }
+
+        if(act === "raise"){
+            /* клинок поднят над собеседником, трофей прижат к груди */
+            const u = ease.io(part(T, 0, .7)), w = Math.sin(t * 1.7) * .02;
+
+            q.hy = -6.2; q.lean = mix(.1, -.05, u); q.hr = -.02; q.hdy = -.3 * u;
+            q.ax = -4.6; q.bx = 4.4; q.ay = q.by = 0;
+            q.nx = mix(6, 8.4, u); q.ny = mix(-6, -16.8, u); q.wa = mix(.4, -1.02, u) + w;
+            q.fx = 4.6; q.fy = -9;
+            q.swift = false;
+            return 14;
+        }
+
+        if(act === "hide"){
+            /* отдёрнул трофей к себе */
+            q.hy = -5.6; q.lean = -.12; q.hr = .06; q.fx = 3.6; q.fy = -8.6; q.nx = 3.4; q.ny = -5.6; q.wa = .62; q.ax = -4.2; q.bx = 3.2;
+            q.swift = false;
+            return 18;
+        }
+
+        if(act === "lift"){
+            /* поднимает трофей перед собой */
+            const u = ease.io(part(T, 0, .5));
+
+            q.hy = -5.8; q.lean = mix(.2, -.06, u); q.hr = -.08 * u;
+            q.fx = mix(11, 9.4, u); q.fy = mix(-9, -18.6, u); q.ext = 1.95; q.overhead = true;
+            q.nx = 6.4; q.ny = -5.4; q.wa = .6; q.ax = -4; q.bx = 3.6;
+            q.swift = false;
+            return 22;
+        }
+
+        if(act === "carry"){
+            /* ладонь с ношей перед лицом, меч опущен */
+            const w = Math.sin(t * 1.9) * .35;
+
+            q.fx = 10; q.fy = -9.4 + w; q.ext = 1.85; q.overhead = true; q.nx = 4.6; q.ny = -5.6; q.wa = .42; q.lean = .03; q.hr = .09; q.hdx = .3;
+            q.swift = false;
+            return 12;
+        }
+
+        if(act === "throne"){
+            /* сидит прямо, как правит: меч остриём в пол, вторая рука на подлокотнике */
+            const w = Math.sin(t * 1.5);
+
+            q.hy = -9.4 + w * .12; q.hx = -2; q.lean = -.1 + w * .008; q.hr = .04; q.hdy = w * .2;
+            q.ax = 3.6; q.ay = 0; q.ar = 0; q.bx = 6; q.by = 0; q.br = 0;
+            q.nx = 9.6; q.ny = -13.4 + w * .1; q.wa = PI / 2;
+            q.fx = -6.4; q.fy = -10.6;
+            q.swift = false;
+            return 14;
+        }
+
         if(act === "reach"){
             /* с мечом в руке тянется другой */
             if(M.sword === "none"){ q.nx = 10; q.ny = -10; }
@@ -815,6 +1005,8 @@ class KnightBody{
        ============================================================ */
     update(dt, s){
         this.t += dt;
+        /* юла: полный оборот за седьмую долю секунды */
+        this.top = ((this.top || 0) + dt * (12 + 32 * (s.whirl || 0))) % (TAU * 64);
 
         /* скорость — в сторону взгляда */
         const f = this.f = s.face;
@@ -1132,6 +1324,8 @@ class KnightBody{
        РИСУНОК
        ============================================================ */
     paint(s){
+        if(s.whirl > .5)return this.paintTop(s);
+
         const rig = this.sheet.rig, p = this.p, t = this.t;
         const spin = p.spin ? Math.cos(p.spin * TAU) : 1;
         const face = (Math.abs(this.turn) < .62 ? (this.turn < 0 ? -.62 : .62) : this.turn) * (Math.abs(spin) < .3 ? .3 * (spin < 0 ? -1 : 1) : spin);
@@ -1168,20 +1362,20 @@ class KnightBody{
         /* плащ */
         if(this.capeP){
             rig.next();
+
+            const torn = (u, v) => v > .955 + Math.sin(u * 23) * .035;
+
             rig.mesh(this.capeP, 4, 7, RED, (u, v) =>
-                .62 - v * .24 + Math.sin(u * 7 + t * 2.4 - v * 3) * .13 - (u < .12 ? .16 : 0) + (v > .9 ? -.18 : 0));
+                .62 - v * .22 + Math.sin(u * 7 + t * 2.4 - v * 3) * .13 + Math.sin(u * 19 - v * 5 + t * 1.3) * .07 - (u < .1 ? .18 : 0) - (v > .82 ? .14 : 0), torn);
+            /* золотая кайма по подолу */
+            rig.mesh(this.capeP, 4, 7, GOLD, (u, v) => .5 + Math.sin(u * 13 + t * 2.4) * .22, (u, v) => v < .865 || v > .915);
         }
 
         rig.push(0, p.y - 11, p.rot);
         rig.push(0, 11, 0, p.sx, p.sy);
 
-        const boot = v => r => {
-            r.poly([-1.9, -3, 1.3, -3, 1.6, -2, 3.5, -1.7, 3.8, 0, -2, 0], STEEL, {v, bevel:1});
-            r.line(-1.6, -2.7, .9, -2.7, GOLD, v + .1);
-        };
-
-        X.leg(rig, p.hx + p.la, p.hy + .4, p.ax, p.ay, p.ar, DIM, boot(.24));
-        X.leg(rig, p.hx + p.lb, p.hy + .4, p.bx, p.by, p.br, MAIL, boot(.6));
+        this.leg(rig, p.hx + p.la, p.hy + .4, p.ax, p.ay, p.ar, true);
+        this.leg(rig, p.hx + p.lb, p.hy + .4, p.bx, p.by, p.br, false);
 
         /* корпус: начало координат в тазу, но числа — как у стоящей модели */
         rig.push(p.hx, p.hy, p.lean);
@@ -1190,30 +1384,21 @@ class KnightBody{
         const back = held && Math.cos(p.ww) * side < .12 && Math.sin(p.ww) < .55 && !two;
 
         /* дальняя рука за корпусом, если не занята мечом */
-        const far = () => X.arm(rig, -BONE.shoulder, -9.8, off[0], off[1], DIM, {hand:STEEL, bend:off[0] > 0 ? -1 : 1, lower:STEEL, sleeve:1});
+        const far = () => this.sleeve(rig, -BONE.shoulder, -9.8, off[0], off[1], off[0] > 0 ? -1 : 1, true, p.ext);
 
         if(!two && !p.overhead && off[0] < 3)far();
         if(back)this.blow0(rig, s, hand, side);
 
-        rig.next();
-        rig.poly([-3.8, -11.2, 3.8, -11.2, 4.7, -8.6, 3.9, -4.6, -3.9, -4.6, -4.7, -8.6], STEEL, {v:.5, cyl:[0, 4.8]});
-        rig.next();
-        box(rig, -4, -6.2, 8, 1.5, LEATHER, .52);
-        box(rig, -.6, -6.6, 2, 2.2, GOLD, .7);
-        rig.dot(.2, -9, STEEL, .95);
-
-        /* наплечник дальней стороны и шарф */
-        rig.next();
-        rig.ball(-3.9, -9.9, 2.2, 1.9, STEEL);
-        rig.next();
-        rig.ball(.2, -10.7, 5.4, 1.7, RED);
+        this.torso(rig);
 
         if(two || off[0] >= 3 && !p.overhead)far();
 
         /* голова */
         rig.push(p.hdx + .3, -11 + p.hdy, p.hr);
         rig.next();
-        rig.stamp(HELMET, INKS, 6.5, 12.2);
+        rig.push(0, 0, 0, .5, .5);
+        rig.stamp(HELMET, INKS, HELM_W / 2, 24.4);
+        rig.pop();
         this.eyes(rig, s);
         rig.pop();
 
@@ -1222,9 +1407,8 @@ class KnightBody{
         /* рука с мечом */
         if(held && !back)this.blow0(rig, s, hand, side);
 
-        X.arm(rig, BONE.shoulder - .2, -9.8, hand[0], hand[1], MAIL, {hand:STEEL, lower:STEEL, sleeve:1, bend:hand[0] < 0 ? -1 : 1});
-        rig.next();
-        rig.ball(BONE.shoulder + .3, -10, 2.3, 2, STEEL);
+        this.sleeve(rig, BONE.shoulder - .2, -9.8, hand[0], hand[1], hand[0] < 0 ? -1 : 1, false);
+        this.shoulder(rig, BONE.shoulder + .3, -10, STEEL);
 
         rig.pop();
         rig.pop();
@@ -1236,10 +1420,28 @@ class KnightBody{
         /* плюмаж — в координатах корня, как и плащ */
         if(this.crestP){
             rig.next();
-            rig.tube(Array.from(this.crestP), 1.9, 1.1, PLUME);
+            const f = this.crestP, n = f.length / 2;
+
+            /* бородки пера: короткие пряди по нижней стороне */
+            for(let i = 1; i < n; i++){
+                const x = f[i * 2], y = f[i * 2 + 1], dx = x - f[i * 2 - 2], dy = y - f[i * 2 - 1], d = Math.hypot(dx, dy) || 1;
+
+                rig.limb(x, y, 1.1, x + dx / d * 1.5 + dy / d * -1.5, y + dy / d * 1.5 + dx / d * 1.5 * -Math.sign(dx || 1) + .7, .35, PLUME);
+            }
+
+            rig.tube(Array.from(f), 2, 1.1, PLUME);
+
+            for(let i = 1; i < n; i++){
+                const a = i * 2 - 2, b = i * 2;
+
+                rig.hair(f[a], f[a + 1] - 1.1, f[b], f[b + 1] - .8, PLUME, .98);
+                rig.hair(f[a], f[a + 1] + .2, f[b], f[b + 1] + .3, PLUME, .14);
+            }
+
             rig.next();
             const c0 = this.crown(-.2, -12.3);
-            rig.ball(c0[0], c0[1], 1.5, 1.1, GOLD);
+            rig.ball(c0[0], c0[1], 1.6, 1.2, GOLD);
+            rig.pip(c0[0] - .6, c0[1] - .5, GOLD, .99, 2);
         }
 
         this.extras(rig, s);
@@ -1254,6 +1456,221 @@ class KnightBody{
         }
     }
 
+    /* нога: кольчуга, наколенник, понож и пластинчатый сапог */
+    leg(rig, hx, hy, fx, fy, fr, far){
+        const steel = far ? DIM : STEEL, v = far ? .42 : .6;
+        const j = R.ik(hx, hy, fx, fy - 1.6, BONE.thigh, BONE.shin, -1);
+
+        rig.next();
+        rig.limb(hx, hy, 1.8, j[0], j[1], 1.5, far ? DIM : MAIL);
+        rig.next();
+        rig.limb(j[0], j[1], 1.5, j[2], j[3], 1.35, steel);
+        rig.hair(j[0] + .7, j[1] + .3, j[2] + .6, j[3], steel, far ? .7 : .96);
+        rig.next();
+        rig.ball(j[0] + .2, j[1], 1.35, 1.25, steel);
+        rig.pip(j[0] + .2, j[1] - .3, GOLD, far ? .3 : .75, 1);
+
+        rig.push(j[2], j[3] + 1.6, fr);
+        rig.next();
+        rig.poly([-1.9, -2.9, 1.3, -2.9, 1.7, -2.1, 3.3, -1.7, 4, -.7, 3.9, 0, -2, 0], steel, {v, bevel:.8});
+        /* сочленения сапога и подошва */
+        rig.hair(1, -2.2, .7, -.5, steel, far ? .05 : .2);
+        rig.hair(2.3, -1.9, 2.1, -.5, steel, far ? .05 : .2);
+        rig.hair(-1.9, -.3, 3.7, -.3, steel, .04);
+        rig.poly([-2, -3.3, 1.4, -3.3, 1.5, -2.6, -2.1, -2.6], GOLD, {v:far ? .28 : .62});
+        rig.pop();
+    }
+
+    /* рука: кольчужный рукав, налокотник, наруч с каймой и латная перчатка */
+    sleeve(rig, sx, sy, tx, ty, bend, far, ext){
+        const steel = far ? DIM : STEEL;
+        const j = X.arm(rig, sx, sy, tx, ty, far ? DIM : MAIL, {hand:STEEL, lower:steel, sleeve:1, bend, upper:X.BONE.upper * (ext || 1), fore:X.BONE.fore * (ext || 1)});
+        const dx = j[2] - j[0], dy = j[3] - j[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+
+        rig.next();
+        rig.ball(j[0], j[1], 1.3, 1.3, steel);
+        rig.pip(j[0] - .3, j[1] - .4, steel, .98, 1);
+        /* кайма наруча у запястья и пальцы перчатки */
+        rig.next();
+        rig.line(j[2] - ux * 1.7 - uy * 1.3, j[3] - uy * 1.7 + ux * 1.3, j[2] - ux * 1.7 + uy * 1.3, j[3] - uy * 1.7 - ux * 1.3, GOLD, far ? .3 : .62);
+        for(const o of [-.55, .45])rig.hair(j[2] + ux * .2 - uy * o, j[3] + uy * .2 + ux * o, j[2] + ux * 1.4 - uy * o, j[3] + uy * 1.4 + ux * o, STEEL, .16);
+    }
+
+    /* наплечник из двух пластин с золотой кромкой */
+    shoulder(rig, x, y, steel){
+        rig.next();
+        rig.ball(x + .2, y + 1.2, 2.1, 1.5, steel);
+        rig.next();
+        rig.ball(x, y, 2.5, 2, steel);
+        for(let i = 0; i < 7; i++){
+            const a = .25 + i / 6 * 2.6;
+
+            rig.pip(x + Math.cos(a) * 2.2, y + Math.sin(a) * 1.7, steel === DIM ? steel : GOLD, .62 - i * .05, 1);
+        }
+        rig.pip(x - .7, y - .8, steel, .99, 2);
+    }
+
+    /* кираса, пояс, набедренные пластины, шарф */
+    torso(rig){
+        rig.next();
+        rig.poly([-3.7, -7.4, 3.7, -7.4, 4, -4.6, -4, -4.6], MAIL, {v:.45, cyl:[0, 4.6]});
+
+        /* набедренники под поясом */
+        for(const [x, w, v] of [[-4.1, 2.6, .34], [1.5, 2.7, .44], [-1.6, 3.2, .56]]){
+            rig.next();
+            rig.poly([x, -5.2, x + w, -5.2, x + w + .15, -3.7, x + w / 2, -2.9, x - .15, -3.7], STEEL, {v, bevel:.6});
+            rig.hair(x + .1, -3.7, x + w / 2, -3.1, STEEL, .95);
+        }
+
+        /* кираса: грудь выпуклая, гребень посередине, солнце кузнеца */
+        rig.next();
+        rig.poly([-3.8, -11.2, 3.8, -11.2, 4.7, -8.9, 3.9, -6.7, 1.2, -6, -1.4, -6, -3.9, -6.7, -4.7, -8.9], STEEL, {v:.5, cyl:[0, 4.8], bevel:.7, power:.3});
+        rig.hair(.9, -10.8, .9, -6.3, STEEL, .98);
+        rig.hair(1.4, -10.8, 1.4, -6.3, STEEL, .16);
+        rig.hair(-3.7, -7, -1.2, -6.4, GOLD, .66);
+        rig.hair(-1.2, -6.4, 1.2, -6.4, GOLD, .8);
+        rig.hair(1.2, -6.4, 3.8, -7, GOLD, .5);
+        rig.pip(.8, -8.7, GOLD, .9, 2);
+        for(const [x, y] of [[.05, -8.4], [2.05, -8.4], [1.05, -9.4], [1.05, -7.4]])rig.pip(x, y, GOLD, .6, 1);
+        for(const x of [-3.2, -2.1])rig.pip(x, -9.9, STEEL, .06, 1);
+
+        /* пояс, пряжка, подсумок */
+        rig.next();
+        box(rig, -4, -6, 8, 1.4, LEATHER, .52);
+        rig.hair(-3.9, -5.9, 3.9, -5.9, LEATHER, .86);
+        for(const x of [-2.9, -1.9, 2.4, 3.2])rig.pip(x, -5.3, LEATHER, .04, 1);
+        rig.next();
+        box(rig, -.8, -6.4, 2.4, 2.2, GOLD, .7);
+        box(rig, -.2, -5.8, 1.2, 1, LEATHER, .05);
+        rig.pip(-.7, -6.3, GOLD, .99, 1);
+        rig.next();
+        rig.poly([-4.4, -5.4, -2.6, -5.4, -2.5, -3.4, -4.5, -3.4], LEATHER, {v:.62, bevel:.6});
+        rig.hair(-4.3, -4.6, -2.6, -4.6, LEATHER, .1);
+        rig.pip(-3.6, -4.6, GOLD, .8, 1);
+
+        /* наплечник дальней стороны и шарф со складками */
+        this.shoulder(rig, -3.9, -9.9, DIM);
+        rig.next();
+        rig.ball(.2, -10.7, 5.4, 1.8, RED);
+        rig.hair(-4.4, -10.6, 4.6, -10.1, RED, .12);
+        rig.hair(-3.6, -11.3, 3.4, -10.9, RED, .95);
+        rig.hair(-2.4, -9.7, 2, -9.4, RED, .22);
+    }
+
+    /* ---------- ярость: рыцарь-юла ----------
+       Меч вытянут в сторону и описывает круг в плоскости пола. Всё, что
+       указывает от зрителя, рисуется раньше тела, остальное — поверх. */
+    paintTop(s){
+        const rig = this.sheet.rig, t = this.t, a = this.top;
+        const cs = Math.cos(a), sn = Math.sin(a), F = .36;
+        const face = Math.abs(cs) < .45 ? .45 * (cs < 0 ? -1 : 1) : cs;
+        const sway = Math.sin(t * 4.7) * .09, hop = 1.6 + Math.abs(Math.sin(t * 8)) * 1.4;
+        const back = sn < -.25;
+
+        rig.begin(1, 1);
+        rig.push(0, -hop, sway);
+
+        /* клинок и вытянутая рука */
+        const arm = (g, front, armed) => {
+            const x = Math.cos(g), y = Math.sin(g) * F;
+
+            if(y >= 0 !== front)return;
+
+            const sx = x * 3.2, sy = -10 + y * 3, hx = x * 9.6, hy = -10.6 + y * 9;
+
+            if(armed && !front)this.topSword(rig, s, hx, hy, x, y);
+            rig.next();
+            rig.limb(sx, sy, 1.8, (sx + hx) / 2, (sy + hy) / 2, 1.6, MAIL);
+            rig.next();
+            rig.limb((sx + hx) / 2, (sy + hy) / 2, 1.6, hx, hy, 1.5, STEEL);
+            rig.next();
+            rig.ball(hx, hy, 1.7, 1.6, STEEL);
+            if(armed && front)this.topSword(rig, s, hx, hy, x, y);
+            this.shoulder(rig, sx * 1.25, sy - .2, STEEL);
+        };
+
+        /* плащ раскрыт веером и догоняет плечи */
+        const cape = front => {
+            const g0 = a + Math.PI * .86;
+
+            if(Math.sin(g0 - .3) >= 0 !== front)return;
+
+            const P = [];
+
+            for(let j = 0; j < 7; j++)for(let i = 0; i < 4; i++){
+                const v = j / 6, g = g0 + (i - 1.5) * .34 * (1 + v * .5) - v * .8, R = 3 + v * 17;
+
+                P.push(Math.cos(g) * R, -11 + Math.sin(g) * R * F + v * v * 5 + Math.sin(t * 30 + j + i) * v * .8);
+            }
+
+            rig.next();
+            rig.mesh(P, 4, 7, RED, (u, v) => .66 - v * .2 + Math.sin(u * 9 + t * 20) * .14, (u, v) => v > .955 + Math.sin(u * 23) * .035);
+            rig.mesh(P, 4, 7, GOLD, () => .6, (u, v) => v < .865 || v > .915);
+        };
+
+        const plume = front => {
+            const f = [];
+
+            for(let i = 0; i < 6; i++){
+                const g = a + Math.PI - i * .32, R = i * 2.6;
+
+                f.push(Math.cos(g) * R, -24.4 + Math.sin(g) * R * F - Math.sin(i * .7) * 1.6);
+            }
+
+            if(Math.sin(a + Math.PI - .6) >= 0 !== front)return;
+
+            rig.next();
+            rig.tube(f, 2, 1, PLUME);
+            for(let i = 2; i < f.length; i += 2)rig.hair(f[i - 2], f[i - 1] - 1, f[i], f[i + 1] - .7, PLUME, .98);
+        };
+
+        cape(false);
+        plume(false);
+        arm(a, false, true);
+        arm(a + Math.PI, false, false);
+
+        /* корпус поворачивается сужением, ноги — пируэт */
+        rig.push(0, 0, 0, face, 1);
+        this.leg(rig, -1, -5.6, -2.8, -3.2 + Math.sin(a) * .8, .5, true);
+        this.leg(rig, .8, -5.6, .6, hop, .1, false);
+        this.torso(rig);
+        rig.push(.3, -11, 0);
+        rig.next();
+        rig.push(0, 0, 0, .5, .5);
+        rig.stamp(HELMET, INKS, HELM_W / 2, 24.4);
+        rig.pop();
+
+        if(back){
+            /* затылок: забрала не видно */
+            rig.poly([-4.4, -6.8, 5.6, -6.8, 5.9, -2.6, 3.6, -.6, -3.2, -.6, -4.7, -2.6], STEEL, {v:.42, cyl:[0, 6]});
+            rig.hair(.4, -6.6, .4, -1, STEEL, .1);
+        }else{
+            for(const x of [-.6, 3]){
+                rig.next(R.F_FLAT);
+                box(rig, x, -5.4, 2, 3, RAGE, .6);
+                rig.pip(x + .3, -5, WHITE, .95, 2);
+            }
+        }
+
+        rig.pop();
+        rig.pop();
+
+        cape(true);
+        plume(true);
+        rig.next();
+        rig.ball(0, -23.6, 1.6, 1.2, GOLD);
+        arm(a + Math.PI, true, false);
+        arm(a, true, true);
+        rig.pop();
+        rig.glow(Math.cos(a) * 30, -11 + Math.sin(a) * 30 * F - hop, 9, "#ff7a3c", .5);
+    }
+
+    topSword(rig, s, x, y, dx, dy){
+        rig.push(x, y, Math.atan2(dy, dx), Math.max(.4, Math.hypot(dx, dy)), 1);
+        sword(rig, s.sword, this.t);
+        rig.pop();
+    }
+
     /* меч в кулаке: угол — экранный, поэтому разворот корпуса его не сплющивает */
     blow0(rig, s, hand, side){
         const p = this.p, at = rig.at(hand[0], hand[1]);
@@ -1265,7 +1682,7 @@ class KnightBody{
     loose(rig, s, o, held){
         const keep = rig.m;
 
-        rig.m = [1, 0, 0, 1, rig.ox + .5, rig.oy + .5];
+        rig.m = [rig.den, 0, 0, rig.den, rig.ox + .5, rig.oy + .5];
 
         /* всё, что ниже земли, скрыто: клинок действительно в ней */
         if(held ? this.p.stuck : this.prop.k > CATCH){
@@ -1524,7 +1941,11 @@ class KnightBody{
 
         this.sheet.bake(look);
 
-        const x = Math.round(s.x), y = Math.round(s.y);
+        /* полпикселя игры — целый пиксель экрана: движение плавнее и без дрожи */
+        const x = Math.round(s.x * 2) / 2, y = Math.round(s.y * 2) / 2;
+        const top = s.whirl > .06;
+
+        if(top)this.vortex(ctx, x, y, s.whirl, false);
 
         if(!s.aloft && !s.air && !(s.dive && !s.castle)){
             const h = clamp(-(this.p.y) / 14, 0, .7);
@@ -1548,15 +1969,44 @@ class KnightBody{
         ctx.save();
         ctx.imageSmoothingEnabled = false;
 
-        if(s.inv > 0 && !s.block && !(root.ArtsBackTheatre && root.ArtsBackTheatre.active) && Math.floor(this.t * 16) % 2)ctx.globalAlpha *= .72;
+        if(s.inv > 0 && !s.block && !top && !(root.ArtsBackTheatre && root.ArtsBackTheatre.active) && Math.floor(this.t * 16) % 2)ctx.globalAlpha *= .72;
 
         this.sheet.stamp(ctx, x, y);
         ctx.restore();
-        this.smears.draw(ctx, x + s.face * 2, y - 10 + this.p.y);
+        if(top)this.vortex(ctx, x, y, s.whirl, true);
+        else this.smears.draw(ctx, x + s.face * 2, y - 10 + this.p.y);
+    }
+
+    /* вихрь клинка: кольца разной высоты, как у юлы; дальняя половина за телом */
+    vortex(ctx, x, y, power, front){
+        const W = 184, H = 132, cx = W / 2, cy = 104;
+
+        if(!this.gale){
+            const c = document.createElement("canvas");
+
+            c.width = W;
+            c.height = H;
+            this.gale = {c, q:c.getContext("2d"), d:new Uint32Array(W * H), at:-1};
+            this.gale.i = new ImageData(new Uint8ClampedArray(this.gale.d.buffer), W, H);
+        }
+
+        const G = this.gale;
+
+        if(G.at !== this.t || G.front !== front){
+            galePaint(G.d, W, H, cx, cy, this.top, power, front, this.t);
+            G.q.putImageData(G.i, 0, 0);
+            G.at = this.t;
+            G.front = front;
+        }
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(G.c, x - cx / 2, y - cy / 2, W / 2, H / 2);
+        ctx.restore();
     }
 }
 
-root.ArtsBackKnightBody = {KnightBody, sword, SWORDS, BLOWS, WIND, STRIKE, REST, STEEL, GOLD, hero:null, clock:0};
+root.ArtsBackKnightBody = {galePaint, KnightBody, sword, SWORDS, BLOWS, WIND, STRIKE, REST, STEEL, GOLD, hero:null, clock:0};
 
 if(typeof module === "object" && module && module.exports)module.exports = root.ArtsBackKnightBody;
 
@@ -1621,6 +2071,7 @@ function drive(ctx, d, p){
         hurt:p.hurt || 0, inv:d.inv || 0, block:d.block || 0,
         hp:d.hp, max:d.max, sword:d.sword | 0, mood:M,
         idle:p.idle || 0, count:p.attackCount || 0, threat:Boolean(d.threat),
+        whirl:M && M.whirl || (scene ? 0 : root.ArtsBackRage ? root.ArtsBackRage.power : 0),
         scene, castle:Boolean(d.castle), aloft:d.aloft, project:d.project, back:d.back
     };
 

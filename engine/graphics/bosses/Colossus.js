@@ -413,7 +413,7 @@ class Colossus{
                 const a = hash(key.length * 7 + key.charCodeAt(key.length - 1), key.charCodeAt(0));
 
                 d = this.debris[key] = {
-                    x:0, y:0, r:0, wait:a * 1.5,
+                    x:0, y:0, r:0, wait:a * (this.hurry || 1.5),
                     vx:(x - this.x) * .5 + (a - .5) * 40, vy:-30 - a * 50, vr:(a - .5) * 2.4
                 };
             }

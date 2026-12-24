@@ -29,6 +29,8 @@ const LENGTH = {
     /* финал: последний босс не умирает, а падает на колени и раскрывается */
     kneel:1.5,
     burst:1.1,
+    /* 0.27: сердце разбито — падает с неба без сил; стоит, сломленный, на коленях */
+    limp:1, broken:1.2,
 
     /* 0.25, сцена перед боем (Audience): дремлет, прислушивается, поражён,
        говорит, в ярости, набирает воздух, боевой клич */
@@ -38,12 +40,12 @@ const LENGTH = {
 const SCENE = {rest:1, stir:1, shock:1, talk:1, wrath:1, inhale:1, cry:1};
 
 /* эти клипы держат последнюю позу, пока сцена не сменит их сама */
-const HOLD = Object.assign({death:1, kneel:1, burst:1}, SCENE);
+const HOLD = Object.assign({death:1, kneel:1, burst:1, limp:1, broken:1}, SCENE);
 
 /* скорость подтягивания позы к цели, 1/с */
 const RATE = {
     intro:7, idle:9, walk:15, windup:11, strike:38, cast:22, channel:9,
-    rush:26, dodge:26, weak:8, roar:15, death:7, kneel:7, burst:20,
+    rush:26, dodge:26, weak:8, roar:15, death:7, kneel:7, burst:20, limp:9, broken:8,
     rest:6, stir:5, shock:24, talk:10, wrath:17, inhale:6, cry:20
 };
 

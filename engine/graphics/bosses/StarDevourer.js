@@ -178,6 +178,27 @@ function pose(a, E){
         });
     }
 
+    if(a.mode === "limp"){
+        /* летит спиной вниз: руки и щупальца тянет вверх встречным ветром */
+        const s = Math.sin(t * 13);
+
+        Object.assign(p, {
+            x:0, y:-2, lean:.1 + s * .05, head:.5 + s * .06, hx:-24 + s * 2, hy:-56, ha:-1.8, ox:24 - s * 2, oy:-60, oa:-1.3,
+            open:.8, maw:.62, writhe:2.6, spread:.9, heart:.75
+        });
+    }
+
+    if(a.mode === "broken"){
+        /* сил нет: сложился пополам, голова висит у самой земли */
+        const w = E.out(k), pant = Math.sin(t * 2.6) * (a.calm || 0);
+
+        Object.assign(p, {
+            x:-4, y:mix(2, 15, w) + pant * .6, lean:mix(.1, .8, w), head:mix(.4, 1.3, w) + pant * .04 - (a.grip || 0) * .5,
+            hx:mix(-24, 20, w), hy:mix(-40, -3, w), ha:1.5, ox:mix(24, -16, w), oy:mix(-40, -4, w), oa:1.6,
+            open:.7, maw:.6, writhe:.3, spread:.8, heart:.8
+        });
+    }
+
     p.lean -= a.flinch * .1;
     p.head += a.flinch * .16;
 
@@ -444,7 +465,11 @@ function planets(rig, a, p, b, front){
 
         if((z > 0) !== front)continue;
 
-        const pull = a.mode === "death" || a.mode === "burst" ? 1 - a.k : 1;
+        const pull = a.mode === "death" || a.mode === "burst" || a.mode === "limp" ? 1 - a.k : 1;
+
+        /* планеты разлетелись вместе с сердцем */
+        if(a.mode === "broken")continue;
+
         const x = b.px + Math.cos(g) * (31 + i * 4) * pull;
         const y = b.py - 15 + z * 9 * pull + Math.cos(g) * -5;
         const r = [3.2, 2.5, 2][i] * (1 + z * .15);
@@ -481,12 +506,61 @@ function planets(rig, a, p, b, front){
     }
 }
 
+/* голова отдельно: в сцене казни она остаётся в руке рыцаря */
+function head(rig, a, p, nx, ny, ang){
+    rig.push(nx, ny, ang);
+
+    /* рога держат звезду */
+    rig.next();
+    rig.tube([4, -11, 11, -14, 15.5, -20, 15, -27, 10.5, -31.5, 6, -32], 2.8, .5, HORN);
+    rig.next();
+    rig.tube([-4, -11, -11, -14, -15.5, -20, -15, -27, -10.5, -31.5, -6, -32], 3.1, .5, HORN);
+
+    for(const q of [-1, 1]){
+        rig.line(q * 9, -15, q * 10, -11, GOLD, .75);
+        rig.line(q * 14, -21, q * 17, -20, GOLD, .75);
+        rig.next();
+        rig.tube([q * 14.5, -22, q * 19, -25, q * 20, -30], 1.6, .4, HORN);
+    }
+
+    /* отсечённая голова гаснет: off 0..1 */
+    const live = 1 - (a.off || 0);
+    const beat = Math.sin(a.t * 2.6) * live;
+    const sr = (2.6 + beat * .4 + a.power * 2.2) * live;
+
+    if(live > .05){
+        const ray = (sr + 3 + beat * 1.2 + a.power * 4) * live;
+
+        rig.next(R.F_FLAT);
+        rig.ball(0, -25, sr, sr, VIOLET);
+        rig.dot(-1, -26, VIOLET, 1, 2);
+        rig.line(-ray, -25, ray, -25, VIOLET, .72);
+        rig.line(0, -25 - ray, 0, -25 + ray, VIOLET, .72);
+        rig.glow(0, -25, 17 + a.power * 14, "#d98aff", (.5 + a.power * .4) * live);
+    }
+
+    rig.next();
+    MAP.e = live < .4 ? [HOLE, .1] : [VIOLET, .5 + a.power * .4 + a.fury * .12];
+    MAP.E = live < .15 ? [HOLE, .1] : [VIOLET, .98 * live];
+    MAP.v = live < .4 ? [BONE, .3] : [VIOLET, .3 + a.power * .4];
+    MAP.V = live < .3 ? [BONE, .2] : [VIOLET, .8 + beat * .15];
+    rig.stamp(SKULL, MAP, 7, 13);
+    rig.glow(0, -5, 12 + a.power * 7, "#d98aff", (.34 + a.power * .4) * live);
+    rig.pop();
+}
+
 function draw(rig, a, p, E){
     clock = a.t;
     storm = a.power * .5 + a.fury * .25;
 
     const b = bones(p), s = a.sim;
     const ang = p.lean + p.head;
+
+    if(a.part === "head"){
+        head(rig, a, p, 0, 0, 0);
+
+        return;
+    }
 
     planets(rig, a, p, b, false);
 
@@ -553,43 +627,20 @@ function draw(rig, a, p, E){
 
     hand(rig, a, p.ox, p.oy, p.oa, p.open, -.06, -1);
 
-    /* голова */
-    rig.push(b.neck[0], b.neck[1], ang);
+    if(a.part !== "body")head(rig, a, p, b.neck[0], b.neck[1], ang);
+    else{
+        /* срез шеи: из него утекает ночь */
+        rig.next(R.F_FLAT);
 
-    /* рога держат звезду */
-    rig.next();
-    rig.tube([4, -11, 11, -14, 15.5, -20, 15, -27, 10.5, -31.5, 6, -32], 2.8, .5, HORN);
-    rig.next();
-    rig.tube([-4, -11, -11, -14, -15.5, -20, -15, -27, -10.5, -31.5, -6, -32], 3.1, .5, HORN);
+        for(let i = 0; i < 14; i++){
+            const k = (a.t * .9 + hash(i, 61)) % 1;
 
-    for(const q of [-1, 1]){
-        rig.line(q * 9, -15, q * 10, -11, GOLD, .75);
-        rig.line(q * 14, -21, q * 17, -20, GOLD, .75);
-        rig.next();
-        rig.tube([q * 14.5, -22, q * 19, -25, q * 20, -30], 1.6, .4, HORN);
+            rig.alpha = 1 - k;
+            rig.dot(b.neck[0] + (hash(i, 62) - .5) * 9 + Math.sin(k * 5 + i) * 3, b.neck[1] - 2 - k * 24, i % 3 ? VIOLET : DISC, .6, i % 4 ? 1 : 2);
+        }
+
+        rig.alpha = 1;
     }
-
-    const beat = Math.sin(a.t * 2.6);
-    const sr = 2.6 + beat * .4 + a.power * 2.2;
-
-    rig.next(R.F_FLAT);
-    rig.ball(0, -25, sr, sr, VIOLET);
-    rig.dot(-1, -26, VIOLET, 1, 2);
-
-    const ray = sr + 3 + beat * 1.2 + a.power * 4;
-
-    rig.line(-ray, -25, ray, -25, VIOLET, .72);
-    rig.line(0, -25 - ray, 0, -25 + ray, VIOLET, .72);
-    rig.glow(0, -25, 17 + a.power * 14, "#d98aff", .5 + a.power * .4);
-
-    rig.next();
-    MAP.e = [VIOLET, .5 + a.power * .4 + a.fury * .12];
-    MAP.E = [VIOLET, .98];
-    MAP.v = [VIOLET, .3 + a.power * .4];
-    MAP.V = [VIOLET, .8 + beat * .15];
-    rig.stamp(SKULL, MAP, 7, 13);
-    rig.glow(0, -5, 12 + a.power * 7, "#d98aff", .34 + a.power * .4);
-    rig.pop();
 
     swoosh(rig, a, VIOLET);
     hand(rig, a, p.hx, p.hy, p.ha, p.open, 0, 1);

@@ -3122,6 +3122,12 @@ let VW=512;
 let VH=288;
 let scale=1;
 
+/* 0.27: плотность холста. Координаты игры прежние, а пикселей на каждую
+   сторону вдвое больше — персонажи рисуются подробнее мира */
+const HD=2;
+
+window.ArtsBackDensity=HD;
+
 function resize(){
     const aspect=innerWidth/innerHeight;
 
@@ -3133,10 +3139,12 @@ function resize(){
         VH=Math.round(VW/aspect);
     }
 
-    canvas.width=VW;
-    canvas.height=VH;
+    canvas.width=VW*HD;
+    canvas.height=VH*HD;
 
     scale=innerWidth/VW;
+
+    c.setTransform(HD,0,0,HD,0,0);
 
     c.imageSmoothingEnabled=false;
 }
@@ -5242,7 +5250,7 @@ function updatePlayer(dt){
         z.type==="ice"&&distance(z,player)<z.r
     );
 
-    let moveSpeed=player.speed+stat(2)*3;
+    let moveSpeed=(player.speed+stat(2)*3)*(window.ArtsBackRage?.speed||1);
 
     let wantedX=len?dx/len*moveSpeed:0;
     let wantedY=len?dy/len*moveSpeed:0;
@@ -17428,7 +17436,7 @@ function updateHero07(dt){
 
     executeJump07();
 
-    let speed=151+stat(2)*3;
+    let speed=(151+stat(2)*3)*(window.ArtsBackRage?.speed||1);
     let accel=grounded07?20:10;
 
     if(
@@ -21143,7 +21151,12 @@ function enterHall08(
 
         challengeTime=data.challengeTime??44;
 
-    }else{
+    }
+
+    /* зал впервые — или рыцарь пал, и его стражи встали снова (Fate) */
+    if(!data.visited||data.risen027){
+
+        delete data.risen027;
 
         if(sealRoom08(id)){
 
@@ -24143,7 +24156,7 @@ physics07=function(a,dt,isPlayer=false){
             (keys.KeyA?1:0);
 
         const maxSpeed=
-            151+stat(2)*3;
+            (151+stat(2)*3)*(window.ArtsBackRage?.speed||1);
 
         let desired=dir*maxSpeed;
 

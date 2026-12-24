@@ -178,10 +178,46 @@
         q.restore();
     }
 
+    /* ---------- голос и вес босса ---------- */
+
+    const SB = (n, o) => { if(window.ArtsBackSound)window.ArtsBackSound.play(n, o); };
+    /* чем бьёт каждый: металл, гниль, огонь, лёд, звёзды */
+    const VOICE = [["clang", .9, .5], ["goo", .8, .8], ["fire", .8, .9], ["ice", .8, .6], ["cast", .7, .6]];
+
+    function speak(s, a, e){
+        const actor = a.actor, id = a.id, V = VOICE[id];
+
+        if(actor.warn > 0 && !(s.warn > 0)){
+            SB("growl" + id, {vol:.62, gap:.7, spread:.2});
+            SB("charge", {vol:.28, rate:1.35, gap:.5});
+        }
+
+        s.warn = actor.warn;
+
+        if(actor.clip !== s.clip){
+            if(actor.clip === "strike")SB("heavy", {vol:.72, rate:.8 + id * .04});
+            else if(actor.clip === "cast"){ SB("cast", {vol:.45, rate:.8}); SB(V[0], {vol:.4 * V[1]}); }
+            else if(actor.clip === "roar"){ SB("roar" + id, {vol:1.2, gap:.4, spread:.03}); SB("charge", {vol:.4}); }
+            else if(actor.clip === "dodge")SB("wing", {vol:.6});
+        }
+
+        /* тяжёлые шаги */
+        if(actor.mode === "walk" || actor.mode === "rush"){
+            const n = Math.floor(actor.walk / Math.PI);
+
+            if(n !== s.steps){
+                s.steps = n;
+                SB("step", {vol:.4, gap:.16, rate:id === 3 ? 1.3 : 1});
+            }
+        }
+    }
+
     /* ---------- ход времени ---------- */
 
     function tick(s, a, e, dt, rig){
         const actor = a.actor, TH = THEME[a.id], C = TH.c;
+
+        if(!e.stage023 && dt > 0)speak(s, a, e);
 
         /* начало клипа — событие */
         if(actor.clip !== s.clip){
@@ -196,6 +232,11 @@
 
         if(!s.hit && (actor.clip === "strike" && actor.clipT > .1 || actor.clip === "roar" && actor.clipT > .34 || actor.clip === "cast" && actor.clipT > .2)){
             s.hit = true;
+
+            if(!e.stage023){
+                SB(actor.clip === "roar" ? "quake" : "slam", {vol:actor.clip === "cast" ? .55 : .95, gap:.1});
+                SB(VOICE[a.id][0], {vol:VOICE[a.id][2], rate:VOICE[a.id][1], gap:.1});
+            }
 
             const big = actor.clip === "roar" ? 1.8 : (actor.clip === "strike" ? 1 : .72) * (e.phase === 2 ? 1.2 : 1);
 

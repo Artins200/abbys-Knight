@@ -301,7 +301,7 @@ function front(q, m, p, project){
 
             q.drawImage(art.jaw.img, -art.jaw.ox, 17 + gap - art.jaw.oy);
             q.drawImage(art.top.img, -art.top.ox, -art.top.oy);
-            q.setTransform(1, 0, 0, 1, 0, 0);
+            q.setTransform(HD, 0, 0, HD, 0, 0);
             glow(q, X - 10 * big, Y - 2, 15, "#ff8a3c", .9 * a);
             glow(q, X + 10 * big, Y - 2, 15, "#ff8a3c", .9 * a);
         }
