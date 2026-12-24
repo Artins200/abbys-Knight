@@ -6,7 +6,7 @@
 
    · долго стоит на месте      → садится и кладёт меч рядом, потом дремлет;
    · время от времени          → поправляет съехавший шлем;
-   · увидел огромного босса    → на секунду округляет глаза;
+   · увидел огромного босса    → отпрыгивает, глаза на пол-лица, «!»;
    · легендарная реликвия      → в глазах загораются звёзды;
    · осталось одно сердце      → тяжело дышит;
    · у костра                  → греет ладошки;
@@ -117,7 +117,8 @@
     }
 
     function awe(){
-        look = {eyes:"wide", dur:1.25, wait:.3, t:0, icon:"!"};
+        look = {eyes:"shock", dur:1.45, wait:0, t:0, icon:"!"};
+        shot = {act:"startle", dur:1.25, wait:0, t:0, life:0};
     }
 
     function triumph(){
@@ -157,7 +158,7 @@
 
         /* пока плашка с именем босса закрывает рыцаря, удивляться рано */
         if(!(window.ArtsBackMythic?.banner > .3))for(const e of enemies){
-            if(e.type !== "boss" || e.dead || seen.has(e))continue;
+            if(e.type !== "boss" || e.dead || e.hold025 || seen.has(e))continue;
 
             if(Math.abs(e.x - player.x) < 260 && Math.abs(e.y - player.y) < 230){
                 seen.add(e);
@@ -177,7 +178,7 @@
 
         if(shot){
             if(shot.wait > 0)shot.wait -= dt;
-            else if(active && !(shot.act === "triumph" && shot.t < .5)){
+            else if(active && !(shot.act === "triumph" && shot.t < .5) && !(shot.act === "startle" && shot.t < .6)){
                 /* победный жест подождёт, пока игрок остановится */
                 shot.life -= dt;
 
@@ -207,13 +208,15 @@
             }
         }
 
+        if(want === "startle" && M.act !== want)M.k = 0;
+
         if(M.act !== want && M.k > 0){
             /* из позы выходит быстро, чтобы не мешать управлению */
             M.k = Math.max(0, M.k - dt * (active ? 9 : 4.5));
         }else if(M.act !== want){
             M.act = want;
             M.t = 0;
-            M.k = want === "helmet" ? 1 : 0;
+            M.k = want === "helmet" || want === "startle" ? 1 : 0;
             M.face = 0;
 
             if(want === "warm" || want === "sit")M.face = Math.cos(player.angle || 0) >= 0 ? 1 : -1;
@@ -399,6 +402,7 @@
                 vx:0, vy:0, sword:this.sword, quality:3,
                 jumping:false, jump:0, jumpT:0, jumpZ:0,
                 airT:0, landT:0, aloft:Boolean(this.aloft),
+                scene:this, air:Boolean(this.air), dashX:1,
                 mood:this.mood, project
             };
 
@@ -414,6 +418,10 @@
         tick:feel,
         reset,
         stars, awe, triumph,
+        /* для сцен с настоящим рыцарем: жест и выражение по команде */
+        act(name, dur){ shot = name ? {act:name, dur:dur || 1.5, wait:0, t:0, life:0} : null; },
+        eyes(name, dur, icon){ look = name ? {eyes:name, dur:dur || 1.5, wait:0, t:0, icon:icon || ""} : null; },
+        met(e){ seen.add(e); },
         sit(){ calmT = SIT_AFTER; },
         helmet(){ helmetIn = 0; },
         Puppet

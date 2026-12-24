@@ -190,7 +190,11 @@
             }else if(e.direction07)face = e.direction07;
         }
 
+        /* в сцене сторону и скорость разворота задаёт сценарий */
+        if(e.face025)face = e.face025;
+
         actor.update(dt, {
+            turnRate:e.turn025 || 0,
             x:e.x,
             y:e.y,
             face,
@@ -234,14 +238,18 @@
         rig.finish(look);
         paint.putImageData(frame, 0, 0);
 
-        const px = Math.round(x), py = Math.round(y);
+        const px = Math.round(x), up = Math.round(Number(e.z025) || 0);
+        let py = Math.round(y);
         const fade = 1 - (look.melt || 0) * .95;
 
         if(fade > .05){
-            const lift = a.body.air ? R.clamp(-(actor.pose.y || 0) / 24, 0, .5) : 0;
+            const lift = up ? R.clamp(up / 90, 0, 1) : a.body.air ? R.clamp(-(actor.pose.y || 0) / 24, 0, .5) : 0;
 
             shade(px, py + 1, Math.round(a.body.shadow * (1 - lift * .4)), (.46 - lift * .3) * fade);
         }
+
+        /* прыжок: тело летит, тень остаётся на полу */
+        py -= up;
 
         const aura = window.ArtsBackBossAura;
 

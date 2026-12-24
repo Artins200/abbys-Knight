@@ -443,9 +443,18 @@
                 ["StarDevourer", "engine/graphics/bosses/StarDevourer.js"],
                 ["BossStage", "engine/graphics/bosses/BossStage.js"],
 
+                /* 0.25: общий скелет маленьких персонажей и новый рыцарь */
+                ["Chibi", "engine/graphics/characters/Chibi.js"],
+                ["KnightBody", "engine/graphics/characters/KnightBody.js"],
+                ["Mobs", "engine/graphics/characters/Mobs.js"],
+                ["MobStage", "engine/graphics/characters/MobStage.js"],
+                ["Valor", "engine/combat/Valor.js"],
+                ["Menace", "engine/combat/Menace.js"],
+
                 /* 0.24: характер рыцаря, мифики, вступление и финал */
                 ["KnightMood", "engine/animation/KnightMood.js"],
                 ["Theatre", "engine/story/Theatre.js"],
+                ["Audience", "engine/story/Audience.js"],
                 ["Blacksmith", "engine/story/Blacksmith.js"],
                 ["StoryIntro", "engine/story/StoryIntro.js"],
                 ["Colossus", "engine/graphics/bosses/Colossus.js"],
@@ -454,7 +463,8 @@
                 ["MythicArt", "engine/graphics/effects/MythicArt.js"],
                 ["FallenCastle", "engine/story/FallenCastle.js"],
                 ["SkyBattle", "engine/story/SkyBattle.js"],
-                ["Finale", "engine/story/Finale.js"]
+                ["Finale", "engine/story/Finale.js"],
+                ["Fate", "engine/story/Fate.js"]
             ];
 
             const point019 =

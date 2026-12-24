@@ -23,7 +23,7 @@
 
     const {px, layer, glow, soft, clamp} = T;
     const TAU = Math.PI * 2;
-    const FLOOR = 104, ROOM = 432;
+    const FLOOR = 104, ROOM = 432, SMITH = 334;
 
     const noise = (a, b) => {
         const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -295,38 +295,56 @@
         px(q, x0, y - 10 * (1 - off) - 1, 3, 11 * (1 - off) + 3, "#c8d6e6");
     }
 
-    function drawCounter(q){
-        const x = 298, y = FLOOR;
+    function shade(q, x, y){
+        q.save();
+        q.globalAlpha = .4;
+        px(q, x - 8, y - 1, 16, 2, "#060512");
+        px(q, x - 6, y - 2, 12, 4, "#060512");
+        q.restore();
+    }
 
-        px(q, x, y - 22, 80, 24, "#160c14");
-        for(let i = 0; i < 8; i++){
-            px(q, x + 1 + i * 10, y - 18, 9, 19, i % 2 ? "#74462e" : "#7f4e34");
-            px(q, x + 1 + i * 10, y - 18, 1, 19, "#a26a46");
-            px(q, x + 4 + i * 10, y - 12 + i % 3 * 3, 1, 5, "#54301f");
+    /* верстак у стены: стоит за кузнецом и ростом ему по пояс */
+    function drawCounter(q){
+        const x = 338, y = FLOOR - 3;
+
+        px(q, x, y - 14, 50, 15, "#160c14");
+        for(let i = 0; i < 5; i++){
+            px(q, x + 1 + i * 10, y - 11, 9, 11, i % 2 ? "#5f3826" : "#69402b");
+            px(q, x + 1 + i * 10, y - 11, 1, 11, "#84563a");
+            px(q, x + 4 + i * 10, y - 8 + i % 3 * 2, 1, 4, "#472819");
         }
 
-        px(q, x + 1, y - 9, 78, 2, "#5d6478");
-        px(q, x + 1, y - 9, 78, 1, "#99a4b8");
-        for(let i = 0; i < 6; i++)px(q, x + 6 + i * 14, y - 9, 2, 2, "#e4ecf8");
-        px(q, x - 3, y - 24, 86, 6, "#160c14");
-        px(q, x - 2, y - 23, 84, 4, "#a87448");
-        px(q, x - 2, y - 23, 84, 1, "#dba56c");
+        px(q, x - 3, y - 16, 56, 5, "#160c14");
+        px(q, x - 2, y - 15, 54, 3, "#a87448");
+        px(q, x - 2, y - 15, 54, 1, "#dba56c");
 
-        /* наковальня */
-        px(q, x + 14, y - 32, 21, 4, "#0f1220");
-        px(q, x + 15, y - 31, 19, 2, "#7888a4");
-        px(q, x + 15, y - 31, 19, 1, "#d4e2f0");
-        px(q, x + 11, y - 31, 5, 2, "#66748e");
-        px(q, x + 19, y - 28, 11, 2, "#46526a");
-        px(q, x + 17, y - 26, 15, 3, "#333c52");
-        px(q, x + 17, y - 26, 15, 1, "#66748e");
+        /* склянка, кружка и клещи */
+        bottle(q, x + 40, y - 15, "#4fc4a0", "#d0ffe4", true);
+        px(q, x + 26, y - 21, 6, 6, "#160c14");
+        px(q, x + 27, y - 20, 4, 5, "#a06a42");
+        px(q, x + 27, y - 21, 4, 1, "#fff2d8");
+        px(q, x + 31, y - 19, 2, 3, "#a06a42");
+        px(q, x + 8, y - 17, 9, 1, "#99a4b8");
+        px(q, x + 7, y - 18, 3, 1, "#66748e");
+    }
 
-        /* склянка и кружка */
-        bottle(q, x + 66, y - 23, "#4fc4a0", "#d0ffe4", true);
-        px(q, x + 53, y - 29, 6, 6, "#160c14");
-        px(q, x + 54, y - 28, 4, 5, "#a06a42");
-        px(q, x + 54, y - 29, 4, 1, "#fff2d8");
-        px(q, x + 58, y - 27, 2, 3, "#a06a42");
+    /* наковальня на пне: между кузнецом и гостем, рабочая высота — пояс */
+    function drawAnvil(q){
+        const x = 309, y = FLOOR;
+
+        px(q, x + 2, y - 7, 15, 9, "#160c14");
+        px(q, x + 3, y - 6, 13, 7, "#6b4028");
+        px(q, x + 3, y - 6, 3, 7, "#8f5a36");
+        px(q, x + 3, y - 6, 13, 1, "#c08a54");
+        px(q, x + 9, y - 4, 1, 4, "#4a2a1a");
+        px(q, x + 13, y - 5, 1, 5, "#4a2a1a");
+
+        px(q, x + 4, y - 9, 11, 4, "#0f1220");
+        px(q, x + 5, y - 8, 9, 2, "#46526a");
+        px(q, x - 2, y - 13, 21, 5, "#0f1220");
+        px(q, x + 1, y - 12, 17, 3, "#66748e");
+        px(q, x - 1, y - 12, 3, 2, "#56627c");
+        px(q, x + 1, y - 12, 17, 1, "#d4e2f0");
     }
 
     /* кот на бочке: спит, водит хвостом, один раз открывает глаз */
@@ -525,11 +543,15 @@
             q.restore();
         }
 
-        S.smith.draw(q, 340, FLOOR + 1);
         drawCounter(q);
+        drawAnvil(q);
 
         /* заготовка на наковальне остывает между ударами */
-        if(S.smith.mode === "forge" || S.blade > 0)px(q, 313, FLOOR - 33, 15, 1, S.smith.hit > .4 ? "#fff6c8" : "#ff9a3c");
+        if(S.smith.mode === "forge" || S.blade > 0)px(q, 311, FLOOR - 13, 15, 1, S.smith.hit > .4 ? "#fff6c8" : "#ff9a3c");
+
+        /* одного роста с рыцарем — стоит рядом, а не возвышается над прилавком */
+        shade(q, SMITH, FLOOR + 1);
+        S.smith.draw(q, SMITH, FLOOR + 1);
 
         for(const s of S.sparks){
             q.globalAlpha = clamp(s.life * 3, 0, 1);
@@ -595,9 +617,9 @@
 
         if(k <= 0)return;
 
-        const x = 303 - cam, y = FLOOR - 20 + oy;
+        const x = 301 - cam, y = FLOOR - 9 + oy;
         const drop = Math.min(1, k * 2.2), roll = clamp(k * 2.2 - 1, 0, 1);
-        const h = 25 * drop;
+        const h = 11 * drop;
 
         px(q, x - 1, y - 4, 13, h + 4, "#2a1a1c");
         px(q, x, y - 4, 11, h + 3, "#f2e2ba");
@@ -608,12 +630,12 @@
         const len = roll * 17;
 
         if(roll > 0){
-            px(q, x - len, y + 23, len + 11, 5, "#2a1a1c");
-            px(q, x - len, y + 24, len + 11, 3, "#f2e2ba");
-            for(let i = 0; i < len / 3; i++)px(q, x - len + i * 3 + 2, y + 25, 2, 1, i % 4 === 3 ? "#b8343c" : "#7a6448");
+            px(q, x - len, y + 7, len + 11, 5, "#2a1a1c");
+            px(q, x - len, y + 8, len + 11, 3, "#f2e2ba");
+            for(let i = 0; i < len / 3; i++)px(q, x - len + i * 3 + 2, y + 9, 2, 1, i % 4 === 3 ? "#b8343c" : "#7a6448");
         }
 
-        const ex = x + (roll > 0 ? -len - 1 : 5), ey = y + (roll > 0 ? 24 : h - 2);
+        const ex = x + (roll > 0 ? -len - 1 : 5), ey = y + (roll > 0 ? 8 : h - 2);
 
         px(q, ex - 3, ey - 3, 7, 7, "#2a1a1c");
         px(q, ex - 2, ey - 2, 5, 5, "#fff6d8");
@@ -635,7 +657,7 @@
         if(!past){
             past = {art:layer(118, 52), smith:new Smith()};
             past.smith.set("ask");
-            past.hero = new mood.Puppet(0, 0, {sword:0});
+            past.hero = new mood.Puppet(0, 0, {sword:0, aloft:true});
             past.hero.mood.sword = "none";
             past.hero.eyes("closed");
         }
@@ -669,13 +691,12 @@
 
         /* кузнец с фонарём */
         s.save();
-        s.translate(98 - soft(clamp(S.pastT * .5, 0, 1)) * 8, 50);
-        s.scale(.72, .72);
+        s.translate(92 - soft(clamp(S.pastT * .5, 0, 1)) * 8, 50);
         past.smith.draw(s, 0, 0);
         s.restore();
-        glow(s, 78, 22, 30, "#ffb45a", .38);
-        px(s, 76, 20, 4, 5, "#1a1018");
-        px(s, 77, 21, 2, 3, "#ffe6a0");
+        glow(s, 74, 33, 26, "#ffb45a", .38);
+        px(s, 73, 35, 4, 5, "#1a1018");
+        px(s, 74, 36, 2, 3, "#ffe6a0");
 
         for(let i = 0; i < 46; i++){
             const r = (t * 1.9 + noise(i, 5)) % 1;
@@ -1020,7 +1041,6 @@
         if(S.wave){
             q.save();
             q.translate(x + 44, FLOOR + 1);
-            q.scale(.5, .5);
             S.smith.draw(q, 0, 0);
             q.restore();
         }
@@ -1098,6 +1118,7 @@
         });
         S.lie = false;
         S.rot = 0;
+        h.aloft = false;
         h.act("sit", {k:1});
         h.eyes("wide", "?");
         yield wait(.5);
@@ -1149,10 +1170,7 @@
         smith.set("hello");
         yield talk("О, ты уже проснулся? Ну что, голова не болит?");
         smith.set("lean");
-        h.eyes("wide", "!");
-        h.mood.lookUp = true;
-        fx(620, .16, "square", .014, 980);
-        yield wait(1.5);
+        yield* startle(h, 18);
 
         smith.set("ask");
         yield talk("Полагаю, ты удивлён, да? Уверен, у тебя лишь один вопрос: что ты здесь делаешь?");
@@ -1259,6 +1277,25 @@
 
     /* ---------- эпилог: долг возвращён ---------- */
 
+    /* удивление: резкий отскок назад, глаза на пол-лица, «!» над головой */
+    function* startle(h, back){
+        const from = h.x;
+
+        h.act("startle", {restart:true, k:1});
+        h.eyes("shock", "!");
+        fx(620, .16, "square", .02, 980);
+        fx(1500, .1, "triangle", .016, 2300);
+        S.kick = .8;
+        yield tween(.42, k => { h.x = from - h.face * back * soft(k); });
+        fx(120, .08, "square", .02, 60);
+        yield wait(1.15);
+        h.act("");
+        h.eyes("wide");
+        yield wait(.35);
+        yield tween(.6, k => { h.x = from - h.face * back * (1 - soft(k)); });
+        h.eyes("");
+    }
+
     function* homecoming(){
         const h = S.hero, smith = S.smith;
         const talk = (text, o) => T.say("КУЗНЕЦ", text, o);
@@ -1313,6 +1350,7 @@
         S.billOn = true;
         fx(170, .16, "square", .03, 60);
         yield talk("…А вот за замок кто платить будет?", {pitch:88});
+        h.act("startle", {restart:true, k:1});
         h.eyes("shock", "!");
         S.shock = .001;
         S.billOn = true;
@@ -1346,6 +1384,8 @@
         }
         h.update(dt);
         S.smith.talk = T.line ? (T.line.shown < T.line.text.length ? 1 : 0) : 0;
+        /* провожает рыцаря взглядом */
+        S.smith.face = S.place === "room" && h.x > SMITH + 4 ? 1 : -1;
         S.smith.update(dt);
         S.kick = Math.max(0, S.kick - dt * 3);
         S.rise = Math.min(1, S.rise + dt * (S.place === "road" ? .12 : 0));
@@ -1356,7 +1396,7 @@
             fx(1180, .13, "triangle", .024 * near, 640);
             fx(2300, .06, "square", .006 * near, 1500);
 
-            for(let i = 0; i < 11; i++)S.sparks.push({x:320, y:FLOOR - 32, vx:(noise(S.time, i) - .5) * 110, vy:-30 - noise(i, S.time) * 70, life:.25 + noise(i, 3) * .35});
+            for(let i = 0; i < 11; i++)S.sparks.push({x:SMITH - 14, y:FLOOR - 13, vx:(noise(S.time, i) - .5) * 110, vy:-30 - noise(i, S.time) * 70, life:.25 + noise(i, 3) * .35});
         }
 
         for(const s of S.sparks){

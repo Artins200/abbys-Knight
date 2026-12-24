@@ -5556,8 +5556,9 @@ function updateEnemies(dt){
 
         if(d<e.r+8&&e.type!=="thief"){
             hurt(
+                window.ArtsBackMenace?window.ArtsBackMenace.touch(e):
                 e.type==="boss"||e.elite?2:1,
-                ENEMY[e.type][0]
+                window.ArtsBackMenace?.foe?.(e)||ENEMY[e.type][0]
             );
         }
 
@@ -6621,7 +6622,7 @@ function drawWorld(){
             );
         }
 
-        if(e.type==="slash"){
+        if(e.type==="slash"&&!window.ArtsBackKnightBody){
             let s=project(e.x,e.y,9);
 
             c.translate(s.x,s.y);
@@ -6912,7 +6913,7 @@ function drawHUD(){
         );
     }
 
-    let boss=enemies.find(e=>e.type==="boss");
+    let boss=enemies.find(e=>e.type==="boss"&&!e.hold025);
 
     if(boss){
         hudBox(VW/2-75,10,150,10);
@@ -11468,7 +11469,7 @@ function drawEffects05(){
             }
         }
 
-        if(e.type==="slash"){
+        if(e.type==="slash"&&!window.ArtsBackKnightBody){
             let s=project(e.x,e.y,12);
 
             c.translate(s.x,s.y);
@@ -14417,6 +14418,9 @@ drawRegent05=function(e,x,y){
 ======================================================== */
 
 drawEnemy=function(e){
+    /* 0.25: живые модели; прежний рисунок остаётся запасным */
+    if(window.ArtsBackMobStage?.draw(e))return;
+
     oldEnemy06(e);
 
     if(!e.variant06)return;
@@ -15079,9 +15083,12 @@ createRoom=function(type="battle"){
     if(type==="boss"){
         let b=BOSSES06[biome];
 
-        notice(b.name.toUpperCase(),b.color);
+        /* 0.25: имя босса теперь звучит в сцене встречи (Audience) */
+        if(!window.ArtsBackAudience){
+            notice(b.name.toUpperCase(),b.color);
 
-        sound(105,.6,"sawtooth",.028,52);
+            sound(105,.6,"sawtooth",.028,52);
+        }
     }
 };
 
@@ -15112,7 +15119,7 @@ die=function(){
 drawHUD=function(){
     oldHUD06();
 
-    let b=enemies.find(e=>e.type==="boss"&&!e.dead);
+    let b=enemies.find(e=>e.type==="boss"&&!e.dead&&!e.hold025);
 
     if(b){
         let data=BOSSES06[b.bossID06||0];
@@ -17890,6 +17897,19 @@ function updateMobs07(dt){
                         cooldown=e.phase===2?2.25:3.2;
                     }
 
+                    /* 0.25: у каждой породы свои приёмы (Menace) */
+                    let plan025=window.ArtsBackMenace?.think(e,dx,dy,d,dir);
+
+                    if(plan025!==undefined&&e.type!=="boss"){
+                        kind=plan025?plan025.kind:null;
+
+                        if(plan025){
+                            delay=plan025.delay;
+                            cooldown=plan025.cooldown;
+                            e.reach025=plan025.reach||0;
+                        }
+                    }
+
                     if(kind){
                         e.attackKind07=kind;
                         e.action=kind;
@@ -18009,7 +18029,11 @@ function updateMobs07(dt){
                     VARIANTS06[e.variant06].name:
                     ENEMY[e.type][0];
 
-            hurt(e.elite||e.type==="boss"?2:1,name);
+            hurt(
+                window.ArtsBackMenace?window.ArtsBackMenace.touch(e):
+                e.elite||e.type==="boss"?2:1,
+                name
+            );
 
             if(mode!=="play")return;
         }
@@ -18742,7 +18766,9 @@ function drawMob07(e){
         e.type!=="dummy"&&
         e.hp<e.max
     ){
-        let h=e.type==="summoner"?36:29;
+        let h=window.ArtsBackMobStage?
+            window.ArtsBackMobStage.height(e)+7:
+            e.type==="summoner"?36:29;
 
         rect(s.x-12,s.y-h,24,3,"#111329");
         rect(
@@ -18751,6 +18777,8 @@ function drawMob07(e){
             1,e.elite?"#ffcd72":"#f06775"
         );
     }
+
+    if(window.ArtsBackMobStage?.telegraph(e,s))return;
 
     if(e.warn>0){
         let p=1-e.warn/e.warnMax;
@@ -24856,6 +24884,10 @@ waveAttack=function(){
 };
 
 function drawSlash09(s){
+
+    /* 0.25: след клинка рисует сам рыцарь (KnightBody) */
+    if(window.ArtsBackKnightBody)return;
+
 
     let p=project(s.x,s.y);
 

@@ -766,7 +766,8 @@ spawnEnemy=function(type,...rest){
     const e=OLD018.spawn.apply(this,[type,...rest]);
     if(e&&e.type==="boss"){
         scaleBoss018(e);
-        bossIntro018(e);
+        /* 0.25: вместо плашки — сцена встречи (Audience) */
+        if(!window.ArtsBackAudience)bossIntro018(e);
     }
     return e;
 };
@@ -1609,7 +1610,7 @@ drawHUD=function(...args){
         /* Полоса HP босса и его имя */
         let boss=null;
         try{
-            boss=enemies.find(e=>e.type==="boss"&&!e.dead)||null;
+            boss=enemies.find(e=>e.type==="boss"&&!e.dead&&!e.hold025)||null;
         }catch(error){}
         if(boss){
             const w=150;
@@ -1746,7 +1747,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.24.0-alpha.1",
+        version:"0.25.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,

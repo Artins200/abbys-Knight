@@ -2020,6 +2020,9 @@
 
     function renderSlashes016() {
 
+        /* 0.25: след клинка рисует сам рыцарь (KnightBody) */
+        if (window.ArtsBackKnightBody) slashes.length = 0;
+
         for (const slash of slashes) {
 
             const progress =

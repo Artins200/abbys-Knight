@@ -146,7 +146,7 @@
             line.rest += dt;
 
             /* сцена не застрянет, если игрок просто смотрит */
-            if(line.rest > 2.4 + line.text.length * .045)line.done = true;
+            if(!line.hold && line.rest > 2.4 + line.text.length * .045)line.done = true;
         }
     }
 
@@ -156,7 +156,7 @@
         const w = Math.min(VW - 40, 452), h = 56;
         const x = Math.round((VW - w) / 2);
         const pop = soft(line.t / .16);
-        const y = Math.round(VH - h - 12 + (1 - pop) * 10);
+        const y = Math.round(VH - h - (line.hold ? 5 : 12) + (1 - pop) * 10);
 
         q.save();
         q.globalAlpha = pop;

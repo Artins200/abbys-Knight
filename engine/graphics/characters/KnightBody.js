@@ -1,0 +1,1379 @@
+/* ============================================================
+   ARTSBACK ENGINE II — KNIGHT BODY
+   ------------------------------------------------------------------
+   Рыцарь на общем скелете Chibi. Поза собирается каждый кадр:
+
+   · бег с настоящим шагом — касание, проход, толчок носком;
+   · у каждого удара есть замах, сам удар и увод клинка по инерции;
+   · плащ и плюмаж — физическая ткань, отстают от тела;
+   · меч сидит на пружине: у него есть вес;
+   · блок, рывок, сальто с клинком вниз, боль, гибель;
+   · вся мимика и жесты из KnightMood.
+
+   Модуль встаёт на место KnightRenderer. При ошибках трижды подряд
+   возвращается прежний рыцарь (TinyKnight).
+   ============================================================ */
+;(function knightBody025(root){
+
+"use strict";
+
+const R = root.ArtsBackPixelRig;
+const X = root.ArtsBackChibi;
+const {material, clamp, mix, TAU, Cloth} = R;
+const {BONE, ease, part, arc, spring, box} = X;
+const PI = Math.PI;
+
+/* ---------- материалы ---------- */
+
+const STEEL = material(["#1b2038", "#303d61", "#516a92", "#829fc3", "#b8d3e5", "#eff9ff"], {amb:.46, dif:.5});
+const MAIL = material(["#141a2e", "#232c47", "#3a4868", "#5a6c90", "#8298b8"]);
+const DIM = material(["#0f1428", "#1a213c", "#2a3556", "#3f5078", "#5a7098"]);
+const GOLD = material(["#5e3322", "#a4662c", "#df9e42", "#ffdb78", "#fff3c0"], {metal:true});
+const LEATHER = material(["#2a1712", "#4a2a1c", "#704129", "#9c6238", "#c98f52"]);
+const RED = material(["#3f0c22", "#6d1530", "#a51f3a", "#d8354a", "#ff6a58"], {amb:.44});
+const PLUME = material(["#5a1029", "#a01c38", "#e03448", "#ff7d62"]);
+const VOID = material(["#070a18", "#0b1022"]);
+const EYE = material(["#e8a342", "#ffdc72", "#fff6c4"], {glow:true});
+const HURT = material(["#ed4e40", "#ff8055", "#ffbaa0"], {glow:true});
+const WHITE = material(["#cfe0f4", "#f4fbff", "#ffffff"], {glow:true});
+const PUPIL = material(["#1b1330", "#1b1330"], {glow:true});
+const STAR = material(["#ffb53e", "#ffe36e", "#ffffff"], {glow:true});
+const MOUTH = material(["#2a0b16", "#7d1b33"], {glow:true});
+const MIST = material(["#9fb4d6", "#e6eefb"], {glow:true});
+const TEAR = material(["#5fb4ee", "#bfe8ff"], {glow:true});
+
+/* ---------- шлем: ручной пиксель-арт, прорезь сдвинута по взгляду ---------- */
+
+const HELMET = [
+    "....44333....",
+    "..344544332..",
+    ".34555443321.",
+    ".35554433221.",
+    "3444433332211",
+    "33GGGGGGGGG11",
+    "321bbbbbbbbb1",
+    "321bbbbbbbbb1",
+    "321bbbbbbbbb1",
+    "2211bbbbbbb11",
+    ".2212332221..",
+    "...2233221..."
+];
+
+const INKS = {
+    "1":[STEEL, .1], "2":[STEEL, .3], "3":[STEEL, .5], "4":[STEEL, .7], "5":[STEEL, .95],
+    "G":[GOLD, .52], "b":[VOID, .6]
+};
+
+/* ---------- мечи ---------- */
+
+const metal = ramp => material(ramp, {metal:true});
+
+const SWORDS = [
+    /* 0 — клинок кузнеца */
+    {len:21, wide:2, blade:metal(["#2f4468", "#5d7fa8", "#a8cbe8", "#dff1ff", "#ffffff"]), gem:"#67c9f0", cols:["#ffffff", "#a5dcff", "#4d8fdc"]},
+    /* 1 — Последний рассвет: узкий солнечный */
+    {len:20, wide:1.8, blade:metal(["#89502b", "#c58238", "#efbb57", "#ffe79a", "#fffbe0"]), gem:"#ffe579", cols:["#fffbe0", "#ffda72", "#e08a22"], shape:"sun"},
+    /* 2 — корневой: изогнутый */
+    {len:20, wide:1.9, blade:metal(["#245d43", "#3f9a5c", "#76df88", "#b9f7a8", "#f0ffd8"]), gem:"#83ff73", cols:["#f0ffd8", "#8fe96a", "#2a9a4e"], shape:"thorn"},
+    /* 3 — тесак палача */
+    {len:20, wide:3, blade:metal(["#571c2c", "#9c3524", "#ef6530", "#ffab58", "#fff0c0"]), gem:"#ff6524", cols:["#fff0c0", "#ff9b47", "#d8361c"], shape:"cleaver"},
+    /* 4 — ледяной осколок */
+    {len:21, wide:2.3, blade:metal(["#3266a8", "#4d9fdc", "#82e5ff", "#c8fbff", "#ffffff"]), gem:"#9affff", cols:["#ffffff", "#84eeff", "#3a78e0"], shape:"shard"},
+    /* 5 — звёздный */
+    {len:22, wide:2.4, blade:metal(["#401d63", "#7a3cb4", "#ba74ef", "#e6b8ff", "#fff0ff"]), gem:"#ec85ff", cols:["#fff0ff", "#d888ff", "#7a2ad8"], shape:"void"}
+];
+
+for(const s of SWORDS)s.jewel = material([s.gem, "#ffffff"], {glow:true});
+
+/* меч лежит вдоль +x, рукоять в нуле */
+function sword(rig, id, t){
+    const w = SWORDS[id] || SWORDS[0];
+    const L = w.len, h = w.wide, B = w.blade;
+
+    rig.next();
+    rig.limb(-3.2, 0, 1, 2.4, 0, 1, LEATHER);
+    rig.next();
+    rig.ball(-4, 0, 1.4, 1.4, GOLD);
+
+    rig.next();
+
+    if(w.shape === "cleaver"){
+        rig.poly([3.5, -h + .8, L, -h - 1.4, L + 3.4, -h + .6, L + 1.6, h + .8, 4, h - .4], B, {v:.52, bevel:1.3, power:.55});
+        for(let i = 0; i < 3; i++)rig.dot(8 + i * 4, 0, w.jewel, .2);
+    }else if(w.shape === "thorn"){
+        rig.poly([3.5, -h, 10, -h - .9, 17, -h + .4, L + 4, 2.6, 16, h + .8, 9, h - .4, 3.5, h], B, {v:.52, bevel:1.2, power:.5});
+        rig.poly([9, h - .6, 11.4, h + 2.8, 12, h - .2], B, {v:.4});
+        rig.poly([14, -h, 15.4, -h - 2.4, 16.4, -h + .5], B, {v:.7});
+    }else if(w.shape === "shard"){
+        rig.poly([3.5, -h, 9, -h - .8, 11, -h + .4, 17, -h - .4, L + 5, 0, 18, h, 12, h - .3, 9.6, h + .7, 3.5, h - .2], B, {v:.55, bevel:1.3, power:.6});
+    }else if(w.shape === "void"){
+        rig.poly([3.5, -h, 15, -h - .5, L + 4, -.4, L - 1, 1, L + 1, 2, 14, h + .3, 3.5, h], B, {v:.5, bevel:1.3, power:.6});
+        for(let i = 0; i < 4; i++)rig.dot(6 + i * 4 + Math.sin(t * 5 + i) * .8, 0, w.jewel, i % 2 ? .1 : .9);
+    }else{
+        rig.poly([3.5, -h, L - 2, -h + .3, L + 4, 0, L - 2, h - .3, 3.5, h], B, {v:.55, bevel:1.2, power:.55});
+    }
+
+    /* дол и бегущий по клинку блик */
+    rig.line(5, .2, L - 3, .2, B, w.shape === "cleaver" ? .34 : .26);
+
+    const g = (t * .33) % 1;
+
+    if(g < .16){
+        const q = 5 + g / .16 * (L - 4);
+
+        rig.line(q, -h + .4, q + 1.6, h - .4, WHITE, .9);
+    }
+
+    /* гарда и самоцвет */
+    rig.next();
+    if(w.shape === "sun")rig.poly([1.8, -4.8, 3.6, -5.8, 4.6, -2, 6, 0, 4.6, 2, 3.6, 5.8, 1.8, 4.8, 2.4, 0], GOLD, {v:.62, bevel:1});
+    else rig.poly([2, -4.6, 4.2, -4.9, 4.4, 4.9, 2, 4.6], GOLD, {v:.6, bevel:1});
+    rig.dot(3, 0, w.jewel, .1);
+    rig.dot(3, -1, w.jewel, .9);
+}
+
+/* плоскость взмаха лежит под углом к зрителю: всё, что ниже пояса,
+   укорачивается — клинок не проваливается сквозь землю */
+const SINK = .42;
+
+function tilt(a){
+    const n = Math.sin(a), c = Math.cos(a);
+
+    if(n <= 0)return [a, 1];
+
+    return [a + arc(a, Math.atan2(n * SINK, c)), .45 + .55 * Math.hypot(c, n * SINK)];
+}
+
+/* ---------- удары ----------
+   o0 → o1 — дуга клинка относительно прицела; время в секундах */
+const WIND = .062, STRIKE = .152, REST = .40;
+
+const BLOWS = [
+    {o0:-2.25, o1:1.2, l0:-.24, l1:.3, step:3.6},                  /* сверху вниз */
+    {o0:1.75, o1:-1.65, l0:.26, l1:-.16, step:3},                  /* снизу вверх */
+    {o0:.12, o1:0, l0:-.2, l1:.34, step:5.5, thrust:1},            /* выпад */
+    {o0:-2.3, o1:3.95, l0:-.1, l1:.1, step:2, spin:1},             /* с разворотом */
+    {o0:-2.95, o1:1.05, l0:-.34, l1:.42, step:3, heavy:1}          /* двумя руками, с подскоком */
+];
+
+const BLANK = {
+    y:0, rot:0, sx:1, sy:1,
+    hx:0, hy:-6, lean:0,
+    hr:0, hdx:0, hdy:0,
+    ax:-2, ay:0, ar:0, bx:2.2, by:0, br:0,
+    nx:6, ny:-6.4, fx:-5.4, fy:-6.2,
+    wa:-1.1, two:0
+};
+
+class KnightBody{
+
+    constructor(){
+        this.t = 0;
+        this.phase = 0;
+        this.move = 0;
+        this.run = 0;
+        this.vx = 0;
+        this.vy = 0;
+        this.side = 1;
+        this.turn = 0;
+        this.p = Object.assign({}, BLANK);
+        this.blade = {x:-1.1, v:0};
+        this.nod = {x:0, v:0};
+        this.atk = null;
+        this.blow = -1;
+        this.count = null;
+        this.warm = 0;            /* сколько ещё держать боевую стойку */
+        this.ouch = 9;
+        this.land = 9;
+        this.fell = 0;
+        this.wasAir = false;
+        this.parry = 9;
+        this.bump = 9;
+        this.smears = new X.Smear(104);
+        this.cape = new Cloth(4, 7, (q, r) => [
+            (q - 1.7) * (1.7 + r * .5) - r * .75, r * 1.95
+        ], {stiff:.045, damp:.88, wind:.075, speed:2.3});
+        this.crest = new Cloth(1, 5, (q, r) => [-r * 1.75 - (r > 2 ? .4 : 0), r < 2 ? -r * .9 : -1.8 + (r - 2) * 1.25], {stiff:.13, damp:.8, wind:.05, speed:3});
+        this.capeP = null;
+        this.crestP = null;
+        this.sheet = new X.Sheet(132, 112, 66, 86);
+        this.echo = [];
+        this.last = null;
+    }
+
+    /* начало удара: замах виден раньше, чем приходит урон */
+    windup(){
+        this.blow = (this.blow + 1) % BLOWS.length;
+        this.atk = {i:this.blow, t:0, a0:this.blade.x, x0:this.p.nx, y0:this.p.ny, cut:false};
+        this.warm = 1.8;
+    }
+
+    blocked(perfect){
+        this.bump = 0;
+        this.warm = 1.6;
+        if(perfect)this.parry = 0;
+    }
+
+    /* ============================================================
+       ПОЗА
+       s: {aim, face, dash, dashX, hurt, air, vy, leap, dive, plant, block,
+           mood, idle, movement}
+       ============================================================ */
+    pose(s, dt){
+        const t = this.t;
+        const q = Object.assign({}, BLANK);
+        const aim = Math.atan2(Math.sin(s.aim), Math.abs(Math.cos(s.aim)));
+        const breath = Math.sin(t * 2.5);
+        const still = 1 - clamp(this.move * 1.6, 0, 1);
+        const M = s.mood;
+        const act = M && M.k > 0 ? M.act : "";
+        let rate = 17, direct = false, swift = false;
+
+        /* ---------- стойка и бег ---------- */
+
+        const g = X.gait(this.phase, this.move, this.run, clamp(Math.abs(this.vx) / (Math.hypot(this.vx, this.vy) + 1), 0, 1));
+
+        q.ax += g.ax; q.ay += g.ay; q.ar += g.ar;
+        q.bx += g.bx; q.by += g.by; q.br += g.br;
+        q.hy += g.bob + breath * .32 * still;
+        q.hdy = breath * .38 * still - g.bob * .25;
+        q.lean = clamp(this.vx / 125, -1, 1.2) * .24 * this.move + breath * .012 * still;
+        q.hr = -q.lean * .45 + aim * .13;
+        q.hx = clamp(this.vx / 125, -1, 1) * .8;
+        q.fx = mix(-5.2, -4 + g.arm * 5.2, this.move);
+        q.fy = mix(-6 + breath * .35, -7.4 - Math.abs(g.arm) * 1.4, this.move);
+
+        const guard = clamp(this.warm * 2.2, 0, 1);
+        const run = this.move * (1 - guard * .55) * clamp(this.vx / 60, 0, 1);
+
+        /* меч: на ходу уходит назад, в бою смотрит на врага, в покое — на плече */
+        const lazy = still * clamp((s.idle - 3.4) * 1.6, 0, 1) * (1 - guard);
+
+        q.nx = mix(6, 6.3, guard);
+        q.ny = mix(-6.3, -7.8, guard) + breath * .3 * still;
+        q.wa = mix(-1.12 + breath * .03, -.62 + aim * .55, guard);
+        q.nx = mix(q.nx, -2.6 - g.arm * 1.6, run);
+        q.ny = mix(q.ny, -5.6 + Math.abs(g.arm) * .8, run);
+        q.wa = mix(q.wa, -3.28 + g.arm * .12, run);
+        q.nx = mix(q.nx, 4.4, lazy);
+        q.ny = mix(q.ny, -8.2 + breath * .35, lazy);
+        q.wa = mix(q.wa, -2.28 + breath * .03, lazy);
+
+        /* мелочи характера: оглядывается, переминается, подкидывает меч */
+        if(s.idle > 1.4 && still > .8 && !act){
+            const c = (s.idle - 1.4) % 9.5;
+
+            if(c < 2.6){
+                const look = c < .5 ? ease.io(c / .5) : c < 1.2 ? 1 : c < 1.7 ? 1 - ease.io((c - 1.2) / .5) * 2 : c < 2.2 ? -1 : -1 + ease.io((c - 2.2) / .4);
+
+                q.hdx = look * .9;
+                q.hr += look * .07;
+            }
+
+            if(c > 3.6 && c < 4.8){
+                const k = (c - 3.6) / 1.2;
+
+                q.by = -Math.abs(Math.sin(k * PI * 3)) * 1.5;
+                q.br = -Math.abs(Math.sin(k * PI * 3)) * .35;
+            }
+
+            if(c > 6.2 && c < 7.2){
+                /* подкинул меч и поймал */
+                const k = c - 6.2;
+
+                q.wa = -2.28 - ease.io(part(k, .16, .86)) * TAU;
+                q.nx = 5.6;
+                q.ny = -8 + (k < .16 ? k / .16 * 2 : -ease.bump(part(k, .1, .9)) * 2);
+                q.two = 0;
+                direct = k > .1;
+                q.toss = ease.bump(part(k, .16, .86)) * 9;
+                q.hr = -.16 * ease.bump(k);
+                if(k > .92)this.blade.x += TAU;
+            }
+        }
+
+        /* ---------- воздух ---------- */
+
+        if(s.air && !s.dive){
+            const v = clamp(s.vy / 320, -1, 1);
+            const up = Math.max(0, -v), down = Math.max(0, v), mid = 1 - Math.abs(v);
+
+            rate = 20;
+            q.hy = -6.4;
+            q.sy = 1 + up * .1 + down * .05;
+            q.sx = 1 - up * .06;
+            q.ax = -2.6 - up * 1.8; q.ay = -1.2 - mid * 2.4; q.ar = .85 * up + .3;
+            q.bx = 2.6 + mid * .8; q.by = -.4 - mid * 3.2 - down * .4; q.br = -.25 + down * .35;
+            q.lean = clamp(this.vx / 150, -1, 1) * .16 + up * .08 - down * .06;
+            q.hr = -up * .14 + down * .16;
+            q.fx = -6.2; q.fy = mix(-8, -14, down) - mid * 2;
+            q.nx = mix(5.4, 6.4, down); q.ny = mix(-5.2, -12.4, down);
+            q.wa = mix(1.9 - TAU, -2, down);
+            q.wa = mix(q.wa, -.7 + aim * .5, guard * .8);
+        }
+
+        /* приседает, гася удар о землю */
+        if(this.land < .24 && !act){
+            const k = Math.exp(-this.land * 13) * Math.cos(this.land * 17) * this.fell;
+
+            q.hy += k * 2.6;
+            q.sy *= 1 - k * .13;
+            q.sx *= 1 + k * .12;
+            q.ax -= k * 1.6;
+            q.bx += k * 1.6;
+            rate = 40;
+        }
+
+        /* ---------- рывок ---------- */
+
+        if(s.dash > 0){
+            const fwd = s.dashX >= -.2;
+
+            rate = 48;
+            swift = true;
+            q.hy = -4.9;
+            q.sx = 1.08; q.sy = .95;
+
+            if(fwd){
+                q.lean = .72; q.hx = 2; q.hr = -.4;
+                q.ax = -7.4; q.ay = -.8; q.ar = 1; q.bx = 4.6; q.by = 0; q.br = 0;
+                q.nx = 9; q.ny = -9.4; q.wa = .02;
+                q.fx = -7; q.fy = -9;
+            }else{
+                q.lean = -.34; q.hx = -2; q.hr = .2;
+                q.ax = -4.4; q.bx = 5.6; q.br = -.55; q.by = -1;
+                q.nx = 6.6; q.ny = -10; q.wa = -1.2;
+                q.fx = -3; q.fy = -8;
+            }
+        }
+
+        /* ---------- блок ---------- */
+
+        if(s.block > 0){
+            const k = this.bump < .3 ? Math.exp(-this.bump * 12) : 0;
+
+            rate = 34;
+            swift = true;
+            q.hy = -5.1 + k * .8;
+            q.hx = -.8 - k * 2.6;
+            q.lean = -.06 - k * .22;
+            q.ax = -4.4; q.bx = 3.6; q.ay = q.by = 0; q.ar = q.br = 0;
+            q.hr = .1; q.hdx = -.4; q.hdy = .9;
+            q.nx = 6.4 - k * 2; q.ny = -8 + aim * 2;
+            q.wa = -1.36 + aim * .4 - k * .35;
+            q.fx = 6; q.fy = -12.6 + aim * 2;
+            q.two = 1;
+
+            if(this.move > .2){
+                q.ax += g.ax * .5; q.ay = g.ay * .6; q.bx += g.bx * .5; q.by = g.by * .6;
+            }
+        }
+
+        /* отбил вовремя: клинок отбрасывает удар в сторону */
+        if(this.parry < .3){
+            const k = part(this.parry, 0, .3);
+
+            rate = 60;
+            direct = true;
+            q.wa = mix(-1.9, .35, ease.out3(k));
+            q.nx = mix(4, 9, ease.out(k)); q.ny = -9.5;
+            q.lean = mix(-.1, .22, ease.out(k));
+            q.bx = 4.8; q.ax = -4;
+        }
+
+        /* ---------- прыжок с клинком вниз ---------- */
+
+        if(s.dive){
+            const k = s.dive.k;
+
+            rate = 40;
+            swift = true;
+
+            if(k < .56){
+                /* толчок и сальто */
+                const f = part(k, .08, .56);
+
+                q.rot = ease.io(f) * TAU;
+                q.y = -1;
+                q.hy = -6;
+                q.sy = 1 + (1 - f) * .12;
+                q.ax = -2.6; q.ay = -4 * ease.bump(f) - 1; q.ar = .6;
+                q.bx = 3; q.by = -4.6 * ease.bump(f) - 1; q.br = .2;
+                q.nx = 4; q.ny = -14.6; q.wa = -1.9; q.fx = 1; q.fy = -14; q.two = 1;
+                q.lean = .2; q.hr = .1;
+                direct = true;
+            }else{
+                const f = part(k, .56, .72);
+
+                q.rot = TAU;
+                q.hy = -7; q.y = -2;
+                q.sy = 1.08; q.sx = .95;
+                q.lean = .12; q.hr = .22; q.hdy = .6;
+                q.ax = -3.6; q.ay = -4.4; q.ar = 1; q.bx = 1.2; q.by = -5.2; q.br = .7;
+                q.nx = 3; q.ny = -6.2; q.fx = 2; q.fy = -8.4; q.two = 1;
+                q.wa = mix(-1.9, PI / 2, ease.out(f));
+                q.stand = true;
+                direct = true;
+            }
+        }
+
+        if(s.plant > 0){
+            /* меч в земле, волна уходит в стороны */
+            const k = s.plant;
+
+            rate = 44;
+            q.hy = -4.4 - (1 - k) * 1.2;
+            q.lean = .2 * k; q.hr = .2 * k; q.hdy = k;
+            q.sy = 1 - k * .1; q.sx = 1 + k * .1;
+            q.ax = -4.6; q.ay = 0; q.ar = .5; q.bx = 2.4; q.by = 0;
+            q.nx = 6.6; q.ny = -11.4 - (1 - k) * 2; q.fx = 6; q.fy = -9.6; q.two = 1;
+            q.wa = PI / 2 - .06;
+            q.stand = true;
+            direct = true;
+        }
+
+        /* ---------- удар ---------- */
+
+        const A = this.atk;
+
+        if(A && !(s.dash > 0) && !s.dive){
+            const b = BLOWS[A.i];
+            const S = [2.6, -10];
+            const hand = (o, r) => {
+                const a = aim + o * .78;
+
+                q.nx = S[0] + Math.cos(a) * r;
+                q.ny = S[1] + Math.sin(a) * r;
+            };
+
+            swift = true;
+
+            if(A.t < WIND){
+                /* замах: вес назад, клинок за плечо */
+                const k = ease.out(A.t / WIND);
+                const goal = aim + b.o0;
+
+                hand(b.o0, b.thrust ? 2.4 : 6.4);
+                if(b.thrust){ q.nx = -1.6; q.ny = -8.6; }
+                q.nx = mix(A.x0, q.nx, k);
+                q.ny = mix(A.y0, q.ny, k);
+                q.wa = A.a0 + arc(A.a0, goal) * k;
+
+                /* сверху клинок всегда идёт через голову, а не сквозь ноги */
+                if(!b.thrust && b.o0 < 0){
+                    let d = goal - A.a0;
+
+                    while(d > .6)d -= TAU;
+                    while(d < -TAU + .6)d += TAU;
+                    q.wa = A.a0 + d * k;
+                }
+
+                q.lean = b.l0; q.hx = -1.6; q.hr = -b.l0 * .7;
+                q.ax = -3.4; q.ay = 0; q.ar = 0; q.bx = 2.6; q.by = -1.4; q.br = -.2;
+                q.hy = -5.4;
+                q.fx = 4.6; q.fy = -9;
+                if(b.heavy){ q.y = -4.5 * k; q.two = 1; q.sy = 1.08; }
+                direct = true;
+                rate = 60;
+            }else if(A.t < STRIKE){
+                const k = ease.out3((A.t - WIND) / (STRIKE - WIND));
+                const o = mix(b.o0, b.o1, k);
+
+                hand(o, b.thrust ? mix(3, 9.5, k) : 7.4);
+                q.wa = aim + o;
+                q.lean = mix(b.l0, b.l1, k);
+                q.hr = -q.lean * .5 + .06;
+                q.hx = mix(-1.4, b.step * .8, k);
+                q.hy = -5.6;
+                q.ax = -4.2 - k * 1.4; q.ar = k * .75; q.ay = 0;
+                q.bx = 2.6 + b.step * k; q.by = -1.6 * (1 - k); q.br = 0;
+                q.fx = mix(4, -7, k); q.fy = -9 + k * 1.4;
+                if(b.heavy){ q.y = -5 * (1 - k); q.two = 1; q.sy = 1 - k * .1; q.sx = 1 + k * .08; }
+                if(b.spin)q.spin = k;
+                direct = true;
+                rate = 90;
+            }else{
+                /* увод: тело догоняет клинок, пружина гасит инерцию */
+                const k = part(A.t, STRIKE, REST);
+                const hold = 1 - ease.io(part(k, .3, 1));
+
+                if(!A.freed){
+                    A.freed = true;
+                    this.blade.v = (b.o1 - b.o0) * (b.thrust ? 0 : 3.4);
+                }
+
+                const tx = q.nx, ty = q.ny, ta = q.wa;
+
+                hand(b.o1 * 1.04, b.thrust ? 7.5 : 6.8);
+                q.nx = mix(tx, q.nx, hold);
+                q.ny = mix(ty, q.ny, hold);
+
+                const over = aim + b.o1 * 1.1;
+
+                q.wa = over + arc(over, ta) * (1 - hold);
+                q.lean = mix(q.lean, b.l1 * .8, hold);
+                q.hx = mix(q.hx, b.step * .7, hold);
+                q.hy = mix(q.hy, -5.5, hold);
+                q.ax = mix(q.ax, -5, hold); q.ar = mix(q.ar, .5, hold);
+                q.bx = mix(q.bx, 2.4 + b.step, hold);
+                q.fx = mix(q.fx, -6.6, hold); q.fy = mix(q.fy, -8, hold);
+                rate = 24;
+
+                if(b.heavy){ q.two = hold > .5 ? 1 : 0; q.sy = 1 - hold * .07; q.sx = 1 + hold * .06; }
+            }
+        }
+
+        /* ---------- боль ---------- */
+
+        if(this.ouch < .32 && !s.dive){
+            const k = this.ouch / .32, w = Math.sin(Math.min(1, k * 1.25) * PI);
+
+            rate = 46;
+            q.lean -= .5 * w; q.hx -= 2.6 * w; q.hr += .36 * w; q.hdx = -1.2 * w;
+            q.sy *= 1 - (k < .2 ? .12 : 0); q.sx *= 1 + (k < .2 ? .1 : 0);
+            q.ax -= 2.2 * w; q.by -= 1.8 * w; q.br -= .5 * w;
+            q.fx = mix(q.fx, 4.6, w); q.fy = mix(q.fy, -12, w);
+            q.wa += .5 * w;
+        }
+
+        /* ---------- жесты ---------- */
+
+        if(act && !(s.dash > 0) && !A)rate = this.gesture(act, M, q, rate, s) || rate;
+
+        /* последнее сердце: тяжело дышит */
+        const g0 = M ? M.pant || 0 : 0;
+
+        if(g0 > .02 && !act && still > .2){
+            const c = Math.sin(t * 6.4);
+
+            q.lean += .2 * g0 * still;
+            q.hy += (.9 + c * .55) * g0 * still;
+            q.hdy += (1 + c * .7) * g0 * still;
+            q.hr += .1 * g0 * still;
+            q.sy *= 1 + c * .035 * g0 * still;
+        }
+
+        q.direct = direct;
+        q.swift = swift;
+        q.rate = rate;
+
+        return q;
+    }
+
+    gesture(act, M, q, rate, s){
+        const k = ease.io(M.k), T = M.t || 0, t = this.t;
+        const to = (name, v) => { q[name] = mix(q[name], v, k); };
+
+        if(act === "sit"){
+            const doze = T > 9, slow = Math.sin(t * (doze ? 1.1 : 1.7));
+            const kick = T > 3 && !doze ? Math.max(0, Math.sin(T * 2.4)) * .8 : 0;
+
+            to("hy", -2.4 + slow * .12); to("lean", doze ? .16 : -.1);
+            to("ax", 5.4); to("ay", 0); to("ar", -1.1);
+            to("bx", 7.4); to("by", -kick * 1.4); to("br", -1.15 - kick * .3);
+            to("hr", doze ? .34 + slow * .04 : Math.sin(T * .6) * .08); to("hdy", doze ? 1.2 + slow * .5 : slow * .2);
+            q.free = true;
+
+            const w = M.warm || 0;
+
+            to("nx", mix(4.6, 9, w)); to("ny", mix(-5.6, -8.4 + Math.sin(t * 5) * .7, w));
+            to("fx", mix(-5.6, 7.6, w)); to("fy", mix(-3.4, -7 - Math.sin(t * 5) * .7, w));
+            q.ground = "lay";
+            return 12;
+        }
+
+        if(act === "warm"){
+            const rub = Math.sin(t * 5.5), close = Math.max(0, Math.sin(T * 1.1));
+
+            to("lean", .16); to("hy", -5.4); to("hr", .1 + Math.sin(t * 1.3) * .03);
+            to("nx", 9 - close); to("ny", -9.6 + close + rub * .6);
+            to("fx", 7.8 - close); to("fy", -7.8 - close - rub * .6);
+            q.free = true;
+            q.ground = "stab";
+            return 14;
+        }
+
+        if(act === "helmet"){
+            const slip = T < .34 ? ease.io(T / .34) : T < .62 ? 1 : T < .78 ? 1 - ease.io((T - .62) / .16) * .45 : T < .9 ? .55 : 1 - ease.io((T - .9) / .12);
+            const down = T < 1.02 ? slip : 0;
+            const over = T > 1.02 && T < 1.2 ? Math.sin((T - 1.02) / .18 * PI) : 0;
+            const reach = ease.io(part(T, .3, .5)) * (1 - ease.io(part(T, 1.25, 1.5)));
+
+            q.hdx = down * 1.2; q.hdy = down * 2.4 - over * 1.5; q.hr = down * .24 - over * .08;
+            q.fx = mix(q.fx, 3.6, reach); q.fy = mix(q.fy, -17 + down * 2 - over, reach);
+            q.spark = T > 1.02 && T < 1.3 ? T - 1.02 : -1;
+            q.overhead = reach > .1;
+            return 40;
+        }
+
+        if(act === "triumph"){
+            const hop = T < .5 ? ease.bump(T / .5) * 7 : T > .62 && T < .96 ? ease.bump((T - .62) / .34) * 3.4 : 0;
+            const pump = T > .96 && T < 2.4 ? Math.max(0, Math.sin((T - .96) * 7.4)) : 0;
+
+            q.y = -hop;
+            to("sy", hop > .4 ? 1.07 : 1); to("hy", -6 + (T < .08 || (T > .5 && T < .6) ? 1.4 : 0));
+            to("ax", -3 - hop * .2); to("bx", 3.2); q.ay = -hop * .25; q.ar = hop * .08;
+            to("nx", 6); to("ny", -16.4 - pump * 1.4); to("wa", -PI / 2 + Math.sin(T * 3) * .05);
+            to("fx", -5.6); to("fy", -7 - pump); to("lean", -.09); to("hr", -.12);
+            q.shine = k > .9 ? T : 0;
+            return 30;
+        }
+
+        if(act === "nod"){
+            const n = Math.max(0, Math.sin(T * 7.4)) * k;
+
+            q.hr += n * .26; q.hdy += n * 1.7;
+            return 30;
+        }
+
+        if(act === "startle"){
+            /* присел → отпрыгнул назад → приземлился → пятится, дрожа */
+            const a = part(T, 0, .07), j = part(T, .07, .42), l = part(T, .42, .6);
+            const shake = Math.sin(t * 52) * Math.exp(-Math.max(0, T - .5) * 1.3);
+
+            if(T < .07){
+                q.sy = 1 - a * .2; q.sx = 1 + a * .16; q.hy = -4.6;
+            }else{
+                q.y = -ease.bump(j) * 10;
+                q.hx = -ease.out(j) * 2;
+                q.sy = j < 1 ? 1.13 - j * .1 : 1 - ease.bump(l) * .16;
+                q.sx = j < 1 ? .93 : 1 + ease.bump(l) * .13;
+            }
+
+            q.lean = -.36 * Math.min(1, T * 9) + shake * .015;
+            q.hr = -.12; q.hdx = -1.2 + shake * .3; q.hdy = -.6;
+            q.ax = -4.6; q.ay = -ease.bump(j) * 3; q.ar = .5 * ease.bump(j);
+            q.bx = 4.2; q.by = -ease.bump(j) * 4.2; q.br = -.6 * ease.bump(j) - (T > .5 ? .12 : 0);
+            q.fx = -7.4 + shake * .4; q.fy = mix(-15, -11, l) + shake * .5;
+            q.nx = 7; q.ny = mix(-14, -9.4, l) - shake * .4;
+            q.wa = mix(-2.3, -.42, ease.io(part(T, .1, .5))) + shake * .07;
+            q.swift = true;
+            return 55;
+        }
+
+        if(act === "fall"){
+            /* гибель: удар, меч выпал, колени, голова упала */
+            const a = ease.out(part(T, 0, .22)), b = ease.io(part(T, .3, .72)), c = ease.io(part(T, 1.05, 1.7));
+            const jolt = ease.bump(part(T, .66, .86));
+
+            q.lean = -.42 * a * (1 - b) + .14 * b + .3 * c;
+            q.hy = mix(-6, -3, b) + jolt * .5; q.hx = -2 * a * (1 - b);
+            q.ax = mix(-3.4, -4.6, b); q.ay = 0; q.ar = mix(0, 1.25, b);
+            q.bx = mix(3, 1.8, b); q.by = 0; q.br = mix(-.3, 1.2, b);
+            q.hr = mix(.3, .12, b) + .42 * c; q.hdy = c * 1.8 + jolt * .8; q.hdx = c;
+            q.nx = mix(7, 5, b); q.ny = mix(-12, -4.4, b);
+            q.fx = mix(-7, -4.8, b); q.fy = mix(-12, -4.2, b);
+            q.free = true;
+            q.drop = T;
+            q.fade = part(T, 1.9, 2.9);
+            return 40;
+        }
+
+        if(act === "kneel"){
+            to("hy", -3.6); to("ax", -4.4); to("ar", 1.1); to("bx", 3); to("hr", .22); to("hdy", 1); to("lean", .14);
+            to("nx", 6.6); to("ny", -11); to("fx", 6); to("fy", -9.4); q.two = 1;
+            q.wa = mix(q.wa, PI / 2, k);
+            q.stand = true;
+            return 12;
+        }
+
+        if(act === "ready"){
+            /* решимость: меч взлетает и ложится на врага */
+            const f = ease.io(part(T, 0, .3)), d = ease.out3(part(T, .3, .46));
+
+            q.hy = -5.3; q.ax = -4.6; q.bx = 4.2; q.ay = q.by = 0;
+            q.lean = mix(-.14 * f, .18, d); q.hr = -.05;
+            q.nx = mix(4, 7.4, d); q.ny = mix(-14, -8.6, d); q.fx = mix(2, -6, d); q.fy = mix(-13, -8, d);
+            q.wa = mix(-2.2, -.12, d);
+            q.swift = true;
+            return 36;
+        }
+
+        if(act === "flail"){
+            const a = Math.sin(T * 15), b = Math.cos(T * 15);
+
+            q.y = -Math.abs(Math.sin(T * 7.5)) * 1.8 * k; q.lean = Math.sin(T * 7.5) * .07 * k; q.hr = Math.sin(T * 9) * .15 * k;
+            q.nx = mix(q.nx, 7.4, k); q.ny = mix(q.ny, -13 - a * 4, k);
+            q.fx = mix(q.fx, -7.4, k); q.fy = mix(q.fy, -13 - b * 4, k);
+            q.ay = -Math.max(0, a) * 1.4 * k; q.by = -Math.max(0, -a) * 1.4 * k;
+            q.free = true; q.ground = "stab";
+            return 40;
+        }
+
+        if(act === "point"){
+            const tap = Math.sin(T * 10) * .8;
+
+            to("nx", 2.6 + tap); to("ny", -8.4); to("fx", -7.2); to("fy", -9.4); to("hr", -.09); to("hdx", -.5);
+            q.free = true; q.ground = "stab";
+            return 26;
+        }
+
+        if(act === "slump"){
+            const sigh = Math.sin(Math.min(1, T / 1.2) * PI);
+
+            to("lean", .2 - sigh * .22); to("hy", -5 - sigh); to("hr", .3 - sigh * .3); to("hdy", 1.6 - sigh * 1.4); to("hdx", .8);
+            to("nx", 5.4); to("ny", -4.2); to("fx", -3.4); to("fy", -3.8);
+            q.free = true; q.ground = "stab";
+            return 12;
+        }
+
+        if(act === "reach"){
+            to("nx", 10); to("ny", -10); to("lean", .1);
+            q.free = true;
+            return 14;
+        }
+
+        return rate;
+    }
+
+    /* ============================================================
+       ШАГ ВРЕМЕНИ
+       ============================================================ */
+    update(dt, s){
+        this.t += dt;
+
+        /* скорость — в сторону взгляда */
+        const f = s.face;
+        const kv = 1 - Math.exp(-dt * 16);
+
+        this.vx += (s.vx * f - this.vx) * kv;
+        this.vy += (s.vy - this.vy) * kv;
+
+        const v = Math.hypot(this.vx, s.air ? 0 : this.vy);
+
+        this.move += (clamp((v - 4) / 46, 0, 1) - this.move) * (1 - Math.exp(-dt * 15));
+        this.run += (clamp((v - 40) / 70, 0, 1) - this.run) * (1 - Math.exp(-dt * 10));
+        this.phase += dt * mix(9, 19.5, this.run) * this.move * (this.vx < -8 ? -1 : 1);
+
+        /* разворот через сужение */
+        if(!this.turn)this.turn = f;
+        this.turn += clamp(f - this.turn, -dt * 17, dt * 17);
+
+        /* события */
+        if(this.count === null)this.count = s.count;
+
+        if(s.count !== this.count){
+            this.count = s.count;
+
+            const live = this.atk && this.atk.t < STRIKE;
+
+            if(!live){
+                this.windup();
+                if(!s.scene)this.atk.t = WIND;
+            }
+        }
+
+        this.warm = Math.max(s.threat ? .9 : 0, this.warm - dt);
+        this.ouch = s.hurt > this.ow ? 0 : this.ouch + dt;
+        this.ow = s.hurt;
+        this.parry += dt;
+        this.bump += dt;
+        this.land += dt;
+
+        if(this.wasAir && !s.air && !s.dive){
+            this.land = 0;
+            this.fell = clamp(this.drop / 330, .35, 1);
+        }
+
+        if(s.air)this.drop = Math.max(0, s.vy);
+        this.wasAir = Boolean(s.air);
+
+        if(this.atk){
+            const was = this.atk.t;
+
+            this.atk.t += dt;
+
+            if(was < WIND + .001 && this.atk.t >= WIND && !this.atk.cut){
+                this.atk.cut = true;
+                this.cutAir(s);
+            }
+
+            if(this.atk.t >= REST)this.atk = null;
+            if(s.dash > 0 || s.dive)this.atk = null;
+        }
+
+        this.smears.step(dt);
+
+        /* поза и её сглаживание */
+        const q = this.pose(s, dt), p = this.p;
+        const k = 1 - Math.exp(-dt * q.rate);
+
+        for(const n in BLANK){
+            if(n === "wa" || n === "rot")continue;
+            p[n] += (q[n] - p[n]) * k;
+        }
+
+        p.rot = q.rot || 0;
+
+        const b = this.blade;
+
+        if(q.direct){
+            b.x = q.wa;
+            b.v = 0;
+        }else{
+            /* ближайший виток, чтобы меч не делал лишних оборотов */
+            const goal = b.x + arc(b.x, q.wa);
+
+            spring(b, goal, dt, q.swift ? 620 : 250, q.swift ? 38 : 19);
+        }
+
+        spring(this.nod, q.hr, dt, 340, 24);
+
+        const flat = q.stand ? [b.x, 1] : tilt(b.x);
+
+        p.wa = flat[0];
+        p.len = flat[1];
+        p.hr = this.nod.x;
+        p.spin = q.spin || 0;
+        p.free = Boolean(q.free);
+        p.ground = q.ground || "";
+        p.toss = q.toss || 0;
+        p.spark = q.spark === undefined ? -1 : q.spark;
+        p.shine = q.shine || 0;
+        p.overhead = Boolean(q.overhead);
+        p.fade = q.fade || 0;
+        p.dropT = q.drop === undefined ? -1 : q.drop;
+
+        /* ткань: якоря двигаются вместе с корпусом */
+        const push = clamp(-this.vx * .0085, -1.25, 1.25) - (s.dash > 0 ? .9 * Math.sign(s.dashX || 1) : 0) + (this.ouch < .2 ? .5 : 0);
+        const lift = s.air || s.dive ? clamp(-s.vy * .0022, -.95, .5) : -this.move * this.run * .3;
+
+        this.capeP = this.cape.step(dt, [
+            ...this.spot(-4.4, -7.4), ...this.spot(-4.2, -9.2), ...this.spot(-2.6, -10.9), ...this.spot(.6, -11.2)
+        ], push, lift, this.t);
+
+        /* подол ложится на землю, а не уходит под неё */
+        if(!s.air && !s.dive && !s.aloft)for(let i = 1; i < this.capeP.length; i += 2){
+            if(this.capeP[i] > -.6)this.capeP[i] = -.6;
+        }
+        this.crestP = this.crest.step(dt, this.crown(-.6, -12.2), push * .55, lift * .5, this.t);
+    }
+
+    /* точка корпуса в координатах корня */
+    spot(x, y){
+        const p = this.p;
+        const c = Math.cos(p.lean), n = Math.sin(p.lean);
+        const ry = y + 6;
+        let X0 = p.hx + c * x - n * ry, Y0 = p.hy + n * x + c * ry;
+
+        X0 *= p.sx;
+        Y0 *= p.sy;
+
+        return this.whirl(X0, Y0);
+    }
+
+    /* точка шлема: ноль — шея */
+    crown(x, y){
+        const p = this.p, a = p.hr;
+
+        return this.spot(p.hdx + .3 + Math.cos(a) * x - Math.sin(a) * y, -11 + p.hdy + Math.sin(a) * x + Math.cos(a) * y);
+    }
+
+    whirl(x, y){
+        const p = this.p;
+        const c = Math.cos(p.rot), n = Math.sin(p.rot);
+        const dy = y + 11;
+
+        return [c * x - n * dy, p.y - 11 + n * x + c * dy];
+    }
+
+    /* след удара в мировых углах */
+    cutAir(s){
+        const b = BLOWS[this.atk.i];
+        const aim = Math.atan2(Math.sin(s.aim), Math.abs(Math.cos(s.aim)));
+        const flip = a => s.face < 0 ? PI - a : a;
+        const cols = (SWORDS[s.sword] || SWORDS[0]).cols.map(h => R.pack(h));
+
+        if(b.thrust)this.smears.add({from:flip(aim), to:flip(aim), thrust:1, r:46, life:.17, cols, under:SINK});
+        else this.smears.add({
+            from:flip(aim + b.o0 * .92), to:flip(aim + b.o1 * 1.02),
+            r:b.heavy ? 42 : 38, w:b.heavy ? 23 : 18, life:b.spin ? .26 : .22, flat:b.spin ? .7 : 1, under:SINK, cols
+        });
+    }
+
+    /* ============================================================
+       РИСУНОК
+       ============================================================ */
+    paint(s){
+        const rig = this.sheet.rig, p = this.p, t = this.t;
+        const spin = p.spin ? Math.cos(p.spin * TAU) : 1;
+        const face = (Math.abs(this.turn) < .28 ? (this.turn < 0 ? -.28 : .28) : this.turn) * (Math.abs(spin) < .3 ? .3 * (spin < 0 ? -1 : 1) : spin);
+        const M = s.mood;
+
+        rig.begin(face, 1);
+
+        const armed = !(M && M.sword === "none");
+        const loose = armed && (p.free || p.ground);
+
+        /* меч отдельно от руки: воткнут, лежит или падает */
+        if(loose)this.dropped(rig, s);
+
+        /* плащ */
+        if(this.capeP){
+            rig.next();
+            rig.mesh(this.capeP, 4, 7, RED, (u, v) =>
+                .62 - v * .24 + Math.sin(u * 7 + t * 2.4 - v * 3) * .13 - (u < .12 ? .16 : 0) + (v > .9 ? -.18 : 0));
+        }
+
+        rig.push(0, p.y - 11, p.rot);
+        rig.push(0, 11, 0, p.sx, p.sy);
+
+        const boot = v => r => {
+            r.poly([-1.9, -3, 1.3, -3, 1.6, -2, 3.5, -1.7, 3.8, 0, -2, 0], STEEL, {v, bevel:1});
+            r.line(-1.6, -2.7, .9, -2.7, GOLD, v + .1);
+        };
+
+        X.leg(rig, p.hx - 1.5, p.hy + .4, p.ax, p.ay, p.ar, DIM, boot(.24));
+        X.leg(rig, p.hx + 1.5, p.hy + .4, p.bx, p.by, p.br, MAIL, boot(.6));
+
+        /* корпус: начало координат в тазу, но числа — как у стоящей модели */
+        rig.push(p.hx, p.hy, p.lean);
+        rig.push(0, 6);
+
+        const hand = [p.nx, p.ny - p.toss * .12];
+        const held = armed && !loose;
+        const wa = p.wa - p.lean;
+        const back = held && Math.cos(wa) < .12 && Math.sin(wa) < .55 && !p.two;
+
+        /* дальняя рука за корпусом, если не занята мечом */
+        const far = () => X.arm(rig, -BONE.shoulder, -9.8, p.fx, p.fy, DIM, {hand:STEEL, bend:p.fx > 0 ? -1 : 1, lower:STEEL, sleeve:1});
+
+        if(!p.two && !p.overhead && p.fx < 3)far();
+        if(back)this.blow0(rig, s, hand, wa, p.toss);
+
+        rig.next();
+        rig.poly([-3.8, -11.2, 3.8, -11.2, 4.7, -8.6, 3.9, -4.6, -3.9, -4.6, -4.7, -8.6], STEEL, {v:.5, cyl:[0, 4.8]});
+        rig.next();
+        box(rig, -4, -6.2, 8, 1.5, LEATHER, .52);
+        box(rig, -.6, -6.6, 2, 2.2, GOLD, .7);
+        rig.dot(.2, -9, STEEL, .95);
+
+        /* наплечник дальней стороны и шарф */
+        rig.next();
+        rig.ball(-3.9, -9.9, 2.2, 1.9, STEEL);
+        rig.next();
+        rig.ball(.2, -10.7, 5.4, 1.7, RED);
+
+        if(p.two || p.fx >= 3 && !p.overhead)far();
+
+        /* голова */
+        rig.push(p.hdx + .3, -11 + p.hdy, p.hr);
+        rig.next();
+        rig.stamp(HELMET, INKS, 6.5, 12.2);
+        this.eyes(rig, s);
+        rig.pop();
+
+        if(p.overhead)far();
+
+        /* рука с мечом */
+        if(held && !back)this.blow0(rig, s, hand, wa, p.toss);
+
+        X.arm(rig, BONE.shoulder - .2, -9.8, hand[0], hand[1], MAIL, {hand:STEEL, lower:STEEL, sleeve:1, bend:hand[0] < 0 ? -1 : 1});
+        rig.next();
+        rig.ball(BONE.shoulder + .3, -10, 2.3, 2, STEEL);
+
+        rig.pop();
+        rig.pop();
+        rig.pop();
+        rig.pop();
+
+        /* плюмаж — в координатах корня, как и плащ */
+        if(this.crestP){
+            rig.next();
+            rig.tube(Array.from(this.crestP), 1.9, 1.1, PLUME);
+            rig.next();
+            const c0 = this.crown(-.2, -12.3);
+            rig.ball(c0[0], c0[1], 1.5, 1.1, GOLD);
+        }
+
+        this.extras(rig, s);
+    }
+
+    blow0(rig, s, hand, wa, toss){
+        rig.push(hand[0], hand[1] - (toss || 0), wa, this.p.len || 1, 1);
+        sword(rig, s.sword, this.t);
+        rig.pop();
+    }
+
+    dropped(rig, s){
+        const p = this.p;
+
+        if(p.dropT >= 0){
+            /* выпал из руки: кувырок и звон о землю */
+            const k = part(p.dropT, .04, .5);
+            const x = 7 + ease.out(k) * 6, y = -12 + k * k * 11 - ease.bump(part(p.dropT, .5, .72)) * 2;
+
+            rig.push(x, y, mix(-1.2, .06, ease.in(k)) + ease.bump(part(p.dropT, .5, .72)) * .2);
+            sword(rig, s.sword, this.t);
+            rig.pop();
+            return;
+        }
+
+        if(p.ground === "stab"){
+            /* воткнут в землю рядом: видна только верхняя часть */
+            const w = SWORDS[s.sword] || SWORDS[0];
+
+            rig.clip = (x, y) => y < 0;
+            rig.push(-10, -w.len + 1, PI / 2 + .06);
+            sword(rig, s.sword, this.t);
+            rig.pop();
+            rig.clip = null;
+        }else if(p.ground === "lay"){
+            rig.push(-8, -1.6, PI + .03);
+            sword(rig, s.sword, this.t);
+            rig.pop();
+        }
+    }
+
+    /* ---------- глаза: ноль — шея, прорезь y -6…-2 ---------- */
+    eyes(rig, s){
+        const M = s.mood, t = this.t, p = this.p;
+        const low = s.hp <= Math.max(1, s.max * .25);
+        const col = low ? HURT : EYE;
+        const L = -1.3, Q = 2.9;      /* левый и правый глаз */
+
+        rig.next(R.F_FLAT);
+
+        if(this.ouch < .3 && !(M && M.act === "fall")){
+            for(const x of [L - .4, Q]){
+                const d = x < 1 ? 1 : -1;
+
+                rig.line(x + (d > 0 ? 0 : 2), -5, x + 1, -3.9, col, .7);
+                rig.line(x + 1, -3.9, x + (d > 0 ? 0 : 2), -2.8, col, .7);
+            }
+            return;
+        }
+
+        const e = M ? M.eyes : "";
+        const et = M ? M.et || 0 : 0;
+
+        if(e === "hidden")return;
+
+        if(e === "closed"){
+            box(rig, L - .3, -3.4, 2.6, .9, col, .2);
+            box(rig, Q - .3, -3.4, 2.6, .9, col, .2);
+            return;
+        }
+
+        if(e === "sleepy"){
+            const shut = t % 2.6 < .3;
+
+            for(const x of [L, Q])box(rig, x, shut ? -3.2 : -4, 2, shut ? .9 : 1.7, col, .3);
+            return;
+        }
+
+        if(e === "happy"){
+            for(const x of [L - .5, Q - .5]){
+                rig.line(x, -3, x + 1.4, -4.6, col, .9);
+                rig.line(x + 1.4, -4.6, x + 2.8, -3, col, .5);
+            }
+            return;
+        }
+
+        if(e === "sad"){
+            for(const x of [L, Q])box(rig, x, -4.2, 2, 2, col, .35);
+            box(rig, L, -4.4, 1, 1, VOID, .6);
+            box(rig, Q + 1.1, -4.4, 1, 1, VOID, .6);
+            return;
+        }
+
+        if(e === "wide" || e === "shock"){
+            /* глаза распахиваются шире прорези */
+            const pop = et < .16 ? ease.back(et / .16) : 1;
+            const shock = e === "shock";
+            const w = 1.35 + pop * .75, h = 1.5 + pop * (shock ? 1.6 : 1.05);
+            const jit = shock ? Math.sin(t * 46) * .5 : 0;
+
+            rig.next(R.F_FLAT);
+            rig.poly([-4.4, -7, 6.4, -7, 6.4, -.7, -4.4, -.7], VOID, {v:.2});
+
+            for(const x of [L + .7, Q + 1.2]){
+                rig.ball(x, -4, w, h, WHITE);
+                box(rig, x - .5 + jit, -4.5, 1.2, shock ? 1.2 : 1.9, PUPIL, .5);
+            }
+
+            if(shock){
+                rig.next();
+                rig.ball(1.6, .4, 1.7, .9 + pop * .5, MOUTH);
+            }
+
+            return;
+        }
+
+        if(e === "stars"){
+            const big = Math.sin(et * 13) > 0 ? 2 : 1.4;
+
+            for(const x of [L + .7, Q + 1.1]){
+                rig.poly([x, -4 - big, x + .7, -4.6, x + big, -4, x + .7, -3.3, x, -4 + big, x - .7, -3.3, x - big, -4, x - .7, -4.6], STAR, {v:.5});
+                rig.dot(x, -4, STAR, .95);
+            }
+            return;
+        }
+
+        if(e === "angry" || this.atk || s.block > 0){
+            box(rig, L, -4.2, 2, 1.9, col, .6);
+            box(rig, Q, -4.2, 2, 1.9, col, .6);
+            rig.line(L - .6, -5.2, L + 2, -4.2, VOID, .2);
+            rig.line(Q + 2.2, -5.2, Q, -4.2, VOID, .2);
+            return;
+        }
+
+        if(s.dash > 0){
+            box(rig, L - 1, -3.9, 3, 1, col, .8);
+            box(rig, Q - .4, -3.9, 3, 1, col, .8);
+            return;
+        }
+
+        const blink = (t + Math.sin(t * .37) * .42) % 3.9 < .11;
+        const aim = Math.sin(s.aim);
+        const oy = aim < -.55 ? -.6 : aim > .6 ? .5 : 0;
+        const ox = clamp(p.hdx, -.8, .8);
+
+        for(const x of [L + ox, Q + ox]){
+            if(blink)box(rig, x, -3.7, 2, .9, col, .4);
+            else{
+                box(rig, x, -5.4 + oy, 2, 3.1, col, .45);
+                rig.dot(x + .4, -4.8 + oy, col, .95);
+            }
+        }
+    }
+
+    extras(rig, s){
+        const M = s.mood, p = this.p, t = this.t;
+
+        if(!M)return;
+
+        if(M.icon)X.sign(rig, M.icon, p.hx * .6 + p.hdx, p.y - 25 - (M.icon === "!" ? 1 : 0), M.it || 0);
+
+        rig.next(R.F_FLAT);
+
+        /* звёздочки вокруг шлема */
+        if(M.eyes === "stars"){
+            for(let i = 0; i < 5; i++){
+                const q = (M.et * .9 + i * .2) % 1, a = i * 2.4 + Math.floor(M.et * .9 + i * .2) * 1.7, r = 10 + q * 9;
+                const x = Math.cos(a) * r, y = -15 + Math.sin(a) * r * .8 - q * 4, z = Math.sin(q * PI) * 2;
+
+                rig.line(x - z, y, x + z, y, STAR, .5);
+                rig.line(x, y - z, x, y + z, STAR, .5);
+                rig.dot(x, y, STAR, .95);
+            }
+        }
+
+        if(p.spark >= 0){
+            const z = 3 - p.spark * 9;
+
+            if(z > 0){
+                rig.line(7 - z, -21, 7 + z, -21, WHITE, .8);
+                rig.line(7, -21 - z, 7, -21 + z, WHITE, .8);
+            }
+        }
+
+        if(p.shine){
+            const w = SWORDS[s.sword] || SWORDS[0];
+            const tip = this.spot(p.nx + Math.cos(p.wa) * (w.len + 4), p.ny + Math.sin(p.wa) * (w.len + 4));
+            const g = (p.shine * 1.4) % 1;
+
+            for(let i = 0; i < 8; i++){
+                const a = i / 8 * TAU + p.shine * .8, r = 4 + g * 12;
+
+                rig.dot(tip[0] + Math.cos(a) * r, tip[1] + Math.sin(a) * r, STAR, 1 - g);
+            }
+
+            const z = 3 + Math.sin(p.shine * 12);
+
+            rig.line(tip[0] - z, tip[1], tip[0] + z, tip[1], STAR, .9);
+            rig.line(tip[0], tip[1] - z, tip[0], tip[1] + z, STAR, .9);
+        }
+
+        /* пар из забрала и капля пота */
+        const g = M.pant || 0;
+
+        if(g > .05){
+            const c = (t * 1.02) % 1;
+
+            for(let i = 0; i < 3; i++){
+                const q = c * 1.4 - i * .18;
+
+                if(q > 0 && q < 1)rig.dot(8 + q * 8, -12 - q * 4 + i * 1.4, MIST, 1 - q, q < .5 ? 2 : 1);
+            }
+
+            const d = (t * .8) % 1;
+
+            if(d < .6)rig.limb(-8 - d * 3, -18 + d * d * 20, .5, -8 - d * 3, -17 + d * d * 20, .7, TEAR);
+        }
+    }
+
+    /* собрать кадр целиком и положить на холст */
+    render(ctx, s){
+        this.paint(s);
+
+        const flash = this.ouch < .1 ? .62 * (1 - this.ouch / .1) : this.parry < .12 ? .4 * (1 - this.parry / .12) : 0;
+        const look = {
+            outline:"#0b0f20", rim:"#eaf6ff", rimK:.1, back:s.back || "#7fb2e8", backK:.14, flash,
+            melt:this.p.fade ? this.p.fade * 1.02 : 0, meltCol:"#ffb45a"
+        };
+
+        this.sheet.bake(look);
+
+        const x = Math.round(s.x), y = Math.round(s.y);
+
+        if(!s.aloft && !s.air && !(s.dive && !s.castle)){
+            const h = clamp(-(this.p.y) / 14, 0, .7);
+
+            X.shadow(ctx, x, y, 8 * (1 - h * .5), (.44 - h * .2) * (1 - this.p.fade));
+        }
+
+        /* рывок: силуэты по пройденному пути */
+        for(const g of this.echo){
+            const c = s.project ? s.project(g.x, g.y, 0) : null;
+
+            if(!c)continue;
+
+            ctx.save();
+            ctx.globalAlpha *= clamp(g.life / .2, 0, 1) * .34;
+            ctx.globalCompositeOperation = "lighter";
+            this.sheet.stamp(ctx, c.x, c.y);
+            ctx.restore();
+        }
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+
+        if(s.inv > 0 && !s.block && Math.floor(this.t * 16) % 2)ctx.globalAlpha *= .72;
+
+        this.sheet.stamp(ctx, x, y);
+        ctx.restore();
+        this.smears.draw(ctx, x + s.face * 2, y - 10 + this.p.y);
+    }
+}
+
+root.ArtsBackKnightBody = {KnightBody, sword, SWORDS, BLOWS, WIND, STRIKE, REST, STEEL, GOLD, hero:null};
+
+if(typeof module === "object" && module && module.exports)module.exports = root.ArtsBackKnightBody;
+
+/* ============================================================
+   ПОДКЛЮЧЕНИЕ К ДВИЖКУ
+   ============================================================ */
+
+const E = root.ArtsBackEngine2;
+const record = E && E.modules && E.modules.get("KnightRenderer");
+
+if(!record)return;
+
+const older = record.module;
+const bodies = new WeakMap();
+const hero = new KnightBody();
+let failed = 0;
+
+root.ArtsBackKnightBody.hero = hero;
+
+function drive(ctx, d, p){
+    const M = d.mood || null;
+    const scene = Boolean(d.scene);
+    let b = hero;
+
+    if(scene){
+        b = bodies.get(d.scene);
+        if(!b)bodies.set(d.scene, b = new KnightBody());
+    }
+
+    const now = p.time;
+    let dt = b.last === null ? 0 : now - b.last;
+
+    /* один и тот же кадр могут рисовать дважды; после паузы время не проматываем */
+    if(dt < 0 || dt > .25)dt = dt < 0 ? 0 : .016;
+    dt = Math.min(dt, .05);
+    b.last = now;
+
+    let vx = 0, vy = 0;
+
+    if(dt > 0){
+        if(b.wx !== undefined && Math.abs(d.worldX - b.wx) < 60 && Math.abs(d.worldY - b.wy) < 60){
+            vx = (d.worldX - b.wx) / dt;
+            vy = (d.worldY - b.wy) / dt * (d.castle ? 1 : 0);
+        }
+
+        b.wx = d.worldX;
+        b.wy = d.worldY;
+    }
+
+    /* клинок вниз — только у падающего удара; обычный прыжок свободен */
+    const dive = d.jumping ? {k:d.jumpT || 0} : d.strike > 0 ? {k:d.strike} : null;
+
+    if(dive)b.plunge = .3;
+    else b.plunge = Math.max(0, (b.plunge || 0) - dt);
+
+    const s = {
+        x:d.x, y:d.y, face:d.facing || 1, aim:d.angle || 0,
+        vx, vy:d.castle ? vy : Number(d.vy) || 0,
+        air:Boolean(d.air), dive, plant:!dive && b.plunge > 0 ? b.plunge / .3 : 0,
+        dash:d.dash || 0, dashX:d.dashX === undefined ? 1 : d.dashX,
+        hurt:p.hurt || 0, inv:d.inv || 0, block:d.block || 0,
+        hp:d.hp, max:d.max, sword:d.sword | 0, mood:M,
+        idle:p.idle || 0, count:p.attackCount || 0, threat:Boolean(d.threat),
+        scene, castle:Boolean(d.castle), aloft:d.aloft, project:d.project, back:d.back
+    };
+
+    if(dt > 0){
+        b.update(dt, s);
+
+        for(const g of b.echo)g.life -= dt;
+        b.echo = b.echo.filter(g => g.life > 0);
+
+        if((s.dash > 0 || s.dive && s.dive.k > .5) && !scene && E.config.afterImages){
+            b.echoT = (b.echoT || 0) - dt;
+
+            if(b.echoT <= 0){
+                b.echoT = .028;
+                b.echo.push({x:d.worldX, y:d.worldY, life:.2});
+            }
+        }
+    }
+
+    b.render(ctx, s);
+}
+
+record.module = {
+    draw(ctx, d, p){
+        if(failed >= 3 || !ctx || !d || !p || (d.hp <= 0 && !(d.mood && d.mood.act === "fall")))return older.draw(ctx, d, p);
+
+        ctx.save();
+
+        try{
+            drive(ctx, d, p);
+            failed = 0;
+        }catch(error){
+            failed++;
+            console.warn("[KNIGHT 0.25]", error);
+            ctx.restore();
+            return older.draw(ctx, d, p);
+        }
+
+        ctx.restore();
+
+        return true;
+    }
+};
+
+/* старые следы рывка рисовали прежнего рыцаря — теперь их рисует render() */
+if(typeof update === "function"){
+    const updateBefore = update;
+
+    update = function(){
+        const result = updateBefore.apply(this, arguments);
+
+        try{
+            if(failed < 3 && !form011){
+                if(effects.some(e => e.type === "ghost"))effects = effects.filter(e => e.type !== "ghost");
+                afterImages09.length = 0;
+            }
+        }catch(error){}
+
+        return result;
+    };
+}
+
+record.version = "0.25-CHIBI";
+console.info("[KNIGHT 0.25] рыцарь на общем скелете");
+
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,47 +1,82 @@
 /* ============================================================
    КУЗНЕЦ
-   Рыжий великан из кузницы у дороги: борода, очки на лбу, кожаный
-   фартук. Собран на PixelRig, как и боссы. +x — в сторону собеседника.
+   Рыжий бородач из кузницы у дороги: очки на лбу, кожаный фартук,
+   молот. Того же роста и сложения, что рыцарь, — скелет у них общий
+   (Chibi). +x — в сторону собеседника.
    ============================================================ */
-;(function blacksmith024(root){
+;(function blacksmith025(root){
 
 "use strict";
 
 const R = root.ArtsBackPixelRig;
-const {material, clamp, ik} = R;
+const X = root.ArtsBackChibi;
+const {material, mix, Cloth} = R;
+const {BONE, ease, part, spring, box} = X;
+const PI = Math.PI;
 
-const SKIN = material(["#5c2a2c", "#9c5342", "#d08664", "#f0b48c", "#ffdcb6"]);
-const RED = material(["#42101a", "#80261a", "#bd4b1e", "#ea7f30", "#ffb964"]);
-const CLOTH = material(["#241f36", "#3b3452", "#5b5174", "#867b9c"]);
-const HIDE = material(["#26130f", "#4a2819", "#754426", "#a3693b", "#cf9857"]);
+const SKIN = material(["#7a3a3a", "#b86a5c", "#e8a688", "#fbcfae", "#fff0d8"]);
+const RED = material(["#4a0f14", "#8a2016", "#c8401a", "#ee6c22", "#ffa24a"]);
+const CLOTH = material(["#211d33", "#3a3453", "#5d5478", "#8a80a2"]);
+const PANTS = material(["#17131f", "#2b2335", "#43384d", "#5c5066"]);
+const HIDE = material(["#2c1610", "#54301c", "#844f2a", "#b27740", "#dba663"]);
 const IRON = material(["#141826", "#36405c", "#6d7d98", "#b4c6d6", "#f6fbff"], {metal:true});
 const BRASS = material(["#3a2014", "#7c4a1c", "#c48a34", "#f6c65c", "#fff2b4"], {metal:true});
 const WOOD = material(["#2c1712", "#5b3520", "#8f5a32", "#c08a50"]);
 const GLASS = material(["#0f3c50", "#1f7c92", "#54c6cc", "#c8fff0"], {metal:true});
-const DARK = material(["#1a0a12", "#2c1018"]);
-const EYE = material(["#ffffff", "#ffffff"], {glow:true});
-const HOT = material(["#a8241c", "#f0641e", "#ffb440", "#fff0b0"], {glow:true});
+const DARK = material(["#1a0a12", "#2c1018"], {glow:true});
+const EYE = material(["#fff6ea", "#ffffff"], {glow:true});
 
-const W = 124, H = 104, OX = 62, OY = 96;
+/* голова без бороды: затылок, лоб с очками, нос */
+const HEAD = [
+    "....rrrrr....",
+    "..rrRRRRRrr..",
+    ".rlllllllll..",
+    "llllGgllGgl..",
+    ".rRlgglbggl..",
+    "rRRsssssssSS.",
+    "rRsssssssssSS",
+    "rRssssssssSSs",
+    "rRrsssssssnnn",
+    "rRRRRsssrnnnn",
+    "rRRRRRRRRRRRr",
+    ".rRRRRRRRRRR."
+];
+
+const INKS = {
+    r:[RED, .3], R:[RED, .6], s:[SKIN, .6], S:[SKIN, .85], n:[SKIN, .95], d:[SKIN, .3],
+    l:[HIDE, .3], b:[BRASS, .6], g:[GLASS, .4], G:[GLASS, .95]
+};
+
+const REST = {
+    hy:-6, hx:0, lean:0, y:0, sx:1, sy:1,
+    ax:-2.4, ar:0, bx:2.6, by:0, br:0,
+    nx:6, ny:-6, fx:-6, fy:-6.4,
+    hr:0, hdx:0, hdy:0, brow:0,
+    ha:-1.2, hold:1, flask:0, two:0, thumb:0
+};
+
+const BEAT = 1.04;             /* секунд на удар молота */
 
 class Blacksmith{
 
     constructor(){
-        this.rig = new R.PixelRig(W, H, OX, OY);
-        this.sheet = document.createElement("canvas");
-        this.sheet.width = W;
-        this.sheet.height = H;
-        this.paint = this.sheet.getContext("2d");
-        this.image = new ImageData(new Uint8ClampedArray(this.rig.out.buffer), W, H);
+        this.sheet = new X.Sheet(84, 66, 42, 54);
         this.t = 0;
         this.face = -1;
+        this.turn = -1;
         this.mode = "forge";
         this.talk = 0;
         this.jaw = 0;
         this.hit = 0;
+        this.up = 0;
         this.spark = false;
         this.modeT = 0;
-        this.p = null;
+        this.p = Object.assign({}, REST);
+        this.ham = {x:-1.2, v:0};
+        this.nod = {x:0, v:0};
+        this.was = false;
+        this.beard = new Cloth(3, 4, (q, r) => [(q - 1) * (4.6 - r * 1.15) + 1.2, r * 2.15], {stiff:.2, damp:.76, wind:.03, speed:2.4});
+        this.hair = null;
     }
 
     set(mode){
@@ -53,33 +88,90 @@ class Blacksmith{
 
     pose(){
         const t = this.t, m = this.modeT;
-        const p = {
-            lean:Math.sin(t * 1.1) * .012, head:Math.sin(t * .9) * .03, hy:0, dy:Math.sin(t * 2) * .5,
-            ax:15, ay:-27, bx:-13, by:-26, brow:0, hammer:0, bottle:0
-        };
+        const p = Object.assign({}, REST);
+        const breath = Math.sin(t * 2.3);
+        let rate = 13, direct = false;
 
-        if(this.mode === "forge"){
-            /* удар молота: медленный замах, быстрый удар */
-            const q = (t * 1.05) % 1;
-            const up = q < .62 ? Math.sin(q / .62 * Math.PI / 2) : Math.max(0, 1 - (q - .62) / .1);
+        p.hdy = breath * .35;
+        p.hy += breath * .2;
+        p.hr = Math.sin(t * .9) * .03;
 
-            Object.assign(p, {ax:17 - up * 6, ay:-27 - up * 34, bx:18, by:-25, hammer:1, lean:.09 - up * .14, head:.2 - up * .12, brow:.5});
-            this.up = up;
+        switch(this.mode){
+
+        case "forge":{
+            /* медленно поднял, задержал, обрушил, отскок от наковальни */
+            const q = (t / BEAT) % 1;
+            const lift = ease.io(part(q, .1, .52)), fall = ease.in3(part(q, .62, .74)), back = ease.bump(part(q, .74, .96));
+
+            this.up = lift * (1 - fall);
+            p.ha = mix(.42, -2.5, lift) + (q > .52 && q < .62 ? -.12 : 0) + 2.92 * fall - back * .34;
+            p.nx = mix(7.6, 3.4, this.up);
+            p.ny = mix(-8.4, -16.6, this.up) - back * 1.2;
+            p.fx = 7.2; p.fy = -7.4 - back * .5;
+            p.lean = mix(.26, -.16, this.up);
+            p.hy = -5.4 - this.up * .8 + fall * .5;
+            p.hr = mix(.16, -.1, this.up);
+            p.hdy += fall * (1 - part(q, .76, .9)) * 1;
+            p.ax = -3.6; p.ar = (1 - this.up) * .3; p.bx = 3.4; p.by = -this.up * .7;
+            p.brow = .7;
+            p.sy = 1 + this.up * .05;
+            direct = true;
+            rate = 45;
+            break;
         }
 
-        if(this.mode === "hello")Object.assign(p, {ax:21, ay:-54 + Math.sin(t * 9) * 3, bx:-14, by:-28, brow:-.9, head:-.06});
-        if(this.mode === "lean")Object.assign(p, {ax:18, ay:-25, bx:12, by:-24, lean:.13, head:.06, brow:-.4});
-        if(this.mode === "ask")Object.assign(p, {ax:20, ay:-44 + Math.sin(t * 5) * 1.5, bx:-13, by:-27, brow:-.7, head:.05 + Math.sin(t * 3) * .04});
-        if(this.mode === "proud")Object.assign(p, {ax:16, ay:-54 - Math.sin(Math.min(1, m * 2) * 1.57) * 5, bx:-13, by:-27, brow:-.5, head:-.1, bottle:1});
-        if(this.mode === "stern")Object.assign(p, {ax:25, ay:-40 + Math.sin(t * 7) * .8, bx:16, by:-25, brow:1, head:.1, lean:.12});
-        if(this.mode === "cross")Object.assign(p, {ax:4, ay:-37, bx:7, by:-34, brow:.4, head:.02});
-        if(this.mode === "point")Object.assign(p, {ax:-22, ay:-49 + Math.sin(t * 4), bx:13, by:-26, brow:-.3, head:-.1});
+        case "hello":
+            p.nx = 9.6 + Math.sin(t * 9) * 1.6; p.ny = -15.6 - Math.abs(Math.sin(t * 9)) * .6; p.hold = 0; p.brow = -1; p.hr = -.08; p.lean = -.05;
+            p.by = -Math.max(0, Math.sin(t * 9)) * .7; p.fx = -5; p.fy = -6.2;
+            break;
 
-        if(this.mode === "laugh"){
-            const s = Math.abs(Math.sin(t * 9));
+        case "lean":
+            /* опирается на молот, как на трость */
+            p.nx = 8.4; p.ny = -9.2; p.ha = PI / 2; p.fx = 7.6; p.fy = -10; p.lean = .17; p.hx = .6;
+            p.bx = 1.4; p.ax = -3; p.ar = .35; p.brow = -.4; p.hr = -.05 + breath * .02; p.two = 1;
+            break;
 
-            Object.assign(p, {ax:9, ay:-32, bx:-7, by:-32, brow:-1, head:-.22 + s * .06, dy:-s * 1.6});
+        case "ask":
+            p.nx = 8; p.ny = -11.6 + Math.sin(t * 4) * .9; p.fx = -7; p.fy = -11 + Math.sin(t * 4 + 1) * .9;
+            p.hold = 0; p.brow = -.8; p.hr = .06 + Math.sin(t * 2.7) * .08; p.hdx = .5;
+            break;
+
+        case "proud":{
+            const k = ease.io(Math.min(1, m * 3));
+
+            p.nx = 8.6; p.ny = -9 - k * 6.8; p.fx = -5.4; p.fy = -7.4; p.flask = 1; p.hold = 0;
+            p.brow = -.6; p.hr = -.14; p.lean = -.1; p.hy = -6.3; p.sy = 1.03;
+            break;
         }
+
+        case "stern":
+            p.nx = 9.4; p.ny = -13 + Math.sin(t * 7) * .9; p.hold = 0; p.thumb = 1; p.fx = -5.2; p.fy = -7.6;
+            p.brow = 1; p.lean = .16; p.hr = .06; p.bx = 4; p.hdx = .6;
+            break;
+
+        case "cross":
+            p.nx = -1.4; p.ny = -8.4 + breath * .2; p.fx = 4; p.fy = -7.4 + breath * .2; p.hold = 0; p.two = 1;
+            p.brow = .4; p.hr = .02; p.lean = -.05;
+            p.br = -Math.max(0, Math.sin(t * 6)) * .3;
+            break;
+
+        case "point":
+            p.fx = -9.4; p.fy = -14.4 + Math.sin(t * 4) * .5; p.hold = 0; p.thumb = 2; p.nx = 6; p.ny = -7;
+            p.brow = -.4; p.hr = -.16; p.hdx = -.6; p.lean = -.07;
+            break;
+
+        case "laugh":{
+            const s = Math.abs(Math.sin(t * 9.5));
+
+            p.nx = 3.6; p.ny = -6.4; p.fx = -4.4; p.fy = -6.4; p.hold = 0; p.brow = -1;
+            p.y = -s * 1.3; p.hr = -.3 + s * .12; p.lean = -.16 + s * .07; p.hdy = -s * .6; p.sy = 1 + s * .03;
+            break;
+        }
+
+        }
+
+        p.rate = rate;
+        p.direct = direct;
 
         return p;
     }
@@ -87,19 +179,42 @@ class Blacksmith{
     update(dt){
         this.t += dt;
         this.modeT += dt;
+        this.turn += Math.max(-dt * 12, Math.min(dt * 12, this.face - this.turn));
 
-        const target = this.pose();
-        const k = this.p ? 1 - Math.exp(-dt * (this.mode === "forge" ? 40 : 13)) : 1;
+        const q = this.pose(), p = this.p;
+        const k = 1 - Math.exp(-dt * q.rate);
 
-        if(!this.p)this.p = target;
-        else for(const n in target)this.p[n] += (target[n] - this.p[n]) * k;
+        for(const n in REST){
+            if(n === "ha" || n === "hold" || n === "flask")continue;
+            p[n] += (q[n] - p[n]) * k;
+        }
 
-        const want = this.talk ? .35 + Math.abs(Math.sin(this.t * 13) * Math.sin(this.t * 5.3)) * .75 : this.mode === "laugh" ? .9 : 0;
+        p.hold = q.hold;
+        p.flask = q.flask;
+        p.thumb = q.thumb;
+
+        if(q.direct){
+            this.ham.x = q.ha;
+            this.ham.v = 0;
+        }else spring(this.ham, q.ha, dt, 190, 15);
+
+        p.ha = this.ham.x;
+        spring(this.nod, q.hr, dt, 260, 17);
+        p.hr = this.nod.x;
+
+        /* рот */
+        const want = this.talk ? .35 + Math.abs(Math.sin(this.t * 13) * Math.sin(this.t * 5.3)) * .75 : this.mode === "laugh" ? .95 : 0;
 
         this.jaw += (want - this.jaw) * (1 - Math.exp(-dt * 26));
 
-        /* момент касания наковальни */
-        const now = this.mode === "forge" && this.up < .05;
+        /* борода — ткань, тянется за подбородком */
+        const a = this.at(-3.8, -1.2), b = this.at(1.2, -.4), c = this.at(5.8, -1.2);
+
+        this.hair = this.beard.step(dt, [...a, ...b, ...c], 0, this.jaw * .35, this.t);
+
+        /* касание наковальни */
+        const phase = (this.t / BEAT) % 1;
+        const now = this.mode === "forge" && phase > .735 && phase < .9;
 
         this.spark = now && !this.was;
         this.was = now;
@@ -107,164 +222,161 @@ class Blacksmith{
         this.hit = Math.max(0, this.hit - dt * 5);
     }
 
-    arm(rig, sx, sy, tx, ty, bend){
-        const j = ik(sx, sy, tx, ty, 12, 12, bend);
+    /* точка головы (ноль — шея) в координатах корня */
+    at(x, y){
+        const p = this.p;
+        const a = p.hr, hx = p.hdx + .4 + Math.cos(a) * x - Math.sin(a) * y, hy = -5 + p.hdy + Math.sin(a) * x + Math.cos(a) * y;
+        const c = Math.cos(p.lean), n = Math.sin(p.lean);
 
-        rig.next();
-        rig.limb(sx, sy, 5.2, j[0], j[1], 4.3, CLOTH);
-        rig.next();
-        rig.limb(j[0], j[1], 3.9, j[2], j[3], 3, SKIN);
-        rig.next();
-        rig.limb((j[0] + j[2]) / 2, (j[1] + j[3]) / 2, 3.9, j[2] * .8 + j[0] * .2, j[3] * .8 + j[1] * .2, 3.7, HIDE);
-
-        return j;
+        return [(p.hx + c * hx - n * hy) * p.sx, p.y + (p.hy + n * hx + c * hy) * p.sy];
     }
 
-    hand(rig, x, y){
-        rig.next();
-        rig.ball(x, y, 3.8, 3.5, SKIN);
-        rig.line(x + 1, y + 1, x + 3, y + .5, SKIN, .3);
-    }
+    draw(ctx, x, y){
+        const rig = this.sheet.rig, p = this.p, t = this.t;
 
-    draw(q, x, y){
-        const rig = this.rig, p = this.p || this.pose();
-        const t = this.t;
-        const b = p.dy;
+        rig.begin(Math.abs(this.turn) < .28 ? .28 * (this.turn < 0 ? -1 : 1) : this.turn, 1);
+        rig.push(0, p.y, 0, p.sx, p.sy);
 
-        rig.begin(this.face, 1);
-        rig.push(0, 0, p.lean);
+        const boot = v => r => {
+            r.poly([-2, -2.8, 1.5, -2.8, 1.7, -1.9, 3.6, -1.6, 3.9, 0, -2.1, 0], HIDE, {v, bevel:1});
+            r.line(-2, -.3, 3.6, -.3, HIDE, .1);
+        };
 
-        /* дальняя рука */
-        const far = this.arm(rig, -11, -46 + b, p.bx, p.by, p.bx > 0 ? 1 : -1);
+        X.leg(rig, p.hx - 1.9, p.hy + .4, p.ax, 0, p.ar, PANTS, boot(.26), 1.8);
+        X.leg(rig, p.hx + 1.9, p.hy + .4, p.bx, p.by, p.br, PANTS, boot(.5), 1.8);
 
-        this.hand(rig, far[2], far[3]);
+        rig.push(p.hx, p.hy, p.lean);
+        rig.push(0, 6);
 
-        /* корпус */
+        const arm = (sx, tx, ty, bend) => X.arm(rig, sx, -9.8, tx, ty, CLOTH, {lower:SKIN, sleeve:1, thick:1.8, bend, hand:HIDE, palm:1.9});
+        const far = () => arm(-BONE.shoulder - .4, p.fx, p.fy, p.fx > 0 ? -1 : 1);
+
+        const ham = () => {
+            const cane = this.mode === "lean" ? 0 : 1;
+
+            rig.push(p.nx, p.ny, p.ha - p.lean);
+            rig.next();
+            rig.limb(cane ? -2.4 : -.6, 0, 1, 7.4, 0, .9, WOOD);
+            rig.next();
+            rig.poly([6, -3.6, 10, -3.6, 10, 3.6, 6, 3.6], IRON, {v:.52, bevel:1.2, power:.5});
+            rig.line(6.6, -3, 9.4, -3, IRON, .95);
+            rig.pop();
+        };
+        const over = p.hold && p.ha < -1.25;
+
+        if(over)ham();
+        if(!p.two && p.fx < 4)far();
+
+        /* торс бочонком и фартук */
         rig.next();
-        rig.poly([-15, -44 + b, -10, -51 + b, -2, -54 + b, 8, -52 + b, 14, -45 + b, 16, -32 + b, 15, -18, -15, -18, -16, -32 + b], CLOTH, {v:.52, cyl:[1, 17]});
+        rig.poly([-4.2, -11.2, 4.2, -11.2, 5.4, -8.6, 5, -4.4, -5, -4.4, -5.4, -8.6], CLOTH, {v:.52, cyl:[0, 5.6]});
         rig.next();
-        rig.ball(2, -30 + b, 14.5, 12, CLOTH);
+        rig.poly([-2.4, -10.2, 4, -10.2, 5.2, -7, 5, -2.2, -3, -2.2, -3.6, -7], HIDE, {v:.6, cyl:[1, 5.4]});
+        rig.line(-2.4, -10.2, -3.8, -11.4, HIDE, .8);
         rig.next();
-        rig.poly([-6, -46 + b, 10, -46 + b, 13, -34 + b, 15, -18, -11, -18, -10, -34 + b], HIDE, {v:.5, cyl:[2, 14]});
-        rig.line(-6, -46 + b, -10, -52 + b, HIDE, .7, true);
-        rig.line(10, -46 + b, 8, -52 + b, HIDE, .8, true);
-        rig.line(-8, -31 + b, 13, -31 + b, HIDE, .22);
-        rig.next();
-        rig.poly([1, -30 + b, 10, -30 + b, 9, -23 + b, 2, -23 + b], HIDE, {v:.72, bevel:1});
-        rig.next();
-        rig.ball(-4, -45 + b, 1.5, 1.5, BRASS);
-        rig.next();
-        rig.ball(9, -45 + b, 1.5, 1.5, BRASS);
+        box(rig, -4.8, -6.4, 9.8, 1.4, HIDE, .24);
+        box(rig, .8, -6.8, 2.2, 2.1, BRASS, .75);
+
+        if(p.two || p.fx >= 4)far();
 
         /* голова */
-        rig.push(3, -52 + b, p.head);
+        rig.push(p.hdx + .4, -11 + p.hdy, p.hr);
         rig.next();
-        rig.ball(-1, 0, 6, 5, SKIN);
-        rig.next();
-        rig.ball(-6.5, -8, 3.4, 5, RED);
-        rig.next();
-        rig.ball(1, -10, 8.6, 9, SKIN);
-        rig.next();
-        rig.ball(-5, -8.5, 2.2, 2.9, SKIN);
+        rig.stamp(HEAD, INKS, 6.5, 12);
+        this.look(rig, t);
+        rig.pop();
+        rig.pop();
+        rig.pop();
+        rig.pop();
 
-        /* очки кузнеца на лбу */
-        rig.next();
-        rig.poly([-8, -16, 9, -16.5, 9, -14.4, -8, -13.6], HIDE, {v:.4});
-        for(const gx of [1.5, 7.5]){
+        /* борода поверх груди */
+        if(this.hair){
             rig.next();
-            rig.ball(gx, -16, 2.9, 2.7, BRASS);
-            rig.next();
-            rig.ball(gx + .2, -16, 1.7, 1.6, GLASS);
+            rig.mesh(this.hair, 3, 4, RED, (u, v) => .74 - v * .3 + Math.sin(u * 9 + 1) * .16);
         }
 
-        /* глаза и брови */
-        const blink = (t % 3.7) < .12;
-        const joy = this.mode === "laugh";
+        rig.push(0, p.y, 0, p.sx, p.sy);
+        rig.push(p.hx, p.hy, p.lean);
+        rig.push(0, 6);
+        rig.push(p.hdx + .4, -11 + p.hdy, p.hr);
+        this.mouth(rig);
+        rig.pop();
 
-        for(const ex of [2.4, 7.4]){
-            if(blink || joy){
-                rig.line(ex - 1, -10.4, ex + 1, joy ? -11 : -10.4, DARK, .4);
-            }else{
-                rig.dot(ex - .8, -11.4, EYE, 1, 2);
-                rig.dot(ex + .3, -11.4, DARK, .2);
-                rig.dot(ex + .3, -10.4, DARK, .2);
+        /* ближняя рука и ноша */
+        const nx = p.nx, ny = p.ny;
+
+        if(p.hold && !over)ham();
+
+        if(p.flask){
+            const bx = nx + .4, by = ny - 3.6;
+
+            rig.next();
+            rig.ball(bx, by, 2.7, 2.8, GLASS);
+            box(rig, bx - 1, by - 5, 2, 2.6, GLASS, .7);
+            rig.next();
+            box(rig, bx - 1.2, by - 6.2, 2.4, 1.6, WOOD, .8);
+
+            for(let i = 0; i < 3; i++)rig.dot(bx - 1.3 + i * 1.3, by + 1.6 - ((t * 4 + i * 1.3) % 3), EYE, 1);
+        }
+
+        arm(BONE.shoulder + .2, nx, ny, nx < 0 ? -1 : 1);
+
+        if(p.thumb){
+            const a = p.thumb === 2 ? -2.5 : -.5, hx = p.thumb === 2 ? p.fx : nx, hy = p.thumb === 2 ? p.fy : ny;
+
+            rig.next();
+            rig.limb(hx, hy, .9, hx + Math.cos(a) * 3.4, hy + Math.sin(a) * 3.4, .7, HIDE);
+        }
+
+        rig.pop();
+        rig.pop();
+        rig.pop();
+
+        this.tool = [x + this.face * nx, y + ny];
+        this.sheet.bake({outline:"#120a14", rim:"#ffe2b0", rimK:.16, back:"#ff8a3c", backK:.34});
+        this.sheet.stamp(ctx, x, y);
+    }
+
+    look(rig, t){
+        const p = this.p, joy = this.mode === "laugh" || this.mode === "proud";
+        const blink = t % 3.7 < .12;
+
+        rig.next(R.F_FLAT);
+
+        for(const ex of [-.4, 3.6]){
+            if(joy){
+                rig.line(ex - .7, -4.2, ex + .4, -5.3, DARK, .5);
+                rig.line(ex + .4, -5.3, ex + 1.5, -4.2, DARK, .5);
+            }else if(blink)box(rig, ex - .4, -5, 1.9, .9, DARK, .5);
+            else{
+                box(rig, ex - .5, -6, 2, 2.1, EYE, .6);
+                box(rig, ex + .5, -6, 1, 2.1, DARK, .2);
             }
         }
 
-        const br = p.brow;
+        const b = p.brow;
+
+        rig.limb(-1.5, -7 - b * .5, .6, 1.2, -7 + b * .7, .6, RED);
+        rig.limb(3, -7 + b * .7, .6, 5.6, -7 - b * .5, .6, RED);
+    }
+
+    mouth(rig){
+        const j = this.jaw;
 
         rig.next(R.F_FLAT);
-        rig.limb(.6, -13.6 - br * 1.2 + .4, 1, 3.8, -13.4 + br * 1.1, 1, RED);
-        rig.limb(6.2, -13.4 + br * 1.1, 1, 9, -13.6 - br * 1.2 + .4, 1, RED);
-
-        /* борода лопатой: дышит вместе с челюстью */
-        const j = this.jaw * 3;
-        const sway = Math.sin(t * 1.7) * .5;
+        if(j > .08)rig.ball(3.4, -.6 + j * .5, 1.9, .3 + j * 1.3, DARK);
 
         rig.next();
-        rig.poly([-7, -9, -8, -2, -6, 6 + j * .6, -1 + sway, 13 + j, 4 + sway, 16 + j, 8, 9 + j, 10.4, 1 + j * .4, 9.6, -6, 6, -4.6, 1, -4.6, -4, -6], RED, {v:.5, cyl:[2, 10], bevel:1.4, power:.3});
-
-        for(const [a, d] of [[-3, .3], [1, .75], [5, .3]])rig.line(a, 1, a + sway * .7, 9 + j, RED, d);
-
-        if(this.jaw > .08){
-            rig.next(R.F_FLAT);
-            rig.ball(5, -2.6 + j * .3, 2.8, .7 + this.jaw * 1.9, DARK);
-        }
-
+        rig.limb(3.4, -2.2, 1, -.6, -1.4 - j * .3, .7, RED);
         rig.next();
-        rig.limb(5.6, -5.2, 2.1, .6, -3 + j * .1, 1.2, RED);
+        rig.limb(4, -2.2, 1, 7, -1.6 - j * .3, .6, RED);
         rig.next();
-        rig.limb(6, -5.2, 2, 10, -3.2 + j * .1, 1.1, RED);
-        rig.next();
-        rig.ball(6.4, -7.8, 2.7, 2.3, SKIN);
-
-        /* латунное кольцо в бороде */
-        rig.next();
-        rig.ball(3 + sway, 12 + j, 2, 1.6, BRASS);
-        rig.pop();
-
-        /* ближняя рука и то, что она держит */
-        const near = this.arm(rig, 10, -46 + b, p.ax, p.ay, p.ax < 0 ? -1 : this.mode === "forge" ? -1 : 1);
-
-        if(p.hammer > .3){
-            const a = -1.25 + (1 - this.up) * 1.5;
-            const hx = near[2] + Math.cos(a) * 15, hy = near[3] + Math.sin(a) * 15;
-
-            rig.next();
-            rig.limb(near[2] - Math.cos(a) * 4, near[3] - Math.sin(a) * 4, 1.5, hx, hy, 1.5, WOOD);
-            rig.push(hx, hy, a);
-            rig.next();
-            rig.poly([-3.6, -6.5, 3.6, -6.5, 3.6, 6.5, -3.6, 6.5], IRON, {v:.52, bevel:1.4, power:.5});
-            rig.pop();
-        }
-
-        if(p.bottle > .4){
-            const bx = near[2] + 1, by = near[3] - 7;
-
-            rig.next();
-            rig.ball(bx, by, 4.2, 4.6, GLASS);
-            rig.next();
-            rig.poly([bx - 1.5, by - 8, bx + 1.5, by - 8, bx + 1.5, by - 4, bx - 1.5, by - 4], GLASS, {v:.7});
-            rig.next();
-            rig.poly([bx - 1.6, by - 10, bx + 1.6, by - 10, bx + 1.6, by - 8, bx - 1.6, by - 8], WOOD, {v:.8});
-
-            for(let i = 0; i < 3; i++)rig.dot(bx - 2 + i * 2, by + 2 - ((t * 5 + i * 2.3) % 5), EYE, 1);
-        }
-
-        this.hand(rig, near[2], near[3]);
-        rig.pop();
-
-        this.tool = [x + this.face * (near[2]), y + near[3]];
-
-        rig.finish({outline:"#120a14", rim:"#ffe2b0", rimK:.22, back:"#ff8a3c", backK:.42});
-        this.paint.putImageData(this.image, 0, 0);
-        q.drawImage(this.sheet, Math.round(x) - OX, Math.round(y) - OY);
+        rig.ball(5, -3.3, 1.7, 1.3, SKIN);
     }
 }
 
-void HOT;
-void clamp;
-
 root.ArtsBackBlacksmith = Blacksmith;
+
+if(typeof module === "object" && module && module.exports)module.exports = Blacksmith;
 
 })(typeof window !== "undefined" ? window : globalThis);

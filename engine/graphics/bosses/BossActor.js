@@ -28,16 +28,23 @@ const LENGTH = {
 
     /* финал: последний босс не умирает, а падает на колени и раскрывается */
     kneel:1.5,
-    burst:1.1
+    burst:1.1,
+
+    /* 0.25, сцена перед боем (Audience): дремлет, прислушивается, поражён,
+       говорит, в ярости, набирает воздух, боевой клич */
+    rest:1, stir:1, shock:1.2, talk:1, wrath:1, inhale:.9, cry:3
 };
 
+const SCENE = {rest:1, stir:1, shock:1, talk:1, wrath:1, inhale:1, cry:1};
+
 /* эти клипы держат последнюю позу, пока сцена не сменит их сама */
-const HOLD = {death:1, kneel:1, burst:1};
+const HOLD = Object.assign({death:1, kneel:1, burst:1}, SCENE);
 
 /* скорость подтягивания позы к цели, 1/с */
 const RATE = {
     intro:7, idle:9, walk:15, windup:11, strike:38, cast:22, channel:9,
-    rush:26, dodge:26, weak:8, roar:15, death:7, kneel:7, burst:20
+    rush:26, dodge:26, weak:8, roar:15, death:7, kneel:7, burst:20,
+    rest:6, stir:5, shock:24, talk:10, wrath:17, inhale:6, cry:20
 };
 
 const ease = {
@@ -147,6 +154,7 @@ class BossActor{
         }
 
         if(s.finale && this.clip !== s.finale)this.play(s.finale);
+        if(!s.finale && SCENE[this.clip])this.clip = null;
 
         if(!this.dead && !s.finale){
             if(s.phase === 2 && this.phase !== 2)this.play("roar");
@@ -230,7 +238,8 @@ class BossActor{
             this.mode === "cast" ? 1 - this.k * .8 :
             this.mode === "channel" ? 1 :
             this.mode === "roar" ? ease.bump(this.k) * 1.2 :
-            this.mode === "burst" ? 1.3 :
+            this.mode === "burst" || this.mode === "cry" ? 1.3 :
+            this.mode === "wrath" || this.mode === "inhale" ? .8 :
             this.mode === "rush" ? .7 : 0;
 
         /* заклинание поверх занятого тела видно хотя бы по вспышке силы */
@@ -240,7 +249,9 @@ class BossActor{
         /* разворот через сужение, а не мгновенным зеркалом */
         if(s.face && this.mode !== "strike" && this.mode !== "death")this.face = s.face;
 
-        this.turn += clamp(this.face - this.turn, -dt * 13, dt * 13);
+        const spinRate = s.turnRate || 13;
+
+        this.turn += clamp(this.face - this.turn, -dt * spinRate, dt * spinRate);
 
         /* поза */
         const target = this.model.pose(this, ease);
