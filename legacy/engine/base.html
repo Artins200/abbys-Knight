@@ -11788,6 +11788,8 @@ drawWorld=function(){
 
     let actors=[
         ...enemies,
+        // 0.23: боссы доигрывают гибель на своём месте в глубине сцены
+        ...(window.ArtsBackBossStage?.fallen()||[]),
         ...obstacles,
         player
     ];
@@ -18940,6 +18942,10 @@ drawWorld=function(){
 
     for(let e of enemies){
         if(!e.dead)drawMob07(e);
+    }
+
+    for(let e of window.ArtsBackBossStage?.fallen()||[]){
+        drawEnemy(e);
     }
 
     drawHero07();

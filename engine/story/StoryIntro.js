@@ -1,0 +1,1594 @@
+/* ============================================================
+   ВСТУПЛЕНИЕ — «КУЗНИЦА У ДОРОГИ»
+   ------------------------------------------------------------------
+   Рыцарь приходит в себя в чужом доме, встаёт с кровати, идёт на стук
+   молота и встречает кузнеца. Говорит только кузнец: рыцарь отвечает
+   глазами, шлемом и руками. Потом — дорога к замку и сама игра.
+
+   Сцена рисуется в половинном разрешении и увеличивается ровно вдвое,
+   чтобы лицо рыцаря было видно.
+   ============================================================ */
+;(function storyIntro024(){
+
+    "use strict";
+
+    const T = window.ArtsBackTheatre;
+    const mood = window.ArtsBackKnightMood;
+    const Smith = window.ArtsBackBlacksmith;
+
+    if(!T || !mood || !Smith){
+        console.warn("[STORY 0.24] вступление недоступно");
+        return;
+    }
+
+    const {px, layer, glow, soft, clamp} = T;
+    const TAU = Math.PI * 2;
+    const FLOOR = 104, ROOM = 432;
+
+    const noise = (a, b) => {
+        const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+
+        return v - Math.floor(v);
+    };
+
+    let S = null;                /* состояние сцены */
+
+    /* ============================================================
+       ДЕКОРАЦИЯ: комната
+       ============================================================ */
+
+    let roomArt = null;
+
+    function bottle(q, x, y, col, shine, tall){
+        const h = tall ? 7 : 5;
+
+        px(q, x - 1, y - h - 3, 3, 3, "#2a1a24");
+        px(q, x, y - h - 4, 1, 2, "#b98455");
+        px(q, x - 3, y - h, 7, h, "#150d1c");
+        px(q, x - 2, y - h + 1, 5, h - 1, col);
+        px(q, x - 2, y - h + 1, 1, h - 2, shine);
+        px(q, x, y - h - 1, 1, 1, shine);
+    }
+
+    function plank(q, x, y, w, h, base, dark, light, seed){
+        px(q, x, y, w, h, base);
+        px(q, x, y, w, 1, light);
+        px(q, x, y + h - 1, w, 1, dark);
+
+        for(let i = 0; i < w / 9; i++){
+            const a = x + noise(i, seed) * w, b = y + 2 + noise(i, seed + 3) * (h - 4);
+
+            px(q, a, b, 2 + noise(i, seed + 5) * 6, 1, noise(i, seed + 7) > .5 ? dark : light);
+        }
+    }
+
+    function buildRoom(){
+        const q = layer(ROOM, 200), O = 56;   /* запас высоты сверху */
+
+        q.translate(0, O);
+
+        /* стена из горизонтальных брёвен */
+        for(let y = -56, i = 0; y < FLOOR; y += 9, i++){
+            for(let x = -((i * 37) % 60); x < ROOM; x += 62 + (i * 13) % 20){
+                plank(q, x, y, 80, 9, i % 2 ? "#4a3340" : "#523948", "#33222f", "#64485a", i * 9 + x);
+            }
+        }
+
+        /* каменный цоколь */
+        for(let y = 86, i = 0; y < FLOOR; y += 9, i++)for(let x = -((i * 9) % 18); x < ROOM; x += 18){
+            const v = noise(x, y);
+
+            px(q, x, y, 18, 9, "#251c2c");
+            px(q, x + 1, y + 1, 16, 7, v > .6 ? "#5a5068" : v > .3 ? "#4d445c" : "#443b52");
+            px(q, x + 1, y + 1, 16, 1, "#75698a");
+        }
+
+        /* столбы и балки */
+        for(const x of [0, 126, 226, 286, 384, ROOM - 8]){
+            px(q, x, -56, 8, 160, "#1e131c");
+            px(q, x + 1, -56, 6, 160, "#5c3a30");
+            px(q, x + 1, -56, 2, 160, "#7c5240");
+
+            for(let y = -50; y < 100; y += 7)px(q, x + 3 + noise(x, y) * 3, y, 1, 4, "#3c241f");
+        }
+
+        px(q, 0, 8, ROOM, 9, "#1e131c");
+        px(q, 0, 9, ROOM, 7, "#64402f");
+        px(q, 0, 9, ROOM, 2, "#8c5c42");
+        px(q, 0, -20, ROOM, 28, "rgba(12,7,16,.45)");
+
+        /* окно: рассвет за стеклом */
+        const wx = 92, wy = 34;
+
+        px(q, wx - 3, wy - 3, 34, 36, "#1e131c");
+        px(q, wx - 2, wy - 2, 32, 34, "#7a4f3a");
+
+        const sky = ["#5c4a8c", "#8a5a92", "#c2708a", "#ee9a76", "#ffcf86"];
+
+        for(let i = 0; i < 30; i++)px(q, wx, wy + i, 28, 1, sky[Math.min(4, Math.floor(i / 6 + noise(i, 1) * .6))]);
+
+        px(q, wx + 3, wy + 20, 6, 10, "#4a3a68");
+        px(q, wx + 5, wy + 14, 2, 8, "#4a3a68");
+        px(q, wx, wy + 25, 28, 5, "#57406a");
+        px(q, wx + 13, wy, 2, 30, "#7a4f3a");
+        px(q, wx, wy + 14, 28, 2, "#7a4f3a");
+        px(q, wx - 5, wy + 31, 38, 4, "#1e131c");
+        px(q, wx - 4, wy + 31, 36, 2, "#a06c4a");
+        /* цветок на подоконнике */
+        px(q, wx + 20, wy + 25, 6, 6, "#a04a34");
+        px(q, wx + 22, wy + 19, 1, 6, "#5f9a50");
+        px(q, wx + 20, wy + 17, 4, 3, "#ffd86a");
+        px(q, wx + 21, wy + 18, 2, 1, "#c2662a");
+
+        /* травы под балкой */
+        for(let i = 0; i < 5; i++){
+            const x = 142 + i * 11, h = 9 + noise(i, 4) * 8;
+
+            px(q, x, 17, 1, 4, "#c9a26a");
+
+            for(let j = 0; j < h; j++){
+                const w = 1 + (j > 2 ? 2 : 0) + (j > h - 3 ? -1 : 0);
+
+                px(q, x - w + noise(i, j) * 2, 20 + j, w * 2, 1, i % 2 ? (j % 3 ? "#5c8a52" : "#86b46a") : (j % 3 ? "#8a5a7c" : "#b985a4"));
+            }
+        }
+
+        /* полки с зельями */
+        for(const [x, y, n] of [[136, 60, 6], [140, 78, 5]]){
+            px(q, x - 3, y, 62, 4, "#1e131c");
+            px(q, x - 2, y, 60, 2, "#a06c4a");
+            px(q, x + 4, y + 3, 2, 4, "#5c3a30");
+            px(q, x + 48, y + 3, 2, 4, "#5c3a30");
+
+            const cols = [["#e0475c", "#ffb0a4"], ["#4fc4a0", "#d0ffe4"], ["#5a8ae0", "#d2e6ff"], ["#c06ae0", "#f4ceff"], ["#e8a83c", "#fff0b0"], ["#7cc24a", "#e4ffb8"]];
+
+            for(let i = 0; i < n; i++){
+                const k = cols[(i * 5 + y) % 6];
+
+                bottle(q, x + 3 + i * 10, y, k[0], k[1], (i + y) % 3 === 0);
+            }
+        }
+
+        /* бочки */
+        for(const [x, y] of [[206, FLOOR], [216, FLOOR + 2]]){
+            px(q, x - 8, y - 20, 17, 20, "#1a1018");
+            px(q, x - 7, y - 19, 15, 18, "#7a4c30");
+            px(q, x - 7, y - 19, 3, 18, "#a06a42");
+            px(q, x - 2, y - 19, 1, 18, "#5a3522");
+            px(q, x + 3, y - 19, 1, 18, "#5a3522");
+            px(q, x - 8, y - 16, 17, 2, "#8b93a8");
+            px(q, x - 8, y - 6, 17, 2, "#8b93a8");
+            px(q, x - 8, y - 16, 5, 1, "#dfe6f2");
+            px(q, x - 7, y - 20, 15, 2, "#96603c");
+        }
+
+        /* горн */
+        px(q, 234, 20, 50, 84, "#1a1018");
+
+        for(let y = 0; y < 9; y++)for(let x = 0; x < 5; x++){
+            const X = 235 + x * 10 - (y % 2) * 5, w = 9;
+            const a = Math.max(235, X), b = Math.min(283, X + w);
+
+            if(b <= a)continue;
+
+            const v = noise(x + 3, y);
+
+            px(q, a, 21 + y * 9.3, b - a, 8, v > .6 ? "#7a5662" : v > .3 ? "#6a4856" : "#5b3d4c");
+            px(q, a, 21 + y * 9.3, b - a, 1, "#947080");
+        }
+
+        px(q, 238, 56, 42, 5, "#1a1018");
+        px(q, 239, 56, 40, 3, "#a06c4a");
+        px(q, 242, 66, 34, 32, "#120810");
+        px(q, 244, 64, 30, 3, "#120810");
+        px(q, 236, 96, 46, 8, "#1a1018");
+        px(q, 237, 96, 44, 3, "#8c6472");
+
+        /* инструменты на стене за прилавком */
+        px(q, 296, 28, 84, 4, "#1e131c");
+        px(q, 297, 28, 82, 2, "#a06c4a");
+
+        for(let i = 0; i < 5; i++){
+            const x = 303 + i * 16;
+
+            if(i % 2 === 0){
+                /* мечи */
+                px(q, x - 1, 31, 3, 5, "#8a5530");
+                px(q, x - 4, 36, 9, 2, "#d9a04a");
+                px(q, x - 2, 38, 5, 24, "#141a2c");
+                px(q, x - 1, 38, 3, 23, "#8ba4c4");
+                px(q, x - 1, 38, 1, 23, "#e6f2ff");
+                px(q, x, 61, 1, 2, "#e6f2ff");
+            }else{
+                /* щит */
+                px(q, x - 6, 36, 13, 14, "#141018");
+                px(q, x - 4, 50, 9, 4, "#141018");
+                px(q, x - 5, 37, 11, 12, i === 1 ? "#a4343c" : "#3a6a94");
+                px(q, x - 3, 49, 7, 4, i === 1 ? "#a4343c" : "#3a6a94");
+                px(q, x - 1, 38, 3, 14, "#e8c060");
+                px(q, x - 5, 42, 11, 2, "#e8c060");
+            }
+        }
+
+        /* дверь */
+        px(q, 392, 48, 30, 56, "#1a1018");
+        px(q, 394, 50, 26, 54, "#6a402c");
+
+        for(let i = 0; i < 4; i++){
+            px(q, 394 + i * 7, 50, 1, 54, "#40241c");
+            px(q, 395 + i * 7, 50, 2, 54, "#875638");
+        }
+
+        px(q, 394, 58, 26, 3, "#5d6478");
+        px(q, 394, 90, 26, 3, "#5d6478");
+        px(q, 415, 76, 3, 3, "#ffd36a");
+
+        /* пол */
+        for(let y = FLOOR, i = 0; y < 146; y += 7, i++){
+            for(let x = -((i * 41) % 70); x < ROOM; x += 70)plank(q, x, y, 71, 7, i % 2 ? "#6e4636" : "#7a4f3c", "#472a26", "#95664c", i * 5 + x + 2);
+        }
+
+        px(q, 0, FLOOR, ROOM, 1, "#a87858");
+
+        /* коврик */
+        px(q, 136, 108, 70, 9, "#2a1024");
+        px(q, 137, 109, 68, 7, "#8a2a44");
+        px(q, 140, 110, 62, 5, "#b8434e");
+        px(q, 146, 111, 50, 3, "#e0a050");
+        for(let i = 0; i < 12; i++)px(q, 148 + i * 4, 112, 2, 1, "#8a2a44");
+        for(let i = 0; i < 4; i++){
+            px(q, 134, 109 + i * 2, 3, 1, "#e0a050");
+            px(q, 205, 109 + i * 2, 3, 1, "#e0a050");
+        }
+
+        /* тумбочка */
+        px(q, 81, 88, 14, 16, "#1a1018");
+        px(q, 82, 89, 12, 15, "#7a4c30");
+        px(q, 81, 87, 14, 3, "#a87448");
+        px(q, 84, 95, 8, 1, "#40241c");
+        px(q, 87, 97, 2, 1, "#ffd36a");
+        bottle(q, 85, 87, "#e0475c", "#ffb0a4", false);
+        px(q, 90, 83, 2, 4, "#f2e8d0");
+
+        return q.canvas;
+    }
+
+    function drawBed(q, breath, sheet){
+        const x = 20, y = FLOOR;
+
+        px(q, x, y - 34, 6, 35, "#1a1018");
+        px(q, x + 1, y - 33, 4, 33, "#8c5a3a");
+        px(q, x + 1, y - 33, 1, 33, "#b47c50");
+        px(q, x + 1, y - 36, 4, 3, "#d9a04a");
+        px(q, x + 54, y - 20, 6, 21, "#1a1018");
+        px(q, x + 55, y - 19, 4, 19, "#8c5a3a");
+        px(q, x + 55, y - 22, 4, 3, "#d9a04a");
+        px(q, x + 5, y - 13, 50, 10, "#1a1018");
+        px(q, x + 5, y - 12, 50, 4, "#e6dccb");
+        px(q, x + 5, y - 8, 50, 4, "#6a412c");
+        px(q, x + 5, y - 8, 50, 1, "#94603f");
+
+        /* подушка */
+        px(q, x + 6, y - 18, 15, 7, "#1f1624");
+        px(q, x + 7, y - 17, 13, 5, "#f6eedd");
+        px(q, x + 7, y - 14, 13, 2, "#cdbfae");
+
+        void breath;
+        void sheet;
+    }
+
+    /* одеяло: на рыцаре — холмом, потом сползает к ногам */
+    function drawSheet(q, breath, off){
+        const x0 = 41 + off * 18, x1 = 75, y = FLOOR - 9;
+
+        for(let x = x0; x < x1; x++){
+            const k = (x - x0) / (x1 - x0);
+            const hump = off > .5 ? 4 + Math.sin(k * 9) * 1.5 : 10 + Math.sin(k * Math.PI) * 2 + breath * 1.3 - k * 2;
+            const h = Math.round(hump);
+
+            px(q, x, y - h - 1, 1, h + 5, "#1f1224");
+            px(q, x, y - h, 1, h + 3, (x >> 2) % 3 === 0 ? "#4a6a94" : "#38527a");
+            px(q, x, y - h, 1, 1, "#86a8cc");
+            if(x % 6 < 2)px(q, x, y - h + 4, 1, 2, "#d9a75c");
+        }
+
+        px(q, x0, y - 10 * (1 - off) - 1, 3, 11 * (1 - off) + 3, "#c8d6e6");
+    }
+
+    function drawCounter(q){
+        const x = 298, y = FLOOR;
+
+        px(q, x, y - 22, 80, 24, "#160c14");
+        for(let i = 0; i < 8; i++){
+            px(q, x + 1 + i * 10, y - 18, 9, 19, i % 2 ? "#74462e" : "#7f4e34");
+            px(q, x + 1 + i * 10, y - 18, 1, 19, "#a26a46");
+            px(q, x + 4 + i * 10, y - 12 + i % 3 * 3, 1, 5, "#54301f");
+        }
+
+        px(q, x + 1, y - 9, 78, 2, "#5d6478");
+        px(q, x + 1, y - 9, 78, 1, "#99a4b8");
+        for(let i = 0; i < 6; i++)px(q, x + 6 + i * 14, y - 9, 2, 2, "#e4ecf8");
+        px(q, x - 3, y - 24, 86, 6, "#160c14");
+        px(q, x - 2, y - 23, 84, 4, "#a87448");
+        px(q, x - 2, y - 23, 84, 1, "#dba56c");
+
+        /* наковальня */
+        px(q, x + 14, y - 32, 21, 4, "#0f1220");
+        px(q, x + 15, y - 31, 19, 2, "#7888a4");
+        px(q, x + 15, y - 31, 19, 1, "#d4e2f0");
+        px(q, x + 11, y - 31, 5, 2, "#66748e");
+        px(q, x + 19, y - 28, 11, 2, "#46526a");
+        px(q, x + 17, y - 26, 15, 3, "#333c52");
+        px(q, x + 17, y - 26, 15, 1, "#66748e");
+
+        /* склянка и кружка */
+        bottle(q, x + 66, y - 23, "#4fc4a0", "#d0ffe4", true);
+        px(q, x + 53, y - 29, 6, 6, "#160c14");
+        px(q, x + 54, y - 28, 4, 5, "#a06a42");
+        px(q, x + 54, y - 29, 4, 1, "#fff2d8");
+        px(q, x + 58, y - 27, 2, 3, "#a06a42");
+    }
+
+    /* кот на бочке: спит, водит хвостом, один раз открывает глаз */
+    function drawCat(q, t, awake){
+        const x = 210, y = FLOOR - 20;
+        const b = Math.sin(t * 1.6) * .6;
+
+        px(q, x - 7, y - 6 - b, 14, 7 + b, "#140e18");
+        px(q, x - 6, y - 5 - b, 12, 5 + b, "#e08a3c");
+        px(q, x - 3, y - 5 - b, 2, 2, "#b45e24");
+        px(q, x + 1, y - 5 - b, 2, 2, "#b45e24");
+        px(q, x - 10, y - 7, 8, 7, "#140e18");
+        px(q, x - 9, y - 6, 6, 5, "#ee9c4a");
+        px(q, x - 10, y - 9, 2, 3, "#140e18");
+        px(q, x - 5, y - 9, 2, 3, "#140e18");
+        px(q, x - 9, y - 8, 1, 2, "#ee9c4a");
+        px(q, x - 5, y - 8, 1, 2, "#ee9c4a");
+
+        if(awake){
+            px(q, x - 8, y - 5, 1, 2, "#d6ff8a");
+            px(q, x - 5, y - 5, 1, 2, "#d6ff8a");
+        }else{
+            px(q, x - 8, y - 4, 2, 1, "#7a3a18");
+            px(q, x - 5, y - 4, 2, 1, "#7a3a18");
+        }
+
+        const w = Math.sin(t * 2.2);
+
+        for(let i = 0; i < 9; i++)px(q, x + 6 + i * .5 + w * i * .28, y - 2 + i, 2, 2, i % 3 === 2 ? "#b45e24" : "#e08a3c");
+    }
+
+    function drawFire(q, x, y, t, power){
+        for(let i = 0; i < 15; i++){
+            const u = (i - 7) / 7;
+            const h = (13 + Math.sin(t * 9 + i * 2.2) * 4 + Math.sin(t * 15 + i * 5) * 3) * (1 - u * u * .72) * (.7 + power * .5);
+
+            px(q, x + i * 2 - 15, y - h, 2, h, "#c8321f");
+            px(q, x + i * 2 - 15, y - h * .74, 2, h * .74, "#f46d1f");
+            px(q, x + i * 2 - 15, y - h * .46, 2, h * .46, "#ffc248");
+            if(i % 3 === 1)px(q, x + i * 2 - 15, y - h * .22, 2, h * .22, "#fff2b8");
+        }
+
+        for(let i = 0; i < 9; i++){
+            const k = (t * (.5 + i * .04) + i * .37) % 1;
+
+            q.globalAlpha = 1 - k;
+            px(q, x + Math.sin(i * 7 + k * 6) * 11, y - 10 - k * 26, 1, 1, i % 2 ? "#ffcf6a" : "#ff8a3c");
+        }
+
+        q.globalAlpha = 1;
+    }
+
+    /* ============================================================
+       СВЕТ
+       ============================================================ */
+
+    let dark = null;
+
+    function light(q, cam, W, H, oy){
+        if(!dark || dark.canvas.width !== W || dark.canvas.height !== H)dark = layer(W, H);
+
+        const d = dark, t = S.time;
+
+        d.globalCompositeOperation = "source-over";
+        d.globalAlpha = 1;
+        d.fillStyle = "#6c608e";
+        d.fillRect(0, 0, W, H);
+
+        const f = 1 + Math.sin(t * 11) * .05 + Math.sin(t * 7.3) * .04;
+        const forge = S.smith.hit * .4;
+
+        const lamp = (x, y, r, col, a, sx, sy) => glow(d, x - cam, y + oy, r, col, a, sx, sy);
+
+        lamp(259, 88, 118 * f, "#ff9a4a", .8 + forge);
+        lamp(259, 90, 50 * f, "#ffd08a", .9);
+        lamp(338, 44, 92, "#ffce86", .9);
+        lamp(108, 60, 74, "#ffc890", .8);
+        lamp(70, 98, 60, "#ffbf96", .6, 1.3, .8);
+        lamp(168, 66, 46, "#c8a0ff", .35);
+        lamp(322, 72, 30 + forge * 40, "#fff0b8", forge * 1.6);
+
+        if(S.door > 0)lamp(407, 78, 40 + S.door * 150, "#fff0cc", S.door);
+
+        q.save();
+        q.globalCompositeOperation = "multiply";
+        q.drawImage(d.canvas, 0, 0);
+        q.restore();
+
+        /* луч из окна и пылинки в нём */
+        q.save();
+        q.globalCompositeOperation = "lighter";
+
+        for(let i = 0; i < 26; i++){
+            q.globalAlpha = .055 * (1 - i / 30);
+            q.fillStyle = "#ffdca0";
+            q.beginPath();
+            q.moveTo(92 - cam, 34 + oy);
+            q.lineTo(120 - cam, 34 + oy);
+            q.lineTo(120 - cam - 58 * (i / 26), 34 + oy + i * 2.9 + 3);
+            q.lineTo(92 - cam - 58 * (i / 26), 34 + oy + i * 2.9 + 3);
+            q.fill();
+        }
+
+        for(let i = 0; i < 16; i++){
+            const k = (t * .05 + i * .217) % 1;
+
+            q.globalAlpha = Math.sin(k * Math.PI) * .7;
+            px(q, 104 - k * 58 + noise(i, 2) * 24 + Math.sin(t + i) * 3 - cam, 40 + oy + k * 64, 1, 1, "#ffe9b8");
+        }
+
+        q.restore();
+    }
+
+    /* ============================================================
+       КАДР В КОМНАТЕ
+       ============================================================ */
+
+    let stageArt = null;
+
+    function stage(){
+        const W = Math.ceil(VW / 2), H = Math.ceil(VH / 2);
+
+        if(!stageArt || stageArt.canvas.width !== W || stageArt.canvas.height !== H)stageArt = layer(W, H);
+
+        stageArt.setTransform(1, 0, 0, 1, 0, 0);
+        stageArt.globalAlpha = 1;
+        stageArt.globalCompositeOperation = "source-over";
+
+        return [stageArt, W, H];
+    }
+
+    function drawHero(q, cam, oy){
+        const h = S.hero;
+
+        q.save();
+        q.translate(Math.round(h.x - cam), Math.round(h.y + oy));
+
+        if(S.rot){
+            q.translate(0, -7 * S.rot);
+            q.rotate(-Math.PI / 2 * S.rot);
+        }
+
+        h.draw(q, 0, 0);
+        q.restore();
+    }
+
+    function room(q, W, H){
+        const t = S.time, oy = H - 144;
+        const cam = Math.round(clamp(S.cam, 0, Math.max(0, ROOM - W)) - Math.max(0, W - ROOM) / 2);
+
+        S.view = [cam, oy];
+        px(q, 0, 0, W, H, "#0d0812");
+
+        if(!roomArt)roomArt = buildRoom();
+
+        q.drawImage(roomArt, -cam, oy - 56);
+
+        /* фонарь на цепи */
+        const sw = Math.sin(t * 1.3) * 1.6;
+
+        px(q, 338 - cam + sw * .3, 16 + oy, 1, 8, "#2a1c20");
+        px(q, 335 - cam + sw, 23 + oy, 7, 9, "#1a1018");
+        px(q, 336 - cam + sw, 24 + oy, 5, 7, "#ffcf6a");
+        px(q, 337 - cam + sw, 25 + oy, 3, 4, "#fff6cc");
+        px(q, 334 - cam + sw, 22 + oy, 9, 2, "#6d4a34");
+
+        drawFire(q, 259 - cam, 97 + oy, t, 1 + S.smith.hit);
+        px(q, 242 - cam, 95 + oy, 34, 3, "#2a1620");
+
+        for(let i = 0; i < 8; i++)px(q, 243 - cam + i * 4, 94 + oy + i % 2, 3, 2, i % 3 ? "#8a3a24" : "#ff8a3c");
+
+        q.save();
+        q.translate(-cam, oy);
+
+        if(S.door > 0){
+            /* дверь распахнута, за ней утро */
+            px(q, 394, 50, 26, 54, "#fff4d6");
+            px(q, 396, 50, 22, 54, "#ffffff");
+            px(q, 394, 50, 26 * (1 - S.door) + 3, 54, "#6a402c");
+        }
+
+        drawCat(q, t, S.catAwake);
+        drawBed(q);
+
+        if(S.swordHere){
+            /* меч ждёт у кровати */
+            q.save();
+            q.translate(101, FLOOR - 25);
+            q.rotate(.13);
+            px(q, -1, -7, 3, 6, "#8a5530");
+            px(q, -1, -9, 3, 2, "#ffd36a");
+            px(q, -5, -1, 11, 2, "#e9b75e");
+            px(q, -2, 1, 5, 23, "#141a2c");
+            px(q, -1, 1, 3, 23, "#a8cbe8");
+            px(q, -1, 1, 1, 23, "#f8fcff");
+            q.restore();
+        }
+
+        S.smith.draw(q, 340, FLOOR + 1);
+        drawCounter(q);
+
+        /* заготовка на наковальне остывает между ударами */
+        if(S.smith.mode === "forge" || S.blade > 0)px(q, 313, FLOOR - 33, 15, 1, S.smith.hit > .4 ? "#fff6c8" : "#ff9a3c");
+
+        for(const s of S.sparks){
+            q.globalAlpha = clamp(s.life * 3, 0, 1);
+            px(q, s.x, s.y, 1, 1, s.life > .2 ? "#fff0b0" : "#ff8a3c");
+        }
+
+        q.globalAlpha = 1;
+        q.restore();
+
+        if(S.lie){
+            drawHero(q, cam, oy);
+            q.save();
+            q.translate(-cam, oy);
+            drawSheet(q, Math.sin(t * 1.8), S.sheet);
+            q.restore();
+        }else{
+            q.save();
+            q.translate(-cam, oy);
+            drawSheet(q, 0, S.sheet);
+            q.restore();
+        }
+
+        drawBill(q, cam, oy);
+
+        if(!S.lie)drawHero(q, cam, oy);
+
+        light(q, cam, W, H, oy);
+        glow(q, 259 - cam, 86 + oy, 34, "#ff8a3c", .3 + Math.sin(t * 10) * .05);
+        glow(q, 338 - cam + sw, 27 + oy, 15, "#ffd890", .5);
+        drawGem(q, cam, oy, t);
+    }
+
+    /* эпилог: осколок Солнца — тот самый ингредиент */
+    function drawGem(q, cam, oy, t){
+        const g = S.gem;
+
+        if(!g)return;
+
+        const x = Math.round(g.x - cam), y = Math.round(g.y + oy + Math.sin(t * 2.4) * 1.2), b = Math.sin(t * 5) * .08;
+
+        glow(q, x, y, 74, "#ffb04a", .4 + b);
+        glow(q, x, y, 26, "#ffe9a0", .75 + b);
+
+        for(let i = 0; i < 8; i++){
+            const a = i / 8 * TAU + t * .8, l = 7 + Math.sin(t * 4 + i * 2) * 1.5;
+
+            px(q, x + Math.cos(a) * l, y + Math.sin(a) * l, 1, 1, "#ffe08a");
+        }
+
+        for(let j = -4; j <= 4; j++){
+            const w = 4 - Math.abs(j);
+
+            px(q, x - w, y + j, w * 2 + 1, 1, "#8a3a1c");
+            if(w > 0)px(q, x - w + 1, y + j, w * 2 - 1, 1, j < 0 ? "#fff6c4" : "#ffc04a");
+        }
+
+        px(q, x - 1, y - 2, 1, 3, "#ffffff");
+    }
+
+    /* счёт за лечение: разворачивается с прилавка прямо к ногам рыцаря */
+    function drawBill(q, cam, oy){
+        const k = S.bill;
+
+        if(k <= 0)return;
+
+        const x = 303 - cam, y = FLOOR - 20 + oy;
+        const drop = Math.min(1, k * 2.2), roll = clamp(k * 2.2 - 1, 0, 1);
+        const h = 25 * drop;
+
+        px(q, x - 1, y - 4, 13, h + 4, "#2a1a1c");
+        px(q, x, y - 4, 11, h + 3, "#f2e2ba");
+        px(q, x, y - 4, 2, h + 3, "#fff6d8");
+
+        for(let i = 0; i < h / 3 - 1; i++)px(q, x + 2, y - 1 + i * 3, 4 + noise(i, 3) * 4, 1, i % 4 === 3 ? "#b8343c" : "#7a6448");
+
+        const len = roll * 17;
+
+        if(roll > 0){
+            px(q, x - len, y + 23, len + 11, 5, "#2a1a1c");
+            px(q, x - len, y + 24, len + 11, 3, "#f2e2ba");
+            for(let i = 0; i < len / 3; i++)px(q, x - len + i * 3 + 2, y + 25, 2, 1, i % 4 === 3 ? "#b8343c" : "#7a6448");
+        }
+
+        const ex = x + (roll > 0 ? -len - 1 : 5), ey = y + (roll > 0 ? 24 : h - 2);
+
+        px(q, ex - 3, ey - 3, 7, 7, "#2a1a1c");
+        px(q, ex - 2, ey - 2, 5, 5, "#fff6d8");
+        px(q, ex - 1, ey - 1, 3, 3, "#c4a878");
+        px(q, ex, ey, 1, 1, "#2a1a1c");
+    }
+
+    /* ============================================================
+       ВОСПОМИНАНИЕ И КАРТА — поверх сцены, в полном разрешении
+       ============================================================ */
+
+    let past = null;
+
+    function drawPast(q, k){
+        if(k <= 0)return;
+
+        const w = 236, h = 104;
+
+        if(!past){
+            past = {art:layer(118, 52), smith:new Smith()};
+            past.smith.set("ask");
+            past.hero = new mood.Puppet(0, 0, {sword:0});
+            past.hero.mood.sword = "none";
+            past.hero.eyes("closed");
+        }
+
+        const s = past.art, t = S.time;
+
+        past.smith.update(1 / 60);
+        past.smith.talk = 0;
+        past.hero.update(1 / 60);
+
+        for(let y = 0; y < 52; y++)px(s, 0, y, 118, 1, y < 14 ? "#10162e" : y < 26 ? "#18213f" : "#213052");
+        for(let i = 0; i < 9; i++){
+            const x = i * 15 - 3, H = 17 + noise(i, 8) * 16;
+
+            px(s, x + 5, 40 - H, 2, H, "#0c1022");
+            for(let j = 0; j < H - 5; j++)px(s, x + 6 - j * .32, 40 - H + j, j * .64 + 1, 1, "#121a34");
+        }
+
+        px(s, 0, 39, 118, 13, "#1a2a30");
+        for(let i = 0; i < 40; i++)px(s, i * 3, 38 + noise(i, 1) * 2, 1, 3, "#2c4440");
+        px(s, 24, 45, 40, 2, "#2c4a62");
+
+        /* рыцарь без сознания, меч рядом */
+        s.save();
+        s.translate(56, 44);
+        s.rotate(-Math.PI / 2);
+        past.hero.draw(s, 0, -4);
+        s.restore();
+        px(s, 60, 47, 22, 1, "#b8d4ea");
+        px(s, 62, 45, 1, 5, "#d9a04a");
+
+        /* кузнец с фонарём */
+        s.save();
+        s.translate(98 - soft(clamp(S.pastT * .5, 0, 1)) * 8, 50);
+        s.scale(.72, .72);
+        past.smith.draw(s, 0, 0);
+        s.restore();
+        glow(s, 78, 22, 30, "#ffb45a", .38);
+        px(s, 76, 20, 4, 5, "#1a1018");
+        px(s, 77, 21, 2, 3, "#ffe6a0");
+
+        for(let i = 0; i < 46; i++){
+            const r = (t * 1.9 + noise(i, 5)) % 1;
+
+            s.globalAlpha = .5;
+            px(s, noise(i, 6) * 130 - r * 10, r * 56 - 4, 1, 4, "#8fb0d8");
+        }
+
+        s.globalAlpha = 1;
+
+        const x = Math.round(Math.max(12, VW / 2 - 240)), y = Math.round(14 - (1 - soft(k)) * (h + 30));
+
+        px(q, x - 5, y - 5, w + 10, h + 10, "#05060f");
+        px(q, x - 4, y - 4, w + 8, h + 8, "#d9a75c");
+        px(q, x - 3, y - 3, w + 6, h + 6, "#5a3a24");
+        px(q, x - 1, y - 1, w + 2, h + 2, "#05060f");
+        q.drawImage(s.canvas, x, y, w, h);
+
+        /* виньетка памяти */
+        q.save();
+        q.globalAlpha = .4;
+        q.fillStyle = "#0a1026";
+
+        for(let i = 0; i < 5; i++){
+            q.fillRect(x, y, w, 4 - i + 1);
+            q.fillRect(x, y + h - 5 + i, w, 5 - i);
+            q.fillRect(x, y, 5 - i, h);
+            q.fillRect(x + w - 5 + i, y, 5 - i, h);
+        }
+
+        q.restore();
+    }
+
+    const LANDS = [
+        {name:"ЛАВОВОЕ", x:64, y:66, col:"#ff7a3c"},
+        {name:"НАВОДНОЕ", x:118, y:38, col:"#5fc8f0"},
+        {name:"КОСМИЧЕСКОЕ", x:172, y:70, col:"#c07aff"},
+        {name:"КОРОЛЕВСТВО СОЛНЦА", x:232, y:44, col:"#ffd35a"}
+    ];
+
+    function landIcon(q, i, x, y, t){
+        if(i === 0){
+            for(let j = 0; j < 15; j++)px(q, x - 3 - j * .8, y - 8 + j, 7 + j * 1.6, 1, j % 4 ? "#5a2c2c" : "#7a3c34");
+            px(q, x - 3, y - 9, 7, 2, "#ffcf5a");
+            px(q, x - 1, y - 7, 2, 9, "#ff7a2c");
+            px(q, x + 2, y - 7, 2, 13, "#ff5a24");
+            for(let j = 0; j < 5; j++){
+                const k = (t * .8 + j / 5) % 1;
+
+                q.globalAlpha = 1 - k;
+                px(q, x + Math.sin(j * 5 + k * 4) * 5, y - 10 - k * 11, 2, 2, j % 2 ? "#ffb03c" : "#8a5a54");
+            }
+
+            q.globalAlpha = 1;
+        }
+
+        if(i === 1){
+            px(q, x - 5, y - 10, 10, 14, "#33688c");
+            px(q, x - 5, y - 10, 3, 14, "#5c98ba");
+            for(let j = 0; j < 7; j++)px(q, x - j, y - 17 + j, j * 2 + 1, 1, "#d8f4ff");
+            px(q, x - 1, y - 4, 3, 4, "#ffe08a");
+            for(let r = 0; r < 3; r++)for(let j = 0; j < 15; j++)px(q, x - 15 + j * 2, y + 4 + r * 3 + Math.sin(t * 3 + j * .8 + r) * 1.2, 2, 2, r ? "#3c94c4" : "#a4e8ff");
+        }
+
+        if(i === 2){
+            for(let j = 0; j < 9; j++)px(q, x - 16 + noise(j, 2) * 32, y - 14 + noise(j, 3) * 26, 1, 1, Math.sin(t * 5 + j) > 0 ? "#ffffff" : "#9a6ae0");
+            for(let j = -7; j <= 7; j++){
+                const w = Math.sqrt(49 - j * j);
+
+                px(q, x - w, y + j - 1, w * 2, 1, j < -2 ? "#c890ff" : j < 3 ? "#8a4ad4" : "#5a2a9c");
+            }
+
+            for(let j = 0; j < 30; j++){
+                const a = j / 30 * TAU;
+
+                if(Math.sin(a) < -.1 && Math.abs(Math.cos(a)) < .5)continue;
+
+                px(q, x + Math.cos(a) * 14, y - 1 + Math.sin(a) * 4 - Math.cos(a) * 3, 2, 1, "#ffd9a0");
+            }
+        }
+
+        if(i === 3){
+            for(let j = 0; j < 16; j++){
+                const a = j / 16 * TAU + t * .5, l = j % 2 ? 19 : 15;
+
+                for(let r = 11; r < l; r++)px(q, x + Math.cos(a) * r, y + Math.sin(a) * r, 2, 2, j % 2 ? "#e07a24" : "#ffb43c");
+            }
+
+            for(let j = -9; j <= 9; j++){
+                const w = Math.sqrt(81 - j * j);
+
+                px(q, x - w, y + j, w * 2, 1, j < -3 ? "#fff6c0" : j < 4 ? "#ffd85a" : "#f0a030");
+            }
+
+            /* корона */
+            px(q, x - 5, y, 11, 4, "#a4502a");
+            for(const d of [-5, 0, 5])px(q, x + d - (d > 0 ? 1 : 0), y - 5, 2, 6, "#a4502a");
+        }
+    }
+
+    function drawMap(q, k){
+        if(k <= 0)return;
+
+        const w = 274, h = 116;
+        const open = soft(k), W = Math.round(w * open);
+        const X = Math.round(Math.max(12, VW / 2 - 246));
+        const x = X, y = 16;
+        const t = S.time;
+
+        q.save();
+        px(q, x - 3, y - 2, W + 6, h + 4, "#1a0e10");
+        px(q, x - 2, y - 1, W + 4, h + 2, "#7a5230");
+        px(q, x, y, W, h, "#dcb67e");
+        q.beginPath();
+        q.rect(x, y, W, h);
+        q.clip();
+
+        for(let i = 0; i < 150; i++)px(q, X + noise(i, 1) * w, y + noise(i, 2) * h, 2 + noise(i, 3) * 7, 1, noise(i, 4) > .5 ? "#cda46c" : "#e6c592");
+        for(let i = 0; i < 26; i++){
+            const a = X + noise(i, 7) * w, b = y + 8 + noise(i, 8) * (h - 20);
+
+            px(q, a, b, 5, 1, "#b8895a");
+            px(q, a + 1, b - 1, 3, 1, "#b8895a");
+            px(q, a + 2, b - 2, 1, 1, "#b8895a");
+        }
+
+        px(q, X, y, w, 5, "#c0925a");
+        px(q, X, y + h - 5, w, 5, "#c0925a");
+
+        /* дом кузнеца — начало пути */
+        px(q, X + 18, y + 62, 14, 10, "#7a4c30");
+        for(let i = 0; i < 7; i++)px(q, X + 24 - i, y + 55 + i, i * 2 + 2, 1, "#a4343c");
+        px(q, X + 23, y + 66, 4, 6, "#ffd36a");
+
+        const path = [[22, 72], [64, 66], [118, 38], [172, 70], [232, 44]];
+
+        for(let i = 0; i < 4; i++){
+            if(S.lands[i] === undefined && !(i === 3 && S.lands[3] !== undefined))continue;
+            if(i === 3 && S.lands[2] === undefined)continue;
+
+            for(let j = 0; j <= 12; j++){
+                if(j % 2)continue;
+
+                const u = j / 12;
+
+                px(q, X + path[i][0] + (path[i + 1][0] - path[i][0]) * u, y + path[i][1] + 14 + (path[i + 1][1] - path[i][1]) * u + Math.sin(u * Math.PI) * 6, 3, 2, "#a4343c");
+            }
+        }
+
+        LANDS.forEach((land, i) => {
+            const at = S.lands[i];
+
+            if(at === undefined)return;
+
+            const p = clamp((t - at) / .32, 0, 1);
+            const z = p < 1 ? 1 + Math.sin(p * Math.PI) * .45 : 1;
+
+            glow(q, X + land.x, y + land.y, 34, land.col, .3 + (1 - p) * .6);
+            q.save();
+            q.translate(X + land.x, y + land.y);
+            q.scale(p * z, p * z);
+            landIcon(q, i, 0, 0, t);
+            q.restore();
+            q.font = "bold 7px monospace";
+            q.textAlign = "center";
+            q.textBaseline = "top";
+            q.globalAlpha = p;
+            q.fillStyle = "#5a2a20";
+            q.fillText(land.name, X + clamp(land.x, 30, w - 44), y + land.y + 21);
+            q.globalAlpha = 1;
+        });
+
+        q.restore();
+
+        /* валики свитка */
+        for(const a of [x - 5, x + W - 1]){
+            px(q, a, y - 6, 7, h + 12, "#1a0e10");
+            px(q, a + 1, y - 5, 5, h + 10, "#94602f");
+            px(q, a + 1, y - 5, 2, h + 10, "#d09a58");
+            px(q, a, y - 8, 7, 4, "#d9a04a");
+            px(q, a, y + h + 4, 7, 4, "#d9a04a");
+        }
+    }
+
+    /* ============================================================
+       ДОРОГА К ЗАМКУ
+       ============================================================ */
+
+    let road = null;
+
+    function silhouette(q, x, y, s, col, lit){
+        const tower = (X, w, h, spire) => {
+            px(q, x + X * s - w * s / 2, y - h * s, w * s, h * s, col);
+            if(spire)for(let i = 0; i < w * s * 1.5; i++)px(q, x + X * s - i * .36, y - h * s - w * s * 1.5 + i, i * .72 + 1, 1, col);
+            else for(let i = 0; i < w * s; i += 4)px(q, x + X * s - w * s / 2 + i, y - h * s - 2, 2, 2, col);
+            for(let j = 0; j < h * s - 8; j += 7)for(let i = 2; i < w * s - 2; i += 4)if(noise(X + i, j) > .62)px(q, x + X * s - w * s / 2 + i, y - h * s + 5 + j, 1, 2, lit);
+        };
+
+        tower(-27, 10, 34, true);
+        tower(27, 11, 38, true);
+        tower(-15, 11, 50, true);
+        tower(16, 12, 58, true);
+        tower(1, 15, 78, true);
+        tower(0, 48, 28, false);
+    }
+
+    function buildRoad(W){
+        const q = layer(W + 120, 144);
+        const bands = ["#241a4a", "#33205a", "#4a2868", "#6c3274", "#94407a", "#c25474", "#e8745e", "#fb9a58", "#ffc06a", "#ffe09a"];
+
+        for(let y = 0; y < 100; y++){
+            const v = y / 100 * 9 + (noise(y, 3) - .5) * .5;
+
+            px(q, 0, y, W + 120, 1, bands[clamp(Math.floor(v), 0, 9)]);
+        }
+
+        for(let i = 0; i < 40; i++)px(q, noise(i, 1) * (W + 120), noise(i, 2) * 34, 1, 1, noise(i, 3) > .5 ? "#e8d8ff" : "#a890d8");
+
+        return q.canvas;
+    }
+
+    function hills(q, W, seed, base, amp, col, top, shift){
+        for(let x = 0; x < W; x++){
+            const u = x + shift;
+            const h = base + Math.sin(u * .021 + seed) * amp + Math.sin(u * .053 + seed * 2) * amp * .4 + Math.sin(u * .19 + seed) * 1.2;
+
+            px(q, x, h, 1, 144 - h, col);
+            px(q, x, h, 1, 1, top);
+        }
+    }
+
+    function outside(q, W, H){
+        const t = S.time, oy = H - 144, cam = S.cam;
+
+        if(!road || road.width !== W + 120)road = buildRoad(W);
+
+        px(q, 0, 0, W, H, "#241a4a");
+        q.save();
+        q.translate(0, oy);
+        q.drawImage(road, -cam * .05, 0);
+
+        /* солнце встаёт прямо за замком */
+        const sx = W * .73 - cam * .08, sy = 82 - S.rise * 7;
+
+        for(let i = 0; i < 14; i++){
+            const a = i / 14 * TAU + t * .05;
+
+            q.globalAlpha = .1;
+            q.fillStyle = "#fff0b0";
+            q.beginPath();
+            q.moveTo(sx, sy);
+            q.lineTo(sx + Math.cos(a - .07) * 170, sy + Math.sin(a - .07) * 170);
+            q.lineTo(sx + Math.cos(a + .07) * 170, sy + Math.sin(a + .07) * 170);
+            q.fill();
+        }
+
+        q.globalAlpha = 1;
+        glow(q, sx, sy, 70, "#ffb45a", .6);
+
+        for(let j = -20; j <= 20; j++){
+            const w = Math.sqrt(400 - j * j);
+
+            px(q, sx - w, sy + j, w * 2, 1, j < -6 ? "#fffbe0" : j < 6 ? "#ffeaa0" : "#ffcf6a");
+        }
+
+        for(let i = 0; i < 5; i++){
+            const x = ((i * 71 + t * (2 + i % 2)) % (W + 80)) - 40, y = 20 + i * 11;
+
+            px(q, x, y, 34, 2, "#f08a7a55");
+            px(q, x + 6, y - 2, 20, 2, "#ffb48a66");
+        }
+
+        hills(q, W, 1.2, 84, 7, "#8a4474", "#e07a72", cam * .12);
+        silhouette(q, sx - 4, 92, .92, "#3a1f52", "#ffd36a");
+        hills(q, W, 4.4, 94, 5, "#54306a", "#a4507a", cam * .3);
+
+        for(let i = 0; i < 17; i++){
+            const x = ((i * 31 - cam * .5) % (W + 60) + W + 60) % (W + 60) - 30, h = 16 + noise(i, 5) * 15;
+
+            px(q, x, 106 - h, 2, h, "#24163c");
+            for(let j = 0; j < h - 4; j++)px(q, x + 1 - j * .3 - (j % 4) * .4, 104 - h + j, j * .6 + (j % 4) * .8 + 1, 1, "#2e1c4a");
+        }
+
+        /* дорога */
+        px(q, 0, FLOOR, W, 44, "#3a2342");
+        for(let x = 0; x < W; x++){
+            const u = x + cam;
+
+            px(q, x, FLOOR - 1 + Math.sin(u * .3) * .6, 1, 2, "#e88a62");
+            if(noise(Math.floor(u), 3) > .6)px(q, x, FLOOR - 3 - noise(Math.floor(u), 5) * 2, 1, 4, "#7a4a5a");
+        }
+
+        for(let i = 0; i < 60; i++){
+            const x = ((i * 17.3 - cam) % (W + 20) + W + 20) % (W + 20) - 10;
+
+            px(q, x, FLOOR + 5 + noise(i, 4) * 32, 3 + noise(i, 6) * 7, 2, i % 2 ? "#543250" : "#6a3f56");
+        }
+
+        /* кузница */
+        const x = 22 - cam;
+
+        px(q, x, 60, 62, 45, "#160c1c");
+        for(let i = 0; i < 5; i++)plank(q, x + 1, 61 + i * 9, 60, 9, i % 2 ? "#5c3a3c" : "#664244", "#3c2430", "#8a5a50", i);
+        for(let i = 0; i < 26; i++)px(q, x - 6 + i * .5, 61 - i, 74 - i, 1, i % 4 === 3 ? "#4a1a30" : i % 2 ? "#8a2e40" : "#a03a46");
+        px(q, x + 44, 22, 9, 20, "#3a2a3c");
+        px(q, x + 43, 21, 11, 3, "#6a5068");
+
+        for(let i = 0; i < 9; i++){
+            const k = (t * .16 + i / 9) % 1;
+
+            q.globalAlpha = (1 - k) * .5;
+
+            const r = 2 + k * 8;
+
+            px(q, x + 48 + Math.sin(k * 5 + i) * 5 + k * 22 - r / 2, 18 - k * 34 - r / 2, r, r, "#d8a8b0");
+        }
+
+        q.globalAlpha = 1;
+        px(q, x + 34, 72, 20, 33, "#160c1c");
+        px(q, x + 35, 73, 18, 32, "#ffc46a");
+        px(q, x + 38, 73, 12, 32, "#ffe6a4");
+        px(q, x + 7, 72, 18, 15, "#160c1c");
+        px(q, x + 8, 73, 16, 13, "#ffb85a");
+        px(q, x + 15, 73, 2, 13, "#5c3a3c");
+        px(q, x + 8, 79, 16, 1, "#5c3a3c");
+        glow(q, x + 44, 92, 34, "#ff9a4a", .5);
+
+        /* вывеска качается */
+        const sw = Math.sin(t * 1.7) * .12;
+
+        px(q, x + 60, 62, 16, 2, "#160c1c");
+        q.save();
+        q.translate(x + 69, 64);
+        q.rotate(sw);
+        px(q, -7, 2, 15, 11, "#160c1c");
+        px(q, -6, 3, 13, 9, "#8a5a36");
+        px(q, -4, 6, 9, 2, "#d8e4f0");
+        px(q, -1, 8, 3, 3, "#d8e4f0");
+        q.restore();
+
+        /* кузнец машет из дверей */
+        if(S.wave){
+            q.save();
+            q.translate(x + 44, FLOOR + 1);
+            q.scale(.5, .5);
+            S.smith.draw(q, 0, 0);
+            q.restore();
+        }
+
+        drawHero(q, cam, 0);
+
+        /* утренний отсвет */
+        q.save();
+        q.globalCompositeOperation = "soft-light";
+        q.globalAlpha = .5;
+        q.fillStyle = "#ffb46a";
+        q.fillRect(0, 0, W, 144);
+        q.restore();
+        q.restore();
+    }
+
+    /* ============================================================
+       СЦЕНАРИЙ
+       ============================================================ */
+
+    function fx(...a){
+        try{
+            sound(...a);
+        }catch(error){}
+    }
+
+    const wait = T.wait, tween = T.tween, now = T.now;
+
+    function walk(to, speed){
+        return dt => {
+            const h = S.hero, d = to - h.x;
+
+            h.face = d < 0 ? -1 : 1;
+            h.angle = h.face > 0 ? .12 : Math.PI - .12;
+
+            const step = Math.min(Math.abs(d), (speed || 44) * dt);
+
+            h.x += Math.sign(d) * step;
+
+            const s = Math.floor(h.phase / Math.PI);
+
+            if(s !== S.foot){
+                S.foot = s;
+                fx(S.place === "road" ? 150 : 190, .05, "triangle", .008, 90);
+            }
+
+            return Math.abs(d) < .6;
+        };
+    }
+
+    function* script(){
+        const h = S.hero, smith = S.smith;
+
+        /* темнота, где-то стучит молот */
+        yield wait(1.9);
+        yield tween(.55, k => { S.lids = 1 - soft(k) * .34; });
+        yield tween(.3, k => { S.lids = .66 + soft(k) * .34; });
+        yield wait(.35);
+        yield tween(1.1, k => { S.lids = 1 - soft(k); });
+        yield wait(.9);
+        h.eyes("sleepy");
+        yield wait(.8);
+        h.eyes("");
+        yield wait(.7);
+
+        /* садится, одеяло сползает */
+        fx(240, .14, "triangle", .012, 180);
+        yield tween(.55, k => {
+            const e = soft(k);
+
+            S.rot = 1 - e;
+            S.sheet = e;
+            h.x = 60 - 4 * e;
+            h.y = FLOOR - 12 + (-1) * e;
+        });
+        S.lie = false;
+        S.rot = 0;
+        h.act("sit", {k:1});
+        h.eyes("wide", "?");
+        yield wait(.5);
+        h.face = -1;
+        yield wait(.55);
+        h.face = 1;
+        yield wait(.6);
+        h.act("helmet", {k:1});
+        h.eyes("");
+        yield wait(1.4);
+
+        /* спрыгивает на пол */
+        h.act("");
+        h.mood.act = "";
+        yield tween(.38, k => {
+            h.x = 56 + 32 * k;
+            h.y = FLOOR - 13 * (1 - k) - Math.sin(k * Math.PI) * 11;
+        });
+        h.y = FLOOR;
+        fx(130, .1, "square", .012, 70);
+        yield wait(.25);
+        yield walk(97);
+        h.act("reach");
+        yield wait(.35);
+        S.swordHere = false;
+        h.mood.sword = "";
+        fx(900, .16, "triangle", .018, 1500);
+        yield wait(.3);
+        h.act("");
+        yield wait(.35);
+
+        /* на стук молота */
+        S.follow = true;
+        yield walk(188);
+        S.catAwake = true;
+        h.eyes("happy");
+        yield wait(.8);
+        S.catAwake = false;
+        h.eyes("");
+        yield walk(281);
+        yield wait(.75);
+
+        smith.set("lean");
+        fx(420, .12, "triangle", .014, 300);
+        yield wait(.55);
+
+        const talk = (text, o) => T.say("КУЗНЕЦ", text, o);
+
+        smith.set("hello");
+        yield talk("О, ты уже проснулся? Ну что, голова не болит?");
+        smith.set("lean");
+        h.eyes("wide", "!");
+        h.mood.lookUp = true;
+        fx(620, .16, "square", .014, 980);
+        yield wait(1.5);
+
+        smith.set("ask");
+        yield talk("Полагаю, ты удивлён, да? Уверен, у тебя лишь один вопрос: что ты здесь делаешь?");
+        smith.set("cross");
+        h.eyes("");
+        h.act("nod", {restart:true, k:1});
+        yield wait(.28);
+        fx(300, .06, "triangle", .01, 240);
+        yield wait(.85);
+        fx(300, .06, "triangle", .01, 240);
+        yield wait(.55);
+        h.act("");
+
+        smith.set("proud");
+        S.pastOn = true;
+        S.pastT = 0;
+        yield talk("Я увидел тебя лежащим на земле, без сознания. Я тебя подобрал и вылечил с помощью своих зелий…");
+        S.pastOn = false;
+        h.act("point");
+        h.eyes("wide", "?");
+        yield wait(1.25);
+
+        smith.set("stern");
+        fx(170, .16, "square", .03, 60);
+        S.kick = 1;
+        S.billOn = true;
+        yield talk("…но не думай, что тебе их не придётся отрабатывать!", {pitch:88});
+        h.act("flail", {restart:true});
+        h.eyes("shock", "#");
+        fx(700, .3, "square", .012, 300);
+        yield wait(2);
+        h.act("point");
+        h.eyes("sad");
+        yield wait(.8);
+        h.act("");
+
+        smith.set("point");
+        S.mapOn = true;
+        fx(520, .22, "triangle", .014, 760);
+        yield wait(.45);
+        S.lands[3] = S.time;
+        fx(660, .4, "sine", .03, 1320);
+        h.eyes("wide");
+        yield talk("Ты должен отправиться к Королевству Солнца и раздобыть мой ингредиент…");
+
+        const list = "…попутно попав в Лавовое королевство, Наводное и Космическое королевство.";
+
+        S.cue = [["Лавовое", 0, 180], ["Наводное", 1, 420], ["Космическое", 2, 300]].map(([w, i, f]) => ({at:list.indexOf(w) + 3, i, f}));
+        yield talk(list);
+        S.cue = null;
+
+        /* до рыцаря дошло */
+        h.eyes("shock");
+        S.shock = .001;
+        S.mapOn = false;
+        fx(95, .7, "sawtooth", .04, 40);
+        yield tween(.22, k => { S.zoom = 2 + soft(k) * 2; });
+        yield wait(1.5);
+        yield tween(.3, k => { S.zoom = 4 - soft(k) * 2; S.shock = Math.max(0, .9 - k); });
+        S.shock = 0;
+        S.billOn = false;
+
+        smith.set("laugh");
+        for(let i = 0; i < 4; i++)fx(140 - i * 8, .1, "square", .012, 100);
+        yield talk("Ну, чего застыл? Замок — вон там!", {speed:30});
+        smith.set("point");
+        h.act("slump");
+        h.eyes("sad", "...");
+        yield wait(1.5);
+        h.act("");
+        h.eyes("");
+        yield wait(.3);
+
+        /* за дверь */
+        yield walk(372);
+        fx(110, .3, "sawtooth", .012, 190);
+        yield tween(.5, k => { S.door = soft(k); });
+        yield walk(407, 34);
+        yield tween(.6, k => { S.white = soft(k); });
+
+        /* дорога */
+        S.place = "road";
+        S.cam = 0;
+        S.follow = false;
+        h.x = 66;
+        h.y = FLOOR;
+        smith.set("hello");
+        S.wave = true;
+        S.door = 0;
+        S.panRoad = true;
+        yield tween(.7, k => { S.white = 1 - soft(k); });
+        yield walk(118, 26);
+        h.eyes("wide");
+        yield wait(.9);
+        S.title = .001;
+        h.eyes("");
+        yield wait(.4);
+        yield walk(214, 25);
+        yield tween(1, (k, dt) => {
+            S.black = soft(k);
+            walk(260, 25)(dt);
+        });
+    }
+
+    /* ---------- эпилог: долг возвращён ---------- */
+
+    function* homecoming(){
+        const h = S.hero, smith = S.smith;
+        const talk = (text, o) => T.say("КУЗНЕЦ", text, o);
+
+        yield tween(.9, k => { S.black = 1 - soft(k); });
+        yield wait(1.1);
+        fx(110, .3, "sawtooth", .012, 190);
+        yield tween(.45, k => { S.door = soft(k); });
+        smith.set("lean");
+        S.gem = {x:h.x, y:FLOOR - 32};
+        S.held = true;
+        yield walk(372, 40);
+        yield tween(.4, k => { S.door = 1 - soft(k); });
+        fx(120, .12, "square", .014, 70);
+        S.follow = true;
+        yield walk(276);
+        h.face = 1;
+        h.angle = .12;
+        yield wait(.3);
+        smith.set("hello");
+        yield talk("О! Живой! А над замком-то, гляди, — солнце!");
+
+        /* кладёт осколок на прилавок */
+        h.act("reach");
+        S.held = false;
+        fx(660, .8, "sine", .04, 1320);
+        yield tween(.7, k => {
+            const e = soft(k);
+
+            S.gem.x = 281 + 25 * e;
+            S.gem.y = FLOOR - 32 - Math.sin(e * Math.PI) * 9;
+        });
+        h.act("");
+        h.eyes("happy");
+        S.catAwake = true;
+        yield wait(.5);
+        smith.set("lean");
+        yield talk("Солнечное сердце… Тёплое. Вот он, мой ингредиент!");
+        smith.set("cross");
+        yield talk("Ладно. За зелья мы в расчёте.");
+        h.eyes("stars");
+        h.act("triumph", {restart:true});
+        fx(523, .3, "triangle", .03, 784);
+        yield wait(1.7);
+        h.act("");
+        h.eyes("");
+        yield wait(.25);
+
+        /* …или не совсем */
+        smith.set("stern");
+        S.kick = 1;
+        S.billOn = true;
+        fx(170, .16, "square", .03, 60);
+        yield talk("…А вот за замок кто платить будет?", {pitch:88});
+        h.eyes("shock", "!");
+        S.shock = .001;
+        S.billOn = true;
+        fx(95, .7, "sawtooth", .04, 40);
+        yield tween(.22, k => { S.zoom = 2 + soft(k) * 2; });
+        yield wait(1.5);
+        yield tween(.3, k => { S.zoom = 4 - soft(k) * 2; S.shock = Math.max(0, .9 - k); });
+        S.shock = 0;
+        smith.set("laugh");
+        for(let i = 0; i < 5; i++){
+            fx(140 - i * 8, .1, "square", .014, 100);
+            yield wait(.16);
+        }
+        h.act("slump");
+        h.eyes("sad", "...");
+        yield wait(1.5);
+        S.end = .001;
+        yield wait(2.6);
+        yield tween(.9, k => { S.black = soft(k); });
+    }
+
+    function update(dt){
+        const h = S.hero, W = Math.ceil(VW / 2);
+
+        S.time += dt;
+        S.pastT += dt;
+        if(S.end)S.end += dt;
+        if(S.held && S.gem){
+            S.gem.x = h.x + h.face * 6;
+            S.gem.y = FLOOR - 33;
+        }
+        h.update(dt);
+        S.smith.talk = T.line ? (T.line.shown < T.line.text.length ? 1 : 0) : 0;
+        S.smith.update(dt);
+        S.kick = Math.max(0, S.kick - dt * 3);
+        S.rise = Math.min(1, S.rise + dt * (S.place === "road" ? .12 : 0));
+
+        if(S.smith.spark){
+            const near = S.place === "room" ? clamp(1.1 - Math.abs(S.hero.x - 330) / 330, .25, 1) : 0;
+
+            fx(1180, .13, "triangle", .024 * near, 640);
+            fx(2300, .06, "square", .006 * near, 1500);
+
+            for(let i = 0; i < 11; i++)S.sparks.push({x:320, y:FLOOR - 32, vx:(noise(S.time, i) - .5) * 110, vy:-30 - noise(i, S.time) * 70, life:.25 + noise(i, 3) * .35});
+        }
+
+        for(const s of S.sparks){
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.vy += 210 * dt;
+            s.life -= dt;
+        }
+
+        S.sparks = S.sparks.filter(s => s.life > 0);
+        S.past = clamp(S.past + (S.pastOn ? dt * 2.4 : -dt * 3), 0, 1);
+        S.map = clamp(S.map + (S.mapOn ? dt * 2.6 : -dt * 4), 0, 1);
+        S.bill = clamp(S.bill + (S.billOn ? dt * 1.5 : -dt * 3), 0, 1);
+
+        if(S.title)S.title += dt;
+
+        if(S.cue && T.line){
+            for(const q of S.cue)if(!q.done && T.line.shown >= q.at){
+                q.done = true;
+                S.lands[q.i] = S.time;
+                S.kick = .5;
+                fx(q.f, .35, q.i === 0 ? "sawtooth" : "sine", .028, q.f * 1.8);
+            }
+        }
+
+        /* камера: сначала на кровати, потом за рыцарем, у прилавка — на обоих */
+        if(S.place === "room"){
+            const goal = !S.follow ? (S.gem || S.black ? ROOM : 0) : h.x > 230 ? 306 - W / 2 : h.x - W / 2 + 22;
+
+            S.cam += (clamp(goal, 0, Math.max(0, ROOM - W)) - S.cam) * (1 - Math.exp(-dt * 2.6));
+        }else if(S.panRoad){
+            S.cam += (clamp(h.x - W * .36, 0, 200) - S.cam) * (1 - Math.exp(-dt * 1.4));
+        }
+    }
+
+    function draw(q){
+        const [s, W, H] = stage();
+        const t = S.time;
+
+        if(S.place === "room")room(s, W, H);
+        else outside(s, W, H);
+
+        /* шок: весь мир темнеет, остаётся только рыцарь */
+        if(S.shock > 0 && S.view){
+            s.globalAlpha = Math.min(.9, S.shock * 900);
+            px(s, 0, 0, W, H, "#160a26");
+            s.globalAlpha = 1;
+
+            const hx = S.hero.x - S.view[0], hy = S.hero.y - 13 + S.view[1];
+
+            for(let i = 0; i < 40; i++){
+                const a = i / 40 * TAU + noise(i, Math.floor(t * 12)) * .15, r = 26 + noise(i, Math.floor(t * 12) + 9) * 16;
+
+                for(let j = 0; j < 40; j += 1)px(s, hx + Math.cos(a) * (r + j), hy + Math.sin(a) * (r + j) * .8, 1, 1, i % 2 ? "#b89ae8" : "#fff2ff");
+            }
+
+            drawHero(s, S.view[0], S.view[1]);
+        }
+
+        /* рыцарь в центре крупного плана */
+        const z = S.zoom, w = VW / z, hh = VH / z;
+        const fx0 = z > 2.01 && S.view ? S.hero.x - S.view[0] : W / 2;
+        const fy0 = z > 2.01 && S.view ? S.hero.y - 14 + S.view[1] : H / 2;
+        const u = clamp((z - 2) * 1.2, 0, 1);
+        const cx = W / 2 + (fx0 - W / 2) * u, cy = H / 2 + (fy0 - H / 2) * u;
+        const shakeX = S.kick > 0 ? Math.sin(t * 70) * S.kick * 3 : 0;
+
+        px(q, 0, 0, VW, VH, "#05040a");
+        q.drawImage(s.canvas, clamp(cx - w / 2, 0, W - w), clamp(cy - hh / 2, 0, H - hh), w, hh, Math.round(shakeX), 0, VW, VH);
+
+        drawPast(q, S.past);
+        drawMap(q, S.map);
+
+        /* название */
+        if(S.title){
+            const k = soft((S.title - .1) / .9), o = clamp((4.6 - S.title) / .7, 0, 1);
+
+            q.save();
+            q.globalAlpha = k * o;
+            q.textAlign = "center";
+            q.textBaseline = "middle";
+            q.font = "bold 34px Georgia,serif";
+
+            for(const [d, col] of [[2, "#2a1030"], [1, "#a4502a"], [0, "#ffe9b0"]]){
+                q.fillStyle = col;
+                q.fillText("ABYSS KNIGHT", Math.round(VW / 2) + d, 52 + d - Math.round((1 - k) * 8));
+            }
+
+            px(q, VW / 2 - 90 * k, 76, 180 * k, 1, "#ffd98a");
+            px(q, VW / 2 - 2, 74, 5, 5, "#ffd98a");
+            q.restore();
+        }
+
+        if(S.end){
+            const k = soft(S.end / .8);
+
+            /* титр ложится на притушенную сцену, а не поверх лиц */
+            q.save();
+            q.globalAlpha = k * .66;
+            q.fillStyle = "#0a0510";
+            q.fillRect(0, 0, VW, VH);
+            q.globalAlpha = k;
+            q.textAlign = "center";
+            q.textBaseline = "middle";
+            q.font = "bold 40px Georgia,serif";
+
+            for(const [d, col] of [[2, "#2a1030"], [1, "#a4502a"], [0, "#ffe9b0"]]){
+                q.fillStyle = col;
+                q.fillText("КОНЕЦ", Math.round(VW / 2) + d, Math.round(VH * .42) + d);
+            }
+
+            q.fillStyle = "#ffd98a";
+            q.fillRect(Math.round(VW / 2 - 70 * k), Math.round(VH * .42) + 27, Math.round(140 * k), 1);
+
+            q.restore();
+        }
+
+        /* веки */
+        if(S.lids > 0){
+            const open = (1 - S.lids) * VH * .62;
+
+            q.fillStyle = "#050309";
+
+            for(let x = 0; x < VW; x += 4){
+                const k = 1 - ((x - VW / 2) / (VW / 2)) ** 2 * .55;
+                const o = open * k;
+
+                q.fillRect(x, 0, 4, Math.max(0, VH / 2 - o));
+                q.fillRect(x, VH / 2 + o, 4, VH);
+            }
+        }
+
+        for(const [k, col] of [[S.white, "#fff6e0"], [S.black, "#05060f"]]){
+            if(k > 0){
+                q.globalAlpha = Math.min(1, k);
+                px(q, 0, 0, VW, VH, col);
+                q.globalAlpha = 1;
+            }
+        }
+    }
+
+    function blank(hero, extra){
+        return Object.assign({
+            time:0, place:"room", hero, smith:new Smith(), cam:0, follow:false, zoom:2, foot:0,
+            lie:true, rot:1, sheet:0, lids:1, swordHere:true, door:0, white:0, black:0,
+            sparks:[], kick:0, blade:0, bill:0, billOn:false, past:0, pastOn:false, pastT:0,
+            map:0, mapOn:false, lands:{}, cue:null, shock:0, catAwake:false, wave:false,
+            rise:0, title:0, panRoad:false, view:null, gem:null, held:false, end:0
+        }, extra);
+    }
+
+    function epilogue(done){
+        let sword = 0;
+
+        try{
+            sword = Number(state011().sword) || 0;
+        }catch(error){}
+
+        const hero = new mood.Puppet(407, FLOOR, {sword, face:-1, angle:Math.PI - .12});
+
+        S = blank(hero, {lie:false, rot:0, sheet:1, lids:0, swordHere:false, black:1, cam:ROOM});
+
+        T.start({
+            skippable:true,
+            script:homecoming, update, draw,
+            end(){
+                S = null;
+                roomArt = road = past = null;
+                done();
+            }
+        });
+    }
+
+    function play(done){
+        const hero = new mood.Puppet(60, FLOOR - 12, {sword:0});
+
+        hero.mood.sword = "none";
+        hero.eyes("closed");
+        S = blank(hero);
+
+        T.start({
+            skippable:true,
+            script, update, draw,
+            end(){
+                S = null;
+                roomArt = road = past = null;
+                done();
+            }
+        });
+    }
+
+    /* ============================================================
+       ВХОД В ИГРУ
+       ============================================================ */
+
+    /* рыцарь уже на дороге: загружаем мир сразу, без второго затемнения */
+    function begin(seed){
+        initialize07("normal", seed);
+
+        try{
+            persist07(true);
+        }catch(error){}
+
+        resume();
+        areaTitle07 = {title:REGION07[0].name, time:3.4, max:3.4};
+        T.drop("#05060f", 1.1);
+    }
+
+    const startBefore = start;
+
+    start = function(type = "normal", customSeed = null){
+        if(type === "normal" && !transition07 && !T.active && !campaignRead07()){
+            play(() => begin(customSeed));
+            return undefined;
+        }
+
+        return startBefore.apply(this, arguments);
+    };
+
+    window.newCampaign07 = function(){
+        if(transition07 || T.active)return;
+
+        play(() => begin(null));
+    };
+
+    window.ArtsBackStory = {
+        version:"0.24",
+        play,
+        epilogue,
+        skip:() => T.stop(true),
+        get state(){ return S; }
+    };
+
+    console.info("[STORY 0.24] вступление готово");
+})();

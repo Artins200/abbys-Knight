@@ -1,0 +1,1777 @@
+/* ============================================================
+   ФИНАЛ, часть 2 — «БОЙ В НЕБЕ»
+   ------------------------------------------------------------------
+   Рыцарь летает свободно, Колосс занимает полнеба. Удары рук, луч из
+   пасти, костяной дождь, щупальца из облаков, спираль украденного
+   Солнца. Каждая атака сначала показывает, куда ударит.
+
+   Управление: WASD — полёт, мышь — прицел, ЛКМ — меч (рубит и снаряды),
+   ПКМ — солнечная волна, ПРОБЕЛ — рывок, R — солнечный взрыв.
+
+   Урон — от силы рыцаря, но в рамках: ни слабый, ни переросший игру
+   рыцарь не закончит этот бой ни вечностью, ни одним ударом.
+   ============================================================ */
+;(function skyBattle024(){
+
+    "use strict";
+
+    const T = window.ArtsBackTheatre;
+    const F = window.ArtsBackFallenCastle;
+    const Col = window.ArtsBackColossus;
+    const Wings = window.ArtsBackWings;
+    const mood = window.ArtsBackKnightMood;
+    const R = window.ArtsBackPixelRig;
+
+    if(!T || !F || !Col || !Wings || !mood || !R)return;
+
+    const {px, glow, soft, clamp, layer} = T;
+    const {disc, tentacle, sky, clouds} = F;
+    const {hash, mix, TAU} = R;
+
+    const LIMIT = [1, .66, .33, 0];
+    const fx = (...a) => { try{ sound(...a); }catch(error){} };
+
+    let B = null;
+
+    /* ---------- снаряды: готовые картинки, чтобы читались на любом фоне ---------- */
+
+    let shotArt = null;
+
+    function arts(){
+        if(shotArt)return shotArt;
+
+        const make = (w, h, fn) => { const g = layer(w, h); fn(g); return g.canvas; };
+        const star = (a, b, d) => make(17, 17, g => {
+            for(const [col, k] of [["#1a0424", 0], [a, 1], [b, 2.4], [d, 4]])for(let j = -8; j <= 8; j++)for(let i = -8; i <= 8; i++){
+                const x = Math.abs(i), y = Math.abs(j);
+
+                if(Math.sqrt(x) + Math.sqrt(y) < 2.78 - k * .2 && x < 8.5 - k && y < 8.5 - k || x * x + y * y < (3.8 - k * .75) ** 2)px(g, 8 + i, 8 + j, 1, 1, col);
+            }
+        });
+
+        shotArt = {
+            star:star("#b43aff", "#e8a0ff", "#ffffff"),
+            sun:star("#ff6a1c", "#ffd060", "#fffbe0"),
+            bone:make(19, 9, g => {
+                for(const [o, c1] of [[1, "#1a0c2c"], [0, "#d8cbe8"]]){
+                    px(g, 3 - o, 3 - o, 13 + o * 2, 3 + o * 2, c1);
+                    for(const [a, b] of [[1, 1], [1, 5], [15, 1], [15, 5]])px(g, a - o, b - o, 3 + o * 2, 3 + o * 2, c1);
+                }
+
+                px(g, 3, 3, 13, 1, "#ffffff");
+                px(g, 1, 1, 2, 1, "#ffffff");
+                px(g, 15, 1, 2, 1, "#ffffff");
+            }),
+            fang:make(11, 25, g => {
+                for(const [o, c1, c2] of [[1, "#1a0c2c", "#1a0c2c"], [0, "#c4b4dc", "#ffffff"]])for(let j = 0; j < 23; j++){
+                    const w = (1 - j / 23) * 3.6 + o;
+
+                    px(g, 5 - w, 1 + j, w * 2 + 1, 1, c1);
+                    if(!o)px(g, 5 - w, 1 + j, Math.max(1, w * .8), 1, c2);
+                }
+            }),
+            heart:make(11, 10, g => heartPixels(g, 0, 0, "#ff4a5c", "#ffb0a8")),
+            hollow:make(11, 10, g => heartPixels(g, 0, 0, "#2c1a3c", "#3c264e"))
+        };
+
+        return shotArt;
+    }
+
+    function heartPixels(q, x, y, col, hi){
+        const M = ["0110110", "1111111", "1111111", "0111110", "0011100", "0001000"];
+
+        for(const [o, c1] of [[1, "#12061c"], [0, col]])M.forEach((row, j) => {
+            for(let i = 0; i < 7; i++)if(row[i] === "1")px(q, x + 2 + i - o, y + 2 + j - o, 1 + o * 2, 1 + o * 2, c1);
+        });
+
+        px(q, x + 3, y + 3, 2, 1, hi);
+        px(q, x + 3, y + 4, 1, 1, hi);
+    }
+
+    /* ---------- маленькие помощники ---------- */
+
+    const W = () => VW, H = () => VH;
+
+    function shoot(x, y, a, v, type, extra){
+        B.shots.push(Object.assign({x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v, type, r:type === "fang" ? 5 : 4.5, life:9, spin:Math.random() * 6, t:0}, extra));
+    }
+
+    function spark(x, y, n, col, power, up){
+        for(let i = 0; i < n; i++){
+            const a = Math.random() * TAU, v = (20 + Math.random() * 90) * (power || 1);
+
+            B.parts.push({x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v - (up || 0), life:.25 + Math.random() * .5, max:.75, col, s:Math.random() < .3 ? 2 : 1, g:60});
+        }
+    }
+
+    function ring(x, y, r, col, time){
+        B.rings.push({x, y, r, col, t:0, max:time || .45});
+    }
+
+    function shakeBy(v){
+        B.shake = Math.max(B.shake, v);
+    }
+
+    const pace = () => [1, .86, .74][B.phase];
+    const angleTo = (x, y) => Math.atan2(B.p.y - 13 - y, B.p.x - x);
+
+    /* ---------- урон ---------- */
+
+    function hurtKnight(reason){
+        const p = B.p;
+
+        if(p.inv > 0 || p.dash > 0 || B.over || B.calm)return;
+
+        p.hp = Math.max(0, p.hp - 1);
+        p.inv = 1.25;
+        p.body.hurt = .3;
+        B.red = .4;
+        B.stop = .07;
+        shakeBy(1);
+        spark(p.x, p.y - 12, 16, "#ff5a6a", 1.1);
+        fx(140, .22, "sawtooth", .045, 44);
+        B.lost++;
+
+        if(p.hp <= 0)fall(reason);
+    }
+
+    function wound(value, x, y, part, weak){
+        if(B.over || B.calm)return;
+
+        const c0 = B.c;
+        const top = LIMIT[B.phase], floor = LIMIT[B.phase + 1];
+
+        B.hp = Math.max(0, B.hp - value);
+        B.lag = Math.max(B.lag, .35);
+        spark(x, y, weak ? 12 : 6, weak ? "#ffe08a" : "#f0e4ff", weak ? 1.2 : .8);
+        fx(weak ? 520 : 330, .07, "square", weak ? .022 : .015, weak ? 880 : 210);
+
+        if(part === "skull")c0.flash = .55;
+        else if(part === "heart"){ c0.flash = .4; c0.beat = 1; }
+        else part.flash = .8;
+
+        B.p.ult = Math.min(100, B.p.ult + (weak ? 4 : 2.6));
+
+        if(B.hp <= floor + .0001 && top > floor){
+            B.hp = Math.max(B.hp, floor);
+            B.turn = true;
+        }
+    }
+
+    /* сила одного удара: доля от здоровья босса, в разумных пределах */
+    function force(k){
+        let d = 0;
+
+        try{
+            d = damage() / Math.max(1, B.max);
+        }catch(error){}
+
+        return clamp(d * .32, .0025, .0044) * k;
+    }
+
+    const PARTS = [
+        {id:"heart", r:21, get:() => B.c.cage > .5 ? B.c.core : null, k:1.8, weak:true},
+        {id:"hand0", r:27, get:() => handAt(0), k:.8},
+        {id:"hand1", r:27, get:() => handAt(1), k:.8},
+        {id:"skull", r:0, get:() => [B.c.x, B.c.y + 8], k:1}
+    ];
+
+    function handAt(i){
+        const h = B.c.hands[i];
+        const s = Math.sin(h.rot), c0 = Math.cos(h.rot);
+
+        /* центр кисти — чуть дальше запястья по направлению пальцев */
+        return [h.x - s * 26, h.y + c0 * 26];
+    }
+
+    /* что задевает круг (x,y,r)? выбираем самую уязвимую часть */
+    function strike(x, y, r, k){
+        for(const part of PARTS){
+            const c0 = part.get();
+
+            if(!c0)continue;
+
+            let near;
+
+            if(part.id === "skull"){
+                const dx = (x - c0[0]) / (52 + r), dy = (y - c0[1]) / (58 + r);
+
+                near = dx * dx + dy * dy < 1;
+            }else near = Math.hypot(x - c0[0], y - c0[1]) < part.r + r;
+
+            if(!near)continue;
+
+            const h = part.id === "hand0" ? B.c.hands[0] : part.id === "hand1" ? B.c.hands[1] : null;
+            const weak = part.weak || h && h.weak > 0;
+            const a = Math.atan2(y - c0[1], x - c0[0]);
+            const reach = part.id === "skull" ? 46 : part.r * .7;
+
+            wound(force(k) * part.k * (h && h.weak > 0 ? 2 : 1), c0[0] + Math.cos(a) * reach, c0[1] + Math.sin(a) * reach, h || part.id, weak);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /* ============================================================
+       АТАКИ
+       ============================================================ */
+
+    const wait = T.wait;
+
+    function move(h, x, y, time, ease){
+        let x0, y0, t = 0;
+
+        return dt => {
+            if(x0 === undefined){
+                x0 = h.x;
+                y0 = h.y;
+            }
+
+            t = Math.min(time, t + dt);
+
+            const k = (ease || soft)(t / time);
+
+            h.x = mix(x0, x, k);
+            h.y = mix(y0, y, k);
+
+            return t >= time;
+        };
+    }
+
+    const drop = k => k * k * k;
+
+    function take(h, pose){
+        h.free = false;
+        h.pose = pose;
+        h.want = 0;
+    }
+
+    function give(h){
+        h.free = true;
+        h.hot = 0;
+        h.pose = "open";
+        h.want = 0;
+        h.weak = 0;
+    }
+
+    const other = h => B.c.hands[h === B.c.hands[0] ? 1 : 0];
+    const nearHand = () => B.c.hands[B.p.x < B.c.x ? 0 : 1];
+
+    /* кулак сверху */
+    function* slam(h){
+        h = h || nearHand();
+        take(h, "fist");
+        fx(120, .5, "triangle", .03, 220);
+
+        const time = .85 * pace();
+        const mark = {type:"column", x:B.p.x, w:50, t:0, max:time + .2};
+
+        B.marks.push(mark);
+
+        let t = 0;
+
+        yield dt => {
+            t += dt;
+            h.x += (B.p.x - h.x) * (1 - Math.exp(-dt * 9));
+            h.y += (6 - h.y) * (1 - Math.exp(-dt * 8));
+            mark.x = h.x;
+
+            return t >= time;
+        };
+
+        const x = h.x;
+
+        yield wait(.18 * pace());
+        h.hot = 1;
+        yield move(h, x, H() - 48, .16, drop);
+        shakeBy(1.4);
+        fx(66, .5, "sawtooth", .07, 26);
+        fx(180, .14, "square", .04, 50);
+        ring(x, H() - 24, 74, "#ffd0ff");
+        spark(x, H() - 22, 26, "#cfc0e8", 1.4, 60);
+
+        const n = 6 + B.phase * 2;
+
+        for(let i = 0; i < n; i++)shoot(x, H() - 34, -Math.PI * (i + .5) / n, 105 + B.phase * 14, "bone");
+
+        yield wait(.1);
+        h.hot = 0;
+        h.weak = 1.25;
+        yield wait(1.25);
+        give(h);
+    }
+
+    /* ладонь сметает всё на своей высоте */
+    function* sweep(h){
+        h = h || nearHand();
+
+        const s = h.side, y0 = clamp(B.p.y - 13, 64, H() - 48);
+
+        take(h, "flat");
+        h.want = s * Math.PI / 2;
+
+        const mark = {type:"row", y:y0, h:44, t:0, max:.95 * pace(), side:s};
+
+        B.marks.push(mark);
+        fx(200, .5, "triangle", .025, 90);
+        yield move(h, s < 0 ? 4 : W() - 4, y0, .55 * pace());
+        yield wait(.4 * pace());
+        h.hot = 1;
+        fx(90, .45, "sawtooth", .05, 240);
+
+        let left = 0;
+        const go = move(h, s < 0 ? W() - 26 : 26, y0, .55, k => k * k * (3 - 2 * k));
+
+        yield dt => {
+            const done = go(dt);
+
+            left += dt;
+
+            if(B.phase > 0 && left > .075){
+                left = 0;
+                shoot(h.x, h.y, (hash(B.t * 60 | 0, 3) - .5) * .7 + (Math.random() < .5 ? -1 : 1) * Math.PI / 2, 26, "star", {grow:1.5, max:120});
+            }
+
+            spark(h.x, h.y + (Math.random() - .5) * 40, 2, "#e8d8ff", .5);
+
+            return done;
+        };
+        h.hot = 0;
+        h.weak = .75;
+        yield wait(.75);
+        give(h);
+    }
+
+    /* хлопок с двух сторон */
+    function* clap(){
+        const [a, b] = B.c.hands;
+        const y0 = clamp(B.p.y - 13, 80, H() - 50);
+
+        for(const h of [a, b]){
+            take(h, "flat");
+            h.want = h.side * Math.PI / 2;
+        }
+
+        const x0 = clamp(B.p.x, 90, W() - 90);
+
+        B.marks.push({type:"row", y:y0, h:46, t:0, max:1.05 * pace(), side:0});
+        fx(160, .7, "triangle", .03, 320);
+        B.also = move(b, W() - 8, y0, .6 * pace());
+        yield move(a, 8, y0, .6 * pace());
+        yield wait(.45 * pace());
+        a.hot = b.hot = 1;
+        B.also = move(b, x0 + 17, y0, .2, drop);
+        yield move(a, x0 - 17, y0, .2, drop);
+        shakeBy(1.6);
+        fx(80, .4, "square", .07, 30);
+        fx(900, .3, "triangle", .03, 200);
+        ring(x0, y0, 110, "#ffffff");
+        spark(x0, y0, 34, "#ffffff", 1.8);
+
+        const n = 14 + B.phase * 3;
+
+        for(let i = 0; i < n; i++)shoot(x0, y0, i / n * TAU + .1, 92, "star");
+
+        yield wait(.12);
+        a.hot = b.hot = 0;
+        a.weak = b.weak = 1.3;
+        yield wait(1.3);
+        give(a);
+        give(b);
+    }
+
+    /* пальцы стреляют веером */
+    function* fingers(h){
+        h = h || nearHand();
+        take(h, "claw");
+
+        const s = h.side;
+
+        yield move(h, W() / 2 + s * W() * .36, 118, .45 * pace());
+
+        for(let v = 0; v < 3 + B.phase; v++){
+            const a = angleTo(h.x, h.y + 20);
+
+            h.want = a - Math.PI / 2;
+            yield wait(.26 * pace());
+            h.pose = "open";
+            fx(640 - v * 60, .12, "square", .022, 260);
+
+            for(let i = -2; i <= 2; i++){
+                const q = a + i * .19;
+
+                shoot(h.x + Math.cos(q) * 48, h.y + Math.sin(q) * 48, q, 128 + B.phase * 12, "bone");
+            }
+
+            yield wait(.12);
+            h.pose = "claw";
+            yield wait(.24 * pace());
+        }
+
+        give(h);
+    }
+
+    /* кольца звёзд из глазниц */
+    function* rings(){
+        const c0 = B.c;
+
+        B.stare = 1;
+        fx(300, .6, "sine", .04, 900);
+        yield wait(.55 * pace());
+
+        const n = 15 + B.phase * 3, volleys = 3 + (B.phase > 1 ? 1 : 0);
+
+        for(let v = 0; v < volleys; v++){
+            fx(720 + v * 70, .2, "triangle", .03, 240);
+            ring(c0.x, c0.y + 6, 66, "#e0a0ff", .35);
+            c0.jaw = .5;
+
+            /* в кольце всегда есть просвет */
+            const gap = angleTo(c0.x, c0.y) + (v % 2 ? .5 : -.5);
+
+            for(let i = 0; i < n; i++){
+                const a = i / n * TAU + v * .21;
+                const d = Math.abs(Math.atan2(Math.sin(a - gap), Math.cos(a - gap)));
+
+                if(d > .27)shoot(c0.x + Math.cos(a) * 40, c0.y + 8 + Math.sin(a) * 40, a, 84 + v * 9, "star");
+            }
+
+            yield wait(.62 * pace());
+        }
+
+        B.stare = 0;
+    }
+
+    /* луч из пасти */
+    function* beam(){
+        const c0 = B.c;
+
+        B.jawTo = 1;
+        B.fireTo = 1;
+        B.track = 34;
+        B.marks.push({type:"beam", t:0, max:1.15 * pace()});
+        fx(70, 1.2, "sawtooth", .03, 340);
+        yield wait(1.15 * pace());
+        B.beam = {t:0, w:0, life:2.3 + B.phase * .4};
+        B.track = 46 + B.phase * 12;
+        shakeBy(1.2);
+        fx(110, 2.2, "sawtooth", .055, 60);
+        fx(1200, .5, "square", .02, 200);
+
+        let t = 0;
+
+        yield dt => {
+            t += dt;
+            B.shake = Math.max(B.shake, .32);
+
+            if(!B.beam)return true;
+
+            if(Math.random() < dt * 9 * (B.phase + 1) * .6)shoot(c0.x + (Math.random() - .5) * 30, H() + 4, -Math.PI / 2 + (Math.random() - .5) * 1.6, 110, "sun");
+
+            return t >= B.beam.life;
+        };
+        B.beam = null;
+        B.fireTo = 0;
+        B.jawTo = 0;
+        B.track = 16;
+        yield wait(.3);
+    }
+
+    /* костяной дождь */
+    function* rain(){
+        const c0 = B.c;
+
+        fx(260, .5, "square", .02, 120);
+        shakeBy(.6);
+        c0.spread = 1.05;
+
+        const n = 9 + B.phase * 4;
+
+        for(let i = 0; i < n; i++){
+            const aim = i % 3 === 0 ? B.p.x : 20 + Math.random() * (W() - 40);
+
+            B.marks.push({type:"thin", x:aim, w:12, t:0, max:.75 * pace(), fire(m){
+                shoot(m.x, -12, Math.PI / 2, 340, "fang");
+                fx(500, .09, "triangle", .018, 180);
+            }});
+            yield wait(.17 * pace());
+        }
+
+        yield wait(.6);
+    }
+
+    /* щупальца из облаков */
+    function* roots(){
+        const n = 4 + B.phase;
+
+        for(let i = 0; i < n; i++){
+            const x = clamp(i % 2 ? B.p.x + (Math.random() - .5) * 150 : B.p.x, 20, W() - 20);
+
+            B.roots.push({x, t:0, warn:.75 * pace(), top:70 + Math.random() * 50, seed:Math.random() * 9, side:Math.random() < .5 ? -1 : 1});
+            fx(90, .4, "sine", .035, 140);
+            yield wait(.36 * pace());
+        }
+
+        yield wait(.9);
+    }
+
+    /* рука ловит рыцаря */
+    function* grab(h){
+        h = h || nearHand();
+        take(h, "claw");
+        fx(210, .8, "triangle", .03, 420);
+
+        let t = 0;
+
+        yield dt => {
+            t += dt;
+
+            const [cx, cy] = handAt(B.c.hands.indexOf(h));
+            const d = Math.hypot(B.p.x - cx, B.p.y - 13 - cy) || 1, v = 118 * Math.min(1, t / .5);
+
+            h.want = clamp((h.x - B.p.x) / 90, -1.1, 1.1);
+            h.x += (B.p.x - cx) / d * v * dt;
+            h.y += (B.p.y - 13 - cy) / d * v * dt;
+
+            return t > 2.3 * (1.2 - B.phase * .05) || d < 16;
+        };
+        h.pose = "grab";
+        h.hot = 1;
+        fx(150, .16, "square", .05, 60);
+        yield wait(.16);
+        h.pose = "fist";
+        h.hot = 0;
+        h.weak = 1.3;
+        yield wait(1.3);
+        give(h);
+    }
+
+    /* рёбра раскрыты: Солнце горит, но и уязвимо */
+    function* sun(){
+        const c0 = B.c;
+
+        B.cageTo = 1;
+        fx(420, 1, "sine", .05, 1400);
+        ring(c0.core[0], c0.core[1], 90, "#ffd060", .6);
+        yield wait(.8 * pace());
+
+        const time = B.phase > 1 ? 6 : 4.4, arms = B.phase > 1 ? 4 : 3;
+        let t = 0, next = 0, a = Math.random() * 6;
+
+        yield dt => {
+            t += dt;
+            next -= dt;
+            a += dt * 1.15 * (t > time / 2 ? -1 : 1);
+
+            /* тянет к себе — ближе к сердцу, ближе и к победе */
+            const [x, y] = c0.core, dx = x - B.p.x, dy = y - B.p.y + 13, d = Math.hypot(dx, dy) || 1;
+
+            if(d > 34){
+                B.p.x += dx / d * 24 * dt;
+                B.p.y += dy / d * 24 * dt;
+            }
+
+            if(next <= 0){
+                next = .2;
+                fx(300 + Math.sin(t * 3) * 60, .06, "triangle", .012, 180);
+
+                for(let i = 0; i < arms; i++){
+                    const q = a + i / arms * TAU;
+
+                    shoot(x + Math.cos(q) * 16, y + Math.sin(q) * 16, q, 74, "sun");
+                }
+            }
+
+            return t >= time;
+        };
+        B.cageTo = B.phase > 1 ? .62 : 0;
+        yield wait(.4);
+    }
+
+    const DECK = [
+        [slam, sweep, fingers, rings, slam, beam, rain],
+        [clap, beam, roots, slam, rain, sweep, sun, rings, fingers],
+        [grab, sun, clap, beam, roots, slam, rings, sun, rain]
+    ];
+
+    function* brain(){
+        yield wait(1.1);
+
+        for(;;){
+            const deck = DECK[B.phase];
+            let next = deck[B.move % deck.length];
+
+            B.move++;
+
+            /* в последней фазе руки бьют одновременно с другими атаками */
+            if(B.phase > 0 && B.move % 3 === 0 && (next === rain || next === rings || next === roots))B.second = run(slam(nearHand()));
+
+            yield* next();
+            yield wait([.75, .5, .32][B.phase]);
+        }
+    }
+
+    /* исполнитель: генератор шагов → функция(dt) → закончено */
+    function run(gen){
+        let step = null, done = false;
+
+        return dt => {
+            for(let i = 0; i < 9 && !done; i++){
+                if(!step){
+                    const n = gen.next();
+
+                    if(n.done){
+                        done = true;
+                        break;
+                    }
+
+                    step = n.value;
+                }
+
+                if(!step(i ? 0 : dt))break;
+
+                step = null;
+            }
+
+            return done;
+        };
+    }
+
+    /* ============================================================
+       ХОД БОЯ
+       ============================================================ */
+
+    function clear(boom){
+        for(const s of B.shots)spark(s.x, s.y, 3, s.type === "sun" ? "#ffc85a" : "#d8a0ff", .6);
+
+        B.shots.length = 0;
+        B.marks.length = 0;
+        B.roots.length = 0;
+        B.beam = null;
+        B.also = B.second = null;
+        B.stare = B.jawTo = B.fireTo = 0;
+        B.track = 16;
+        B.cageTo = B.phase > 1 ? .62 : 0;
+        for(const h of B.c.hands)give(h);
+        if(boom)shakeBy(2);
+    }
+
+    /* смена фазы: череп трескается, Солнце лечит рыцаря */
+    function* breakdown(){
+        const c0 = B.c, p = B.p;
+
+        B.calm = true;
+        clear(true);
+        B.phase++;
+        B.cageTo = B.phase > 1 ? .62 : 0;
+        B.stop = .16;
+        c0.damage = B.phase;
+        c0.flash = 1;
+        B.white = .8;
+        ring(c0.x, c0.y, 190, "#ffffff", .8);
+        spark(c0.x + 20, c0.y - 30, 60, "#f4eaff", 2);
+
+        for(let i = 0; i < 14; i++)shootDebris(c0.x + (Math.random() - .5) * 80, c0.y - 20 + (Math.random() - .5) * 50);
+
+        fx(70, 1.4, "sawtooth", .09, 28);
+        fx(1500, .5, "square", .03, 120);
+
+        /* хватается за голову и кричит */
+        const [a, b] = c0.hands;
+
+        for(const h of [a, b]){
+            take(h, "claw");
+            h.want = -h.side * 2.5;
+        }
+
+        B.also = move(b, c0.x + 62, c0.y + 46, .35);
+        yield move(a, c0.x - 62, c0.y + 46, .35);
+        B.jawTo = 1;
+
+        for(let i = 0; i < 3; i++){
+            ring(c0.x, c0.y + 40, 150 + i * 40, i % 2 ? "#ffb0c8" : "#d8a0ff", .6);
+            fx(180 - i * 20, .5, "sawtooth", .055, 70);
+            shakeBy(1.3);
+
+            /* искры Солнца летят к рыцарю */
+            for(let j = 0; j < 8; j++)B.motes.push({x:c0.core[0], y:c0.core[1], vx:(Math.random() - .5) * 160, vy:(Math.random() - .5) * 160, t:0});
+
+            yield wait(.38);
+        }
+
+        p.hp = Math.min(p.max, p.hp + 2);
+        B.jawTo = 0;
+        B.title = {t:0, max:2.4, a:B.phase === 1 ? "ЧЕРЕП ТРЕСНУЛ" : "СЕРДЦЕ ОТКРЫТО", b:B.phase === 1 ? "второе дыхание" : "бей в Солнце"};
+        yield wait(.5);
+        give(a);
+        give(b);
+        B.checkpoint = {phase:B.phase, hp:LIMIT[B.phase]};
+        B.calm = false;
+        B.move = 0;
+    }
+
+    function shootDebris(x, y){
+        B.chunks.push({x, y, vx:(Math.random() - .5) * 190, vy:-40 - Math.random() * 110, r:Math.random() * 6, vr:(Math.random() - .5) * 10, s:3 + Math.random() * 6});
+    }
+
+    /* рыцарь упал: Солнце поднимает его с начала фазы */
+    function fall(){
+        B.over = "fall";
+        B.title = null;
+        B.hint = 0;
+        B.fallT = 0;
+        B.p.wings = 1;
+        B.p.body.act("flail").eyes("shock", "");
+        fx(400, 1.4, "sine", .05, 60);
+    }
+
+    function rise(){
+        const p = B.p, k = B.checkpoint;
+
+        clear();
+        B.over = "";
+        B.falls++;
+        B.phase = k.phase;
+        B.hp = B.shown = k.hp;
+        B.c.damage = k.phase;
+        B.move = 0;
+        B.think = run(brain());
+        B.white = 1;
+        Object.assign(p, {hp:p.max, inv:2.6, x:W() / 2, y:H() - 60, vx:0, vy:0, dash:0});
+        p.body.act("").eyes("");
+        ring(p.x, p.y - 12, 150, "#ffd060", .8);
+        spark(p.x, p.y - 12, 40, "#ffe08a", 1.6);
+        fx(330, .6, "sine", .06, 1320);
+    }
+
+    /* последний удар */
+    function* finish(){
+        const c0 = B.c, p = B.p;
+
+        B.calm = true;
+        B.over = "last";
+        clear(true);
+        B.white = 1;
+        B.stop = .2;
+        c0.damage = 2;
+        fx(60, 2, "sawtooth", .09, 24);
+
+        for(let i = 0; i < 20; i++)shootDebris(c0.x + (Math.random() - .5) * 90, c0.y + (Math.random() - .5) * 70);
+
+        /* руки обвисли, рёбра раскрылись */
+        for(const h of c0.hands){
+            take(h, "open");
+            h.want = h.side * .3;
+        }
+
+        B.cageTo = 1;
+        B.track = 60;
+        B.also = move(c0.hands[1], W() / 2 + W() * .3, H() - 40, 1.4);
+        yield move(c0.hands[0], W() / 2 - W() * .3, H() - 40, 1.4);
+
+        const [hx, hy] = c0.core;
+        const x0 = p.x, y0 = p.y;
+        let t = 0;
+
+        p.body.eyes("");
+        yield dt => {
+            t += dt;
+
+            const k = soft(t / .8);
+
+            p.x = mix(x0, hx - 96, k);
+            p.y = mix(y0, hy + 22, k);
+            p.aim = Math.atan2(hy - p.y + 13, hx - p.x);
+
+            return t >= .8;
+        };
+
+        /* ждём игрока; если он просто смотрит — рыцарь решится сам */
+        B.prompt = 1;
+        t = 0;
+        B.go = false;
+        yield dt => {
+            t += dt;
+            B.slow = Math.min(1, t);
+
+            return B.go || t > 6;
+        };
+        B.prompt = 0;
+        B.slow = 0;
+
+        /* рывок сквозь сердце */
+        fx(1800, .5, "sine", .06, 300);
+        p.body.slash();
+        B.cut = {t:0, x:p.x, y:p.y - 13};
+        yield dt => {
+            B.cut.t += dt;
+            p.x = mix(B.cut.x, W() / 2 + 130, clamp(B.cut.t / .09, 0, 1));
+            p.y = mix(B.cut.y + 13, hy - 6, clamp(B.cut.t / .09, 0, 1));
+
+            return B.cut.t > 1.15;
+        };
+        B.cut = null;
+        B.white = 1.6;
+        fx(50, 2.4, "sawtooth", .11, 20);
+        fx(2400, 1.2, "triangle", .05, 200);
+        shakeBy(2.6);
+        c0.shatter();
+        c0.eyes = 0;
+        ring(hx, hy, 260, "#fff0b0", 1);
+        ring(hx, hy, 190, "#ffffff", .7);
+        spark(hx, hy, 90, "#ffe08a", 2.6);
+        p.body.eyes("wide");
+        yield wait(1);
+        B.dawnTo = 1;
+        B.free = true;
+        yield wait(1.5);
+        p.body.eyes("stars");
+        fx(520, 1.6, "sine", .05, 1040);
+        yield wait(1.6);
+    }
+
+    /* ---------- кадр ---------- */
+
+    function control(dt){
+        const p = B.p, K = T.held;
+
+        p.inv = Math.max(0, p.inv - dt);
+        p.cut = Math.max(0, p.cut - dt);
+        p.wave = Math.max(0, p.wave - dt);
+        p.dashCD = Math.max(0, p.dashCD - dt);
+        p.dash = Math.max(0, p.dash - dt);
+
+        if(B.over || B.lock)return;
+
+        const dx = (K.has("KeyD") || K.has("ArrowRight") ? 1 : 0) - (K.has("KeyA") || K.has("ArrowLeft") ? 1 : 0);
+        const dy = (K.has("KeyS") || K.has("ArrowDown") ? 1 : 0) - (K.has("KeyW") || K.has("ArrowUp") ? 1 : 0);
+        const d = Math.hypot(dx, dy) || 1;
+        const speed = 158;
+
+        p.aim = Math.atan2(mouse.y - (p.y - 13), mouse.x - p.x);
+
+        if(p.dash > 0){
+            p.vx = Math.cos(p.dashA) * 430;
+            p.vy = Math.sin(p.dashA) * 430;
+            B.parts.push({x:p.x + (Math.random() - .5) * 8, y:p.y - 12 + (Math.random() - .5) * 14, vx:-p.vx * .08, vy:-p.vy * .08, life:.4, max:.4, col:"#ffd060", s:2, g:0});
+        }else{
+            const f = 1 - Math.exp(-dt * 11);
+
+            p.vx += (dx / d * speed - p.vx) * f;
+            p.vy += (dy / d * speed - p.vy) * f;
+        }
+
+        p.x = clamp(p.x + p.vx * dt, 14, W() - 14);
+        p.y = clamp(p.y + p.vy * dt, 34, H() - 8);
+
+        if(p.dashAsk > 0 && p.dashCD <= 0){
+            p.dashAsk = 0;
+            p.dash = .17;
+            p.dashCD = .62;
+            p.dashA = dx || dy ? Math.atan2(dy, dx) : p.aim;
+            fx(420, .16, "triangle", .03, 1100);
+        }
+
+        p.dashAsk = Math.max(0, p.dashAsk - dt);
+
+        /* меч */
+        if(K.has("Mouse0") && p.cut <= 0){
+            p.cut = .27;
+            p.body.slash();
+            p.swing = .2;
+            p.swingA = p.aim;
+            p.count++;
+            fx(760 + (p.count % 3) * 90, .08, "triangle", .02, 300);
+
+            const x = p.x + Math.cos(p.aim) * 26, y = p.y - 13 + Math.sin(p.aim) * 26;
+
+            /* клинок рубит снаряды */
+            let saved = 0;
+
+            for(const s of B.shots)if(Math.hypot(s.x - x, s.y - y) < 32 && s.type !== "fang"){
+                s.life = 0;
+                saved++;
+                spark(s.x, s.y, 5, "#ffe9b0", .8);
+            }
+
+            if(saved){
+                fx(1300, .08, "square", .018, 700);
+                p.ult = Math.min(100, p.ult + saved * 1.2);
+            }
+
+            if(strike(x, y, 20, 1))B.stop = Math.max(B.stop, .022);
+        }
+
+        /* солнечная волна */
+        if(K.has("Mouse2") && p.wave <= 0){
+            p.wave = .95;
+            fx(560, .3, "sawtooth", .03, 1250);
+            B.waves.push({x:p.x + Math.cos(p.aim) * 16, y:p.y - 13 + Math.sin(p.aim) * 16, a:p.aim, t:0, hits:0, cd:0});
+        }
+    }
+
+    /* солнечный взрыв */
+    function nova(){
+        const p = B.p;
+
+        if(p.ult < 100 || B.over || B.calm || B.lock)return;
+
+        p.ult = 0;
+        p.inv = Math.max(p.inv, 1.4);
+        p.hp = Math.min(p.max, p.hp + 1);
+        B.white = .9;
+        shakeBy(2);
+
+        for(const s of B.shots)spark(s.x, s.y, 5, "#ffd060", 1);
+
+        B.shots.length = 0;
+        ring(p.x, p.y - 13, 300, "#fff0b0", .7);
+        ring(p.x, p.y - 13, 220, "#ffb84a", .6);
+        ring(p.x, p.y - 13, 130, "#ffffff", .4);
+        spark(p.x, p.y - 13, 80, "#ffe08a", 2.6);
+        fx(220, 1, "sine", .08, 1760);
+        fx(70, .8, "sawtooth", .06, 30);
+        wound(force(7), B.c.x, B.c.y + 40, "skull", true);
+    }
+
+    function hitTest(){
+        const p = B.p, x = p.x, y = p.y - 12;
+
+        for(const s of B.shots)if(s.t > .06 && Math.hypot(s.x - x, s.y - y) < s.r + 5){
+            if(p.dash > 0 || p.inv > 0)continue;
+
+            s.life = 0;
+            hurtKnight("Звёзды");
+        }
+
+        B.c.hands.forEach((h, i) => {
+            if(!h.hot)return;
+
+            const [hx, hy] = handAt(i);
+
+            if(Math.hypot(hx - x, hy - y) < 31)hurtKnight("Рука Колосса");
+        });
+
+        if(B.beam && B.beam.w > .6 && Math.abs(x - B.c.x) < 24 && y > B.c.y + 44)hurtKnight("Дыхание бездны");
+
+        for(const o of B.roots){
+            if(o.up > .4 && Math.abs(x - o.x) < 14 && y > H() - (H() - o.top) * o.up)hurtKnight("Щупальце");
+        }
+    }
+
+    function update(dt){
+        if(B.pause)return;
+
+        if(B.stop > 0){
+            B.stop -= dt;
+            return;
+        }
+
+        dt *= 1 - (B.slow || 0) * .55;
+        B.t += dt;
+
+        const c0 = B.c, p = B.p;
+
+        /* падение рыцаря: мир почти замирает */
+        if(B.over === "fall"){
+            B.fallT += dt;
+            p.wings = Math.max(0, p.wings - dt * 1.4);
+            p.y += dt * (30 + B.fallT * 210);
+            p.body.update(dt);
+            c0.update(dt * .25);
+            effects(dt);
+            if(B.fallT > 5)rise();
+            return;
+        }
+
+        control(dt);
+
+        /* ---------- разум ---------- */
+
+        if(B.turn && !B.over){
+            B.turn = false;
+            for(const h of c0.hands)give(h);
+            B.think = run(B.hp <= .0001 ? finish() : breakdown());
+            B.big = true;
+        }
+
+        if(B.also && B.also(dt))B.also = null;
+        if(B.second && B.second(dt))B.second = null;
+
+        if(B.think && B.think(dt)){
+            if(B.over === "last"){
+                B.done = true;
+                return;
+            }
+
+            B.big = false;
+            B.think = run(brain());
+        }
+
+        /* ---------- тело колосса ---------- */
+
+        const beat = B.over === "last" ? 5.5 : 2.4 + B.phase * 1.3;
+
+        c0.beat = Math.max(c0.beat - dt * 3, Math.pow(Math.max(0, Math.sin(B.t * beat)), 10));
+const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo ? 1 : .34)) - c0.x;
+
+        c0.x += clamp(aimX / 12, -1, 1) * B.track * dt;
+        c0.x = clamp(c0.x, W() * .3, W() * .7);
+
+        if(!B.lock)c0.y += ((B.over === "last" ? 82 : 70) + Math.sin(B.t * .9) * 4 - c0.y) * (1 - Math.exp(-dt * 3));
+
+        const look = Math.atan2(p.y - c0.y, p.x - c0.x);
+
+        c0.look[0] += (Math.cos(look) - c0.look[0]) * dt * 5;
+        c0.look[1] += (Math.sin(look) - c0.look[1]) * dt * 5;
+        c0.tilt += (clamp((p.x - c0.x) / W() * .16, -.1, .1) + (B.over === "last" ? .16 : 0) + (B.calm && B.over !== "last" ? Math.sin(B.t * 40) * .05 : 0) - c0.tilt) * dt * 5;
+        c0.jaw += (Math.max(B.jawTo, B.over === "last" ? .7 : 0) - c0.jaw) * (1 - Math.exp(-dt * 7));
+        c0.fire += (B.fireTo - c0.fire) * (1 - Math.exp(-dt * 5));
+        c0.cage += (B.cageTo - c0.cage) * (1 - Math.exp(-dt * 4));
+        c0.spread += (1 - c0.spread) * dt * 2;
+        if(c0.dead <= 0)c0.eyes += ((B.over === "last" ? .35 : B.stare ? 1.6 : 1) - c0.eyes) * dt * 6;
+
+        c0.hands.forEach((h, i) => {
+            h.weak = Math.max(0, (h.weak || 0) - dt);
+
+            if(h.free){
+                const [hx, hy] = c0.home(h.side);
+                const f = 1 - Math.exp(-dt * 4.5);
+
+                h.x += (hx - h.x) * f;
+                h.y += (hy - h.y) * f;
+                h.want = Math.sin(B.t * 1.3 + i * 2) * .1;
+            }
+
+            h.rot += ((h.want || 0) - h.rot) * (1 - Math.exp(-dt * 10));
+        });
+
+        c0.update(dt);
+
+        /* ---------- рыцарь ---------- */
+
+        p.body.x = p.x;
+        p.body.y = p.y;
+        p.body.lastX = p.x;
+        p.body.angle = p.aim;
+        p.body.face = Math.cos(p.aim) < 0 ? -1 : 1;
+        p.body.hp = p.hp;
+        p.body.mood.pant = p.hp <= 1 && !B.over ? 1 : 0;
+        p.body.update(dt);
+        p.body.lean = clamp(p.vx / 40, -4, 4);
+        p.flap += dt * (7 + (p.vy < -20 ? 7 : 0) + (p.dash > 0 ? 10 : 0));
+        p.swing = Math.max(0, p.swing - dt);
+        p.wings = Math.min(1, p.wings + dt * 3);
+        if(Math.random() < dt * 16)B.parts.push({x:p.x + (Math.random() - .5) * 44, y:p.y - 14, vx:0, vy:22, life:.7, max:.7, col:"#ffc85a", s:1, g:10});
+
+        effects(dt);
+        if(!B.over && !B.calm)hitTest();
+    }
+
+    function effects(dt){
+        const p = B.p, w = W(), h = H();
+
+        B.shake = Math.max(0, B.shake - dt * 3);
+        B.red = Math.max(0, B.red - dt);
+        B.white = Math.max(0, B.white - dt * 1.5);
+        B.lag = Math.max(0, B.lag - dt);
+        if(B.lag <= 0)B.shown += (B.hp - B.shown) * (1 - Math.exp(-dt * 5));
+        B.tone += (clamp(B.phase, 0, 2) - B.tone) * dt * 1.4;
+        B.dawn += (B.dawnTo - B.dawn) * dt * .9;
+
+        for(const s of B.shots){
+            s.t += dt;
+            s.life -= dt;
+            if(s.grow)for(const k of ["vx", "vy"])if(Math.hypot(s.vx, s.vy) < s.max)s[k] *= 1 + s.grow * dt;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.spin += dt * 7;
+
+            if(s.x < -30 || s.x > w + 30 || s.y < -40 || s.y > h + 30)s.life = 0;
+        }
+
+        B.shots = B.shots.filter(s => s.life > 0);
+
+        for(const m of B.marks){
+            m.t += dt;
+            if(m.t >= m.max && m.fire){
+                m.fire(m);
+                m.fire = null;
+            }
+        }
+
+        B.marks = B.marks.filter(m => m.t < m.max);
+
+        for(const o of B.roots){
+            o.t += dt;
+
+            const k = o.t - o.warn;
+
+            o.up = k <= 0 ? 0 : k < .16 ? soft(k / .16) : k < .85 ? 1 : 1 - soft((k - .85) / .35);
+
+            if(k > 0 && !o.hit){
+                o.hit = true;
+                shakeBy(.8);
+                spark(o.x, h - 14, 14, "#8a5ac0", 1.2, 90);
+                fx(80, .3, "sawtooth", .045, 200);
+            }
+        }
+
+        B.roots = B.roots.filter(o => o.t < o.warn + 1.2);
+
+        if(B.beam){
+            B.beam.t += dt;
+            B.beam.w = Math.min(1, B.beam.t / .14) * clamp((B.beam.life - B.beam.t) / .2, 0, 1);
+            if(Math.random() < dt * 60)spark(B.c.x + (Math.random() - .5) * 30, h - 8, 2, "#ffb05a", 1, 60);
+        }
+
+        for(const v of B.waves){
+            v.t += dt;
+            v.cd -= dt;
+            v.x += Math.cos(v.a) * 330 * dt;
+            v.y += Math.sin(v.a) * 330 * dt;
+
+            for(const s of B.shots)if(s.type !== "fang" && Math.hypot(s.x - v.x, s.y - v.y) < 17){
+                s.life = 0;
+                spark(s.x, s.y, 4, "#ffe9b0", .7);
+            }
+
+            if(v.cd <= 0 && v.hits < 2 && strike(v.x, v.y, 10, 1.15)){
+                v.hits++;
+                v.cd = .09;
+            }
+
+            if(v.t > 1.3 || v.hits >= 2)v.t = 9;
+        }
+
+        B.waves = B.waves.filter(v => v.t < 9);
+
+        for(const s of B.parts){
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.vy += (s.g || 0) * dt;
+            s.life -= dt;
+        }
+
+        B.parts = B.parts.filter(s => s.life > 0);
+        if(B.parts.length > 420)B.parts.splice(0, B.parts.length - 420);
+
+        for(const s of B.rings)s.t += dt;
+
+        B.rings = B.rings.filter(s => s.t < s.max);
+
+        for(const s of B.chunks){
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.vy += 210 * dt;
+            s.r += s.vr * dt;
+        }
+
+        B.chunks = B.chunks.filter(s => s.y < h + 30);
+
+        for(const m of B.motes){
+            m.t += dt;
+
+            const k = clamp((m.t - .3) * 5, 0, 12);
+
+            m.vx += (p.x - m.x) * k * dt * 8 - m.vx * dt * 2;
+            m.vy += (p.y - 13 - m.y) * k * dt * 8 - m.vy * dt * 2;
+            m.x += m.vx * dt;
+            m.y += m.vy * dt;
+
+            if(m.t > .4 && Math.hypot(p.x - m.x, p.y - 13 - m.y) < 14 || m.t > 2.4){
+                m.t = 9;
+                spark(p.x, p.y - 13, 3, "#ffe08a", .6);
+            }
+        }
+
+        B.motes = B.motes.filter(m => m.t < 9);
+
+        if(B.title){
+            B.title.t += dt;
+            if(B.title.t > B.title.max)B.title = null;
+        }
+
+        B.hint = Math.max(0, B.hint - dt);
+    }
+
+    /* ============================================================
+       РИСУНОК
+       ============================================================ */
+
+    function backdrop(q, w, h){
+        const t = B.t;
+
+        q.drawImage(sky("void", w, h), 0, 0);
+
+        if(B.tone > .02){
+            q.globalAlpha = clamp(B.tone / 1.6, 0, 1);
+            q.drawImage(sky("blood", w, h), 0, 0);
+            q.globalAlpha = 1;
+        }
+
+        if(B.dawn > .01){
+            q.globalAlpha = clamp(B.dawn, 0, 1);
+            q.drawImage(sky("dawn", w, h), 0, 0);
+            q.globalAlpha = 1;
+        }
+
+        /* затмение за спиной */
+        const cx = mix(w / 2, B.c.x, .3), cy = 74 + (B.dawn > .01 ? 0 : 0), d = 1 - B.dawn;
+
+        if(d > .02){
+            q.globalAlpha = d;
+            glow(q, cx, cy, 170, B.phase > 1 ? "#ff5a2c" : B.phase ? "#e0406a" : "#8a3ae0", .5 + B.c.beat * .14);
+
+            for(let i = 0; i < 48; i++){
+                const a = i / 48 * TAU + t * .03, l = 92 + hash(i, 5) * 34 + Math.sin(t * 2 + i) * 5;
+
+                q.globalAlpha = d * (.18 + hash(i, 6) * .22);
+
+                for(let r = 84; r < l; r += 3)px(q, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2, 2, B.phase > 1 ? "#ffb45a" : "#c88aff");
+            }
+
+            q.globalAlpha = d;
+            disc(q, cx, cy, 85, B.phase > 1 ? "#ffb45a" : "#b47af0");
+            disc(q, cx, cy, 83, "#07040f");
+            q.globalAlpha = 1;
+        }
+
+        /* мерцание */
+        for(let i = 0; i < 26; i++){
+            const k = Math.sin(t * (1 + hash(i, 3) * 3) + i * 2);
+
+            if(k < .3)continue;
+
+            px(q, hash(i, 1) * w, hash(i, 2) * h * .8, 1, 1, "#ffffff");
+        }
+
+        /* обломки замка медленно плывут в воздухе */
+        for(let i = 0; i < 13; i++){
+            const far = hash(i, 9) > .5;
+            const x = ((hash(i, 21) * (w + 80) + t * (far ? 3 : 7) * (i % 2 ? 1 : -1)) % (w + 80) + w + 80) % (w + 80) - 40;
+            const y = 60 + hash(i, 22) * (h - 110) + Math.sin(t * .5 + i) * 5, s = (far ? 4 : 8) + hash(i, 23) * 8;
+
+            q.save();
+            q.translate(Math.round(x), Math.round(y));
+            q.rotate(hash(i, 24) * 6 + t * .12 * (i % 2 ? 1 : -1));
+            q.globalAlpha = .7;
+            px(q, -s / 2 - 1, -s / 3 - 1, s + 2, s * .66 + 2, "#0c0618");
+            px(q, -s / 2, -s / 3, s, s * .66, far ? "#2a1c44" : "#43335e");
+            px(q, -s / 2, -s / 3, s, 1, far ? "#3c2a5c" : "#7a6698");
+            if(!far)px(q, -s / 2 + 2, 0, s - 4, 1, "#2a1c44");
+            q.restore();
+        }
+
+        const A = B.dawn > .5 ? ["#d8788a", "#b45a80", "#f0a08a"] : B.phase > 1 ? ["#5a1a34", "#40122c", "#7a2a3c"] : ["#3a1f5c", "#2a1648", "#4a2a6c"];
+
+        clouds(q, t * 9, h - 74, w, A, 3, 90);
+    }
+
+    function front(q, w, h){
+        const A = B.dawn > .5 ? ["#ffb48a", "#e88a80", "#ffd8a0"] : B.phase > 1 ? ["#8a2c3c", "#5c1a34", "#b0442c"] : ["#54307e", "#3c2060", "#6a4094"];
+
+        clouds(q, t0() * 26 + 90, h - 40, w, A, 8, 60);
+    }
+
+    const t0 = () => B.t;
+
+    function drawMarks(q, w, h){
+        for(const m of B.marks){
+            const k = m.t / m.max, on = Math.floor(m.t * (8 + k * 14)) % 2;
+
+            if(m.type === "column" || m.type === "thin"){
+                const ww = m.w * (m.type === "thin" ? 1 : .55 + .45 * k);
+
+                q.globalAlpha = .1 + k * .2;
+                px(q, m.x - ww / 2, 0, ww, h, "#ff4a6a");
+                q.globalAlpha = on ? .9 : .4;
+
+                for(let y = (m.t * 90) % 12 - 12; y < h; y += 12){
+                    px(q, m.x - ww / 2, y, 1, 7, "#ff9aa8");
+                    px(q, m.x + ww / 2 - 1, y, 1, 7, "#ff9aa8");
+                }
+            }else if(m.type === "row"){
+                const hh = m.h * (.55 + .45 * k);
+
+                q.globalAlpha = .1 + k * .2;
+                px(q, 0, m.y - hh / 2, w, hh, "#ff4a6a");
+                q.globalAlpha = on ? .9 : .4;
+
+                for(let x = (m.t * 130 * (m.side < 0 || !m.side ? 1 : -1)) % 14 - 14; x < w; x += 14){
+                    px(q, x, m.y - hh / 2, 8, 1, "#ff9aa8");
+                    px(q, x, m.y + hh / 2 - 1, 8, 1, "#ff9aa8");
+                }
+            }else if(m.type === "beam"){
+                const x = B.c.x, y = B.c.y + 52;
+
+                q.globalAlpha = .12 + k * .22;
+                px(q, x - 19, y, 38, h - y, "#ff7a3a");
+                q.globalAlpha = on ? .9 : .4;
+
+                for(let v = y + (m.t * 90) % 12; v < h; v += 12){
+                    px(q, x - 19, v, 1, 7, "#ffc08a");
+                    px(q, x + 18, v, 1, 7, "#ffc08a");
+                }
+
+                q.globalAlpha = 1;
+
+                for(let i = 0; i < 16; i++){
+                    const u = 1 - (m.t * 1.7 + hash(i, 2)) % 1, a = hash(i, 4) * TAU;
+
+                    px(q, x + Math.cos(a) * u * 60, y + Math.sin(a) * u * 44, 2, 2, i % 2 ? "#ffd060" : "#ff7a3a");
+                }
+            }
+        }
+
+        q.globalAlpha = 1;
+    }
+
+    function drawBeam(q, w, h){
+        if(!B.beam)return;
+
+        const x = B.c.x - B.c.tilt * 20, y = B.c.y + 50, k = B.beam.w, t = B.t;
+
+        for(const [ww, col] of [[27, "#7a1c1c"], [23, "#e0481c"], [18, "#ff9a3c"], [12, "#ffe08a"], [6, "#ffffff"]]){
+            for(let v = y; v < h; v += 3){
+                const n = Math.sin(v * .11 - t * 34) * 2.2 + Math.sin(v * .29 - t * 21) * 1.4;
+                const open = Math.min(1, (v - y) / 26 + .45);
+                const u = (ww * open + n) * k;
+
+                if(u > .4)px(q, x - u, v, u * 2, 3, col);
+            }
+        }
+
+        glow(q, x, y + 60, 90, "#ff8a3c", .5 * k, .8, 1.6);
+        glow(q, x, h - 6, 70, "#ffd060", .7 * k);
+    }
+
+    function drawKnight(q){
+        const p = B.p;
+
+        if(B.over === "fall"){
+            q.save();
+            q.translate(Math.round(p.x), Math.round(p.y - 12));
+            q.rotate(B.fallT * 2.2);
+            p.body.draw(q, 0, 12);
+            q.restore();
+
+            if(p.wings > 0)Wings.draw(q, "sun", p.x, p.y - 15, {open:p.wings, flap:p.flap, alpha:p.wings});
+
+            return;
+        }
+
+        const blink = p.inv > 0 && p.inv < 2.4 && Math.floor(B.t * 16) % 2 && B.over !== "last";
+
+        glow(q, p.x, p.y - 14, 40, "#ffb84a", .42 + (p.ult >= 100 ? .25 + Math.sin(B.t * 8) * .12 : 0));
+
+        const hover = Math.sin(p.flap) * 1.6;
+
+        q.save();
+        q.translate(0, Math.round(hover));
+        if(blink)q.globalAlpha = .45;
+        Wings.draw(q, "sun", p.x, p.y - 15, {open:p.wings, flap:p.flap});
+        q.restore();
+        p.body.inv = 0;
+        p.body.aloft = true;
+
+        if(!blink)p.body.draw(q, p.x, p.y + Math.round(hover));
+
+        /* дуга клинка */
+        if(p.swing > 0){
+            const k = 1 - p.swing / .2, s = p.count % 2 ? 1 : -1;
+            const x = p.x, y = p.y - 13;
+
+            for(let i = 0; i < 34; i++){
+                const u = i / 33;
+
+                if(u > k * 1.5 || u < k * 1.5 - .75)continue;
+
+                const a = p.swingA + s * (u - .5) * 2.5, r = 33 + Math.sin(u * Math.PI) * 6;
+                const f = 1 - Math.abs(k * 1.5 - .3 - u);
+
+                for(let j = 0; j < 9 * f; j++)px(q, x + Math.cos(a) * (r - j), y + Math.sin(a) * (r - j), 2, 2, j < 2 ? "#ffffff" : j < 5 ? "#ffe9a0" : "#ff9a3c");
+            }
+        }
+    }
+
+    function drawShots(q){
+        const A = arts();
+
+        for(const s of B.shots){
+            const img = A[s.type];
+
+            q.save();
+            q.translate(Math.round(s.x), Math.round(s.y));
+
+            if(s.type === "bone")q.rotate(s.spin);
+            else if(s.type === "star" || s.type === "sun")q.rotate(Math.round(s.spin / .39) * .39);
+
+            q.drawImage(img, -(img.width >> 1), -(img.height >> 1));
+            q.restore();
+        }
+
+        for(const v of B.waves){
+            const f = clamp(v.t / .1, .4, 1);
+
+            for(let i = -14; i <= 14; i++){
+                const u = i / 14, a = v.a + u * 1.05, r = 19 * f, w = 6 * (1 - u * u) + 1;
+                const x = v.x - Math.cos(v.a) * 14 * f, y = v.y - Math.sin(v.a) * 14 * f;
+
+                for(let j = 0; j < w; j++)px(q, x + Math.cos(a) * (r - j), y + Math.sin(a) * (r - j), 2, 2, j < 1.5 ? "#ffffff" : j < 3.5 ? "#ffe08a" : "#ff8a2c");
+            }
+        }
+    }
+
+    function text(q, s, x, y, size, col, align, font){
+        q.font = "bold " + size + "px " + (font || "monospace");
+        q.textAlign = align || "center";
+        q.textBaseline = "middle";
+        q.fillStyle = "#07040f";
+
+        /* пока надпись проявляется, контур не должен опережать буквы */
+        const al = q.globalAlpha;
+
+        q.globalAlpha = al * al * al;
+
+        for(const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]])q.fillText(s, Math.round(x) + a, Math.round(y) + b);
+
+        q.globalAlpha = al;
+        q.fillStyle = col;
+        q.fillText(s, Math.round(x), Math.round(y));
+    }
+
+    function hud(q, w, h){
+        const p = B.p, A = arts();
+
+        if(B.over === "last" || B.lock)return;
+
+        for(let i = 0; i < p.max; i++){
+            const low = p.hp <= 1 && i === 0 ? Math.round(Math.abs(Math.sin(B.t * 7))) : 0;
+
+            q.drawImage(i < p.hp ? A.heart : A.hollow, 8 + (i % 10) * 11, 8 + Math.floor(i / 10) * 10 - low);
+        }
+
+        /* заряд солнца */
+        const y = 22 + Math.floor((p.max - 1) / 10) * 10, full = p.ult >= 100;
+
+        px(q, 9, y, 66, 6, "#07040f");
+        px(q, 10, y + 1, 64, 4, "#2c1a3c");
+        px(q, 10, y + 1, 64 * p.ult / 100, 4, full && Math.floor(B.t * 8) % 2 ? "#ffffff" : "#ffb03a");
+        px(q, 10, y + 1, 64 * p.ult / 100, 1, "#ffe9a0");
+
+        if(full)text(q, "R", 83, y + 3, 8, "#ffe08a");
+
+        /* босс */
+        const bw = Math.min(300, w - 150), bx = Math.round((w - bw) / 2), by = h - 17;
+
+        text(q, "ПОЖИРАТЕЛЬ ЗВЁЗД", w / 2, by - 7, 8, "#e8d4ff");
+        px(q, bx - 2, by - 1, bw + 4, 9, "#07040f");
+        px(q, bx - 1, by, bw + 2, 7, "#8a6ab0");
+        px(q, bx, by + 1, bw, 5, "#1c0f2e");
+        px(q, bx, by + 1, bw * B.shown, 5, "#fff0d0");
+        px(q, bx, by + 1, bw * B.hp, 5, ["#a044e0", "#e0406a", "#ff8a2c"][B.phase]);
+        px(q, bx, by + 1, bw * B.hp, 1, ["#dca0ff", "#ffa0b4", "#ffe08a"][B.phase]);
+
+        for(const m of [.33, .66])px(q, bx + bw * m - 1, by, 2, 7, "#07040f");
+
+        if(B.hint > 0){
+            q.globalAlpha = clamp(B.hint, 0, 1) * clamp((9 - B.hint) * 2, 0, 1);
+            text(q, "WASD — ПОЛЁТ    ЛКМ — МЕЧ    ПКМ — ВОЛНА    ПРОБЕЛ — РЫВОК    R — ВЗРЫВ", w / 2, h - 40, 8, "#fff0c8");
+            q.globalAlpha = 1;
+        }
+    }
+
+    function drawTitle(q, w, h){
+        if(!B.title)return;
+
+        const m = B.title, k = soft(m.t / .3) * clamp((m.max - m.t) / .4, 0, 1);
+
+        q.globalAlpha = k * .55;
+        px(q, 0, h * .5 - 26, w, 52, "#07040f");
+        q.globalAlpha = k;
+        text(q, m.a, w / 2 - (1 - k) * 30, h * .5 - 6, 24, "#ffe9b0", "center", "Georgia,serif");
+        text(q, m.b, w / 2 + (1 - k) * 30, h * .5 + 15, 9, "#d8a0ff");
+        px(q, w / 2 - 110 * k, h * .5 + 6, 220 * k, 1, "#c88aff");
+        q.globalAlpha = 1;
+    }
+
+    function draw(q){
+        const w = W(), h = H(), c0 = B.c, t = B.t;
+
+        /* решающий удар: чёрный кадр, белая черта */
+        if(B.cut && B.cut.t < 1.02){
+            const [hx, hy] = c0.core;
+
+            px(q, 0, 0, w, h, B.cut.t < .05 ? "#ffffff" : "#07040f");
+            glow(q, hx, hy, 70, "#ff8a3c", .8);
+            q.save();
+            q.translate(Math.round(hx), Math.round(hy));
+            q.scale(1.5, 1.5);
+
+            const a = Col.build().heart, k = clamp((B.cut.t - .3) * 9, 0, 1);
+
+            /* сердце расходится надвое по линии удара */
+            for(const s of [-1, 1]){
+                q.save();
+                q.beginPath();
+                q.moveTo(-60, -60 * .17 * -1);
+                q.lineTo(60, 60 * .17 * -1);
+                q.lineTo(60, s * 80);
+                q.lineTo(-60, s * 80);
+                q.clip();
+                q.drawImage(a.lit, -a.ox + s * k * 3, -a.oy + s * k * 4);
+                q.drawImage(a.img, -a.ox + s * k * 3, -a.oy + s * k * 4);
+                q.restore();
+            }
+
+            q.restore();
+
+            const f = clamp(B.cut.t / .07, 0, 1), e = clamp((1.02 - B.cut.t) / .5, 0, 1);
+
+            for(let x = -20; x < w * f + 20; x += 2){
+                const u = Math.abs(x - w / 2) / (w / 2), ww = (1 - u * u) * 5 * e + .5;
+
+                px(q, x, hy - (x - hx) * .17 - ww / 2, 2, ww, "#ffffff");
+            }
+
+            drawKnight(q);
+
+            return;
+        }
+
+        q.save();
+
+        if(B.shake > 0)q.translate(Math.round(Math.sin(t * 73) * B.shake * 4), Math.round(Math.sin(t * 59) * B.shake * 3));
+
+        backdrop(q, w, h);
+
+        /* щупальца — позади всего, растут из облаков */
+        for(let i = 0; i < 6; i++){
+            if(B.dawn > .4)break;
+
+            tentacle(q, {x:w * (i + .5) / 6, y:h + 8, a:-1.57 + (i - 2.5) * .12, length:74 + hash(i, 7) * 46, width:7, grow:1 - B.dawn * 2.4, t, seed:i * 2, curl:i % 2 ? 1 : -1, wave:.13, skin:B.phase > 1 ? "hot" : "far", speed:1.3});
+        }
+
+        c0.draw(q, glow);
+
+        /* оглушённая рука — бей сюда */
+        c0.hands.forEach((s, i) => {
+            if(!(s.weak > 0) || c0.dead > 0)return;
+
+            const [x, y] = handAt(i);
+
+            for(let k = 0; k < 3; k++){
+                const a = t * 5 + k * 2.1;
+
+                q.drawImage(arts().sun, Math.round(x + Math.cos(a) * 25 - 8), Math.round(y - 20 + Math.sin(a) * 6 - 8));
+            }
+        });
+
+        drawMarks(q, w, h);
+        drawBeam(q, w, h);
+
+        for(const o of B.roots){
+            if(o.t < o.warn){
+                const k = o.t / o.warn;
+
+                q.globalAlpha = .12 + k * .2;
+                px(q, o.x - 13, o.top, 26, h - o.top, "#c04aff");
+                q.globalAlpha = Math.floor(o.t * 14) % 2 ? .9 : .4;
+                for(let y = o.top; y < h; y += 10)for(const s of [-13, 12])px(q, o.x + s, y, 1, 6, "#e0a0ff");
+                q.globalAlpha = 1;
+                disc(q, o.x, h - 8, 6 + k * 8, "#2a1450");
+                continue;
+            }
+
+            tentacle(q, {x:o.x, y:h + 14, a:-1.57, length:(h - o.top) * 1.08, width:14, grow:o.up, t, seed:o.seed, curl:o.side * .5, wave:.05, speed:5, skin:B.phase > 1 ? "hot" : "void"});
+        }
+
+        for(const s of B.chunks){
+            q.save();
+            q.translate(Math.round(s.x), Math.round(s.y));
+            q.rotate(s.r);
+            px(q, -s.s / 2 - 1, -s.s / 2 - 1, s.s + 2, s.s + 2, "#1d1234");
+            px(q, -s.s / 2, -s.s / 2, s.s, s.s, "#d6cce6");
+            px(q, -s.s / 2, -s.s / 2, s.s, 1, "#ffffff");
+            q.restore();
+        }
+
+        /* освобождённое Солнце */
+        if(B.free){
+            const [hx, hy] = c0.core, k = clamp(B.dawn, 0, 1), r = 10 + k * 34, y = mix(hy, 74, soft(k));
+
+            c0.heart = Math.max(0, 1 - k * 5);
+            glow(q, hx, y, r * 5, "#ffb84a", .9);
+            glow(q, hx, y, r * 2.6, "#fff0b0", .9);
+
+            for(let i = 0; i < 24; i++){
+                const a = i / 24 * TAU + t * .25, l = r + 8 + (i % 2) * 12 * k + Math.sin(t * 3 + i) * 3;
+
+                for(let v = r + 3; v < l; v += 2)px(q, hx + Math.cos(a) * v, y + Math.sin(a) * v, 2, 2, "#ffe08a");
+            }
+
+            disc(q, hx, y, r, "#ffd45a");
+            disc(q, hx - r * .08, y - r * .08, r * .86, "#ffec9a");
+            disc(q, hx - r * .18, y - r * .2, r * .56, "#fffbe0");
+        }
+
+        drawKnight(q);
+        drawShots(q);
+
+        for(const m of B.motes){
+            px(q, m.x - 1, m.y - 1, 3, 3, "#ffb03a");
+            px(q, m.x, m.y, 1, 1, "#ffffff");
+        }
+
+        for(const s of B.parts){
+            q.globalAlpha = clamp(s.life / s.max * 1.6, 0, 1);
+            px(q, s.x, s.y, s.s, s.s, s.col);
+        }
+
+        for(const s of B.rings){
+            const k = s.t / s.max, r = s.r * (1 - (1 - k) ** 3), n = Math.max(12, Math.round(r * 1.7));
+
+            q.globalAlpha = 1 - k;
+
+            for(let i = 0; i < n; i++){
+                const a = i / n * TAU;
+
+                px(q, s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, 3 - k * 2, 3 - k * 2, s.col);
+            }
+        }
+
+        q.globalAlpha = 1;
+        front(q, w, h);
+        q.restore();
+
+        if(B.red > 0){
+            q.globalAlpha = B.red;
+            for(let i = 0; i < 12; i++){
+                px(q, i * 2, 0, 2, h, "#ff2c4a" + ["b0", "98", "80", "68", "50", "40", "30", "24", "1a", "12", "0c", "08"][i]);
+                px(q, w - 2 - i * 2, 0, 2, h, "#ff2c4a" + ["b0", "98", "80", "68", "50", "40", "30", "24", "1a", "12", "0c", "08"][i]);
+            }
+            q.globalAlpha = 1;
+        }
+
+        hud(q, w, h);
+        drawTitle(q, w, h);
+
+        if(B.prompt){
+            const s = 1 + Math.sin(t * 9) * .04, y = h - 58;
+
+            q.globalAlpha = .7;
+            px(q, w / 2 - 96, y - 14, 192, 28, "#07040f");
+            q.globalAlpha = 1;
+            text(q, "ЛКМ — ПОСЛЕДНИЙ УДАР", w / 2, y, Math.round(13 * s), Math.floor(t * 9) % 2 ? "#ffffff" : "#ffe08a");
+        }
+
+        if(B.over === "fall"){
+            const k = soft((B.fallT - .5) / .9);
+
+            q.globalAlpha = k * .86;
+            px(q, 0, 0, w, h, "#07040f");
+            q.globalAlpha = k;
+
+            const [x, y] = [w / 2, h / 2 - 34], b = 1 + Math.pow(Math.max(0, Math.sin(B.fallT * 5)), 6) * .4;
+
+            glow(q, x, y, 44 * b, "#ff9a3c", .8);
+            disc(q, x, y, 7 * b, "#ffd45a");
+            disc(q, x - 1, y - 1, 5 * b, "#fffbe0");
+            text(q, "СОЛНЦЕ ЕЩЁ БЬЁТСЯ", w / 2, h / 2 + 6, 20, "#ffe9b0", "center", "Georgia,serif");
+            if(B.fallT > 1.3)text(q, "ЛКМ — ПОДНЯТЬСЯ", w / 2, h / 2 + 30, 9, Math.floor(B.fallT * 4) % 2 ? "#ffffff" : "#d8a0ff");
+            q.globalAlpha = 1;
+        }
+
+        if(B.white > 0){
+            q.globalAlpha = Math.min(1, B.white);
+            px(q, 0, 0, w, h, "#fffaf0");
+            q.globalAlpha = 1;
+        }
+
+        if(B.pause){
+            q.globalAlpha = .72;
+            px(q, 0, 0, w, h, "#07040f");
+            q.globalAlpha = 1;
+            text(q, "ПАУЗА", w / 2, h / 2 - 22, 22, "#ffe9b0", "center", "Georgia,serif");
+            text(q, "ESC — ПРОДОЛЖИТЬ БОЙ", w / 2, h / 2 + 6, 9, "#ffffff");
+            text(q, "M — ВЫЙТИ В МЕНЮ", w / 2, h / 2 + 22, 9, "#b89ad8");
+        }
+    }
+
+    /* ---------- управление ---------- */
+
+    function key(code, down, repeat){
+        if(!down)return false;
+
+        if(B.pause){
+            if(code === "KeyM" && B.quit)B.quit();
+            else if(code === "Escape" || code === "Enter" || code === "Mouse0")B.pause = false;
+
+            return true;
+        }
+
+        if(repeat)return true;
+
+        if(code === "Escape"){
+            if(B.over !== "last" && !B.lock)B.pause = true;
+
+            return true;
+        }
+
+        if(B.over === "fall"){
+            if(B.fallT > 1.3 && (code === "Mouse0" || code === "Space" || code === "Enter"))rise();
+
+            return true;
+        }
+
+        if(B.prompt && (code === "Mouse0" || code === "Space" || code === "Enter" || code === "KeyF"))B.go = true;
+        if(code === "Space" || code === "ShiftLeft")B.p.dashAsk = .16;
+        if(code === "KeyR" || code === "KeyE")nova();
+
+        return true;
+    }
+
+    /* o: {max — здоровье босса, hp/heart — рыцарь, sword, quit()} */
+    function create(o){
+        const w = VW, h = VH;
+        const body = new mood.Puppet(w / 2, h - 60, {sword:o.sword || 0, hp:o.hearts, max:o.hearts});
+
+        body.aloft = true;
+        T.held.clear();
+
+        B = {
+            t:0, max:o.max || 1000, quit:o.quit,
+            c:new Col.Colossus(w, h),
+            p:{x:w / 2, y:h - 60, vx:0, vy:0, hp:o.hearts, max:o.hearts, inv:1.5, dash:0, dashCD:0, dashAsk:0, dashA:0, aim:-1.57, cut:0, wave:0, ult:0, swing:0, swingA:0, count:0, wings:1, flap:0, body},
+            hp:1, shown:1, lag:0, phase:0, tone:0, move:0, think:null, also:null, second:null,
+            shots:[], marks:[], roots:[], waves:[], parts:[], rings:[], chunks:[], motes:[], beam:null,
+            jawTo:0, fireTo:0, cageTo:0, stare:0, track:16,
+            shake:0, red:0, white:1, stop:0, slow:0, dawn:0, dawnTo:0,
+            title:{t:0, max:3.2, a:"ПОЖИРАТЕЛЬ ЗВЁЗД", b:"истинный облик"}, hint:9,
+            checkpoint:{phase:0, hp:1}, falls:0, lost:0, over:"", calm:false, turn:false
+        };
+
+        for(const s of B.c.hands){
+            s.free = true;
+            s.want = 0;
+            s.weak = 0;
+            s.hot = 0;
+        }
+
+        B.think = run(brain());
+
+        return B;
+    }
+
+    window.ArtsBackSkyBattle = {
+        version:"0.24",
+        create, update, draw, key, backdrop, front, text,
+        end(){ B = null; },
+        get state(){ return B; },
+        attacks:{slam, sweep, clap, fingers, rings, beam, rain, roots, grab, sun},
+        run
+    };
+})();

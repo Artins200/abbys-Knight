@@ -376,8 +376,15 @@ function boss(
 
         attackIndex:0,
 
-        resistant:-1
+        resistant:-1,
+
+        /* 0.23: снимок сервера — каждый кадр новый объект,
+           анимация привязывается к этому ключу */
+        stage023:"net"
     };
+
+    const animated=
+        window.ArtsBackBossStage?.draw;
 
     try{
 
@@ -390,12 +397,12 @@ function boss(
 
             (x,y)=>{
 
-                drawRegent05(
+                (animated||drawRegent05)(
                     entity,x,y
                 );
             },
 
-            1.14
+            animated?1:1.14
         );
 
         if(painted)bossCalls++;

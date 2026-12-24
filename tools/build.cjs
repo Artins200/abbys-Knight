@@ -431,7 +431,30 @@
 
                 ["audio019", "legacy/extensions/audio019.js"],
                 ["motion019", "legacy/extensions/motion019.js"],
-                ["bossart019", "legacy/extensions/bossart019.js"]
+                ["bossart019", "legacy/extensions/bossart019.js"],
+
+                /* 0.23: анимированные боссы (bossart019 остаётся запасным) */
+                ["PixelRig", "engine/graphics/bosses/PixelRig.js"],
+                ["BossActor", "engine/graphics/bosses/BossActor.js"],
+                ["BlindRegent", "engine/graphics/bosses/BlindRegent.js"],
+                ["RotMother", "engine/graphics/bosses/RotMother.js"],
+                ["AshExecutioner", "engine/graphics/bosses/AshExecutioner.js"],
+                ["FrostQueen", "engine/graphics/bosses/FrostQueen.js"],
+                ["StarDevourer", "engine/graphics/bosses/StarDevourer.js"],
+                ["BossStage", "engine/graphics/bosses/BossStage.js"],
+
+                /* 0.24: характер рыцаря, мифики, вступление и финал */
+                ["KnightMood", "engine/animation/KnightMood.js"],
+                ["Theatre", "engine/story/Theatre.js"],
+                ["Blacksmith", "engine/story/Blacksmith.js"],
+                ["StoryIntro", "engine/story/StoryIntro.js"],
+                ["Colossus", "engine/graphics/bosses/Colossus.js"],
+                ["BossAura", "engine/graphics/bosses/BossAura.js"],
+                ["Wings", "engine/graphics/effects/Wings.js"],
+                ["MythicArt", "engine/graphics/effects/MythicArt.js"],
+                ["FallenCastle", "engine/story/FallenCastle.js"],
+                ["SkyBattle", "engine/story/SkyBattle.js"],
+                ["Finale", "engine/story/Finale.js"]
             ];
 
             const point019 =

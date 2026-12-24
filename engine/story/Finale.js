@@ -1,0 +1,744 @@
+/* ============================================================
+   ФИНАЛ — «ПОСЛЕДНИЙ НЕ СДАЁТСЯ»
+   ------------------------------------------------------------------
+   Пожиратель Звёзд, хранитель последней границы, теряет обычную форму и
+   не умирает: падает на колени, в груди мигает украденное Солнце, из
+   тела вырываются руки. Снаружи замок рвут щупальца. Искра Солнца даёт
+   рыцарю крылья, и бой уходит в небо.
+
+   Порядок: зал → замок снаружи → бой (SkyBattle) → рассвет → кузница.
+   ESC пропускает сцены, но не сам бой.
+   ============================================================ */
+;(function finale024(){
+
+    "use strict";
+
+    const T = window.ArtsBackTheatre;
+    const F = window.ArtsBackFallenCastle;
+    const Sky = window.ArtsBackSkyBattle;
+    const Col = window.ArtsBackColossus;
+    const Wings = window.ArtsBackWings;
+    const mood = window.ArtsBackKnightMood;
+
+    if(!T || !F || !Sky || !Col || !Wings || !mood){
+        console.warn("[FINALE 0.24] финал недоступен, босс погибнет как обычно");
+        return;
+    }
+
+    const LAST = 4;
+    const {px, glow, soft, clamp, layer} = T;
+    const {disc, tentacle, sky, clouds} = F;
+    const wait = T.wait, tween = T.tween;
+    const TAU = Math.PI * 2;
+    const mix = (a, b, k) => a + (b - a) * k;
+    const fx = (...a) => { try{ sound(...a); }catch(error){} };
+
+    let boss = null;            /* враг, с которого всё началось */
+    let S = null;
+
+    T.boom = () => {
+        fx(74, .55, "sawtooth", .05, 28);
+        fx(190, .2, "square", .02, 60);
+    };
+
+    function bars(q, k){
+        const h = Math.round(24 * k);
+
+        px(q, 0, 0, VW, h, "#05040a");
+        px(q, 0, VH - h, VW, h, "#05040a");
+    }
+
+    function cover(q, k, col){
+        if(k <= 0)return;
+
+        q.globalAlpha = Math.min(1, k);
+        px(q, 0, 0, VW, VH, col);
+        q.globalAlpha = 1;
+    }
+
+    /* удар сердца: частота растёт вместе с тревогой */
+    function pulse(dt){
+        S.heart += dt * S.pace;
+
+        if(S.heart >= 1){
+            S.heart -= 1;
+            S.thump = 1;
+            fx(62, .16, "sine", .12, 40);
+            S.second = .16;
+        }
+
+        if(S.second > 0){
+            S.second -= dt;
+            if(S.second <= 0)fx(54, .14, "sine", .09, 34);
+        }
+
+        S.thump = Math.max(0, S.thump - dt * 2.6);
+    }
+
+    /* ============================================================
+       1. ЗАЛ
+       ============================================================ */
+
+    let copy = null;
+
+    function hall(){
+        S = {t:0, zoom:0, shake:0, white:.9, black:0, bars:0, heart:0, pace:0, thump:0, second:0, dark:0};
+
+        const e = boss;
+
+        function* script(){
+            /* обычный бой окончен… */
+            fx(90, .9, "sawtooth", .07, 32);
+            yield tween(.5, k => { S.white = .9 * (1 - k); S.bars = soft(k); });
+            yield wait(.35);
+            e.finale024 = "kneel";
+            yield tween(1.25, k => { S.zoom = soft(k); });
+            S.shake = 1;
+            fx(58, .5, "square", .07, 30);
+            yield wait(1.1);
+
+            /* …но сердце ещё бьётся */
+            S.pace = .8;
+            yield tween(1.8, k => { S.dark = soft(k); S.pace = .8 + k * .5; });
+            yield T.say("ПОЖИРАТЕЛЬ ЗВЁЗД", "Ты думаешь… это конец, маленький рыцарь?", {pitch:52, speed:22});
+            S.pace = 1.7;
+            yield T.say("ПОЖИРАТЕЛЬ ЗВЁЗД", "Ты разбил лишь скорлупу. Солнце вашего королевства… всё ещё бьётся ВО МНЕ!", {pitch:46, speed:26});
+            S.pace = 3.4;
+            yield tween(1, k => { S.shake = Math.max(S.shake, k * .6); S.pace = 3.4 + k * 3; });
+
+            /* руки */
+            e.finale024 = "burst";
+            S.white = .7;
+            S.shake = 2.2;
+            mood.awe();
+            fx(48, 1.8, "sawtooth", .12, 22);
+            fx(1600, .6, "square", .035, 90);
+            yield wait(.25);
+            for(let i = 0; i < 4; i++){
+                S.shake = 1.8;
+                fx(150 - i * 18, .22, "square", .05, 40);
+                yield wait(.17);
+            }
+            yield wait(.45);
+            yield tween(.55, k => { S.white = k * k; S.shake = 2; });
+        }
+
+        T.battle = true;
+        T.start({
+            skippable:true, script,
+            update(dt){
+                S.t += dt;
+                S.shake = Math.max(0, S.shake - dt * 2.4);
+                if(S.white > 0 && !S.keep)S.white = Math.max(0, S.white - dt * .7);
+                if(S.pace)pulse(dt);
+
+                try{
+                    mood.tick(dt);
+                    player.angle = Math.atan2(e.y - player.y, e.x - player.x);
+                }catch(error){}
+            },
+            draw(q){
+                const w = VW, h = VH;
+
+                q.save();
+                drawWorld();
+                q.restore();
+                q.setTransform(1, 0, 0, 1, 0, 0);
+                q.globalAlpha = 1;
+                q.globalCompositeOperation = "source-over";
+
+                /* тьма сгущается, светится только сердце */
+                const at = project(e.x, e.y, 0);
+
+                if(S.dark > 0){
+                    q.globalAlpha = S.dark * .52;
+                    px(q, 0, 0, w, h, "#0a0318");
+                    q.globalAlpha = 1;
+                    /* вырвавшиеся руки должны читаться: свет сердца уступает силуэту */
+                    const lit = e.finale024 === "burst" ? .42 : 1;
+
+                    glow(q, at.x + 4, at.y - 40, 60 + S.thump * 70, "#ff9a3c", S.dark * (.35 + S.thump * .6) * lit);
+                    glow(q, at.x + 4, at.y - 40, 26 + S.thump * 30, "#fff0b0", S.dark * S.thump * .8 * lit);
+                }
+
+                if(!copy || copy.canvas.width !== w || copy.canvas.height !== h)copy = layer(w, h);
+
+                copy.drawImage(canvas, 0, 0);
+
+                const z = 1 + S.zoom, vw = w / z, vh = h / z;
+                const cx = clamp(mix(w / 2, at.x, S.zoom) - vw / 2, 0, w - vw), cy = clamp(mix(h / 2, at.y - 34, S.zoom) - vh / 2, 0, h - vh);
+                const sx = Math.round(Math.sin(S.t * 71) * S.shake * 4), sy = Math.round(Math.sin(S.t * 57) * S.shake * 3);
+
+                q.imageSmoothingEnabled = false;
+                q.drawImage(copy.canvas, cx, cy, vw, vh, sx, sy, w, h);
+                bars(q, S.bars);
+                cover(q, S.white, "#fff6ff");
+            },
+            end:castle
+        });
+    }
+
+    /* ============================================================
+       2. ЗАМОК СНАРУЖИ
+       ============================================================ */
+
+    function castle(){
+        const hero = new mood.Puppet(VW / 2, 0, {sword:blade()});
+        const art = new F.Castle();
+        const col = new Col.Colossus(VW, VH);
+
+        hero.aloft = true;
+        S = {
+            t:0, cam:0, white:1, bars:1, shake:0, black:0, art, col, hero,
+            rise:0, fly:null, wings:0, flap:0, mote:null, near:0, up:0, birds:[], auto:true
+        };
+
+        for(let i = 0; i < 14; i++)S.birds.push({x:VW / 2 + (Math.random() - .5) * 200, y:70 + Math.random() * 70, s:Math.random() < .5 ? -1 : 1, v:34 + Math.random() * 30, p:Math.random() * 6});
+
+        function* script(){
+            yield tween(.9, k => { S.white = 1 - soft(k); });
+            yield wait(.5);
+
+            /* рыцаря выбрасывает взрывом */
+            yield T.until(() => art.t > 7.7);
+            S.fly = {x:VW / 2 + 6, y:VH - 210, vx:-26, vy:-150, r:0, vr:-9};
+            hero.act("flail").eyes("shock", "");
+            fx(620, .6, "square", .02, 1300);
+            yield T.until(() => art.t > 11.4);
+
+            /* искра Солнца догоняет падающего */
+            S.mote = {x:VW / 2, y:col.y + 88, t:0};
+            fx(700, 1, "sine", .04, 1500);
+            yield tween(.55, k => { S.near = soft(k); });
+            yield tween(.95, k => {
+                S.mote.k = soft(k);
+            });
+            S.mote = null;
+            S.white = 1;
+            fx(260, 1.2, "sine", .1, 1760);
+            fx(80, .6, "sawtooth", .04, 30);
+            S.fly.lift = true;
+            hero.act("").eyes("wide", "");
+            yield tween(.6, k => { S.wings = soft(k); });
+            yield wait(.35);
+            hero.eyes("stars");
+            fx(880, .5, "triangle", .03, 1320);
+            yield wait(1.25);
+            hero.eyes("");
+            hero.act("triumph", {restart:true});
+            yield wait(.8);
+            hero.act("");
+            yield tween(.45, k => { S.near = 1 - soft(k); });
+
+            /* вверх, сквозь облака */
+            S.up = .001;
+            fx(300, 1.6, "sawtooth", .03, 1200);
+            yield wait(1.1);
+            yield tween(.45, k => { S.white = soft(k); });
+        }
+
+        T.start({
+            skippable:true, script,
+            update(dt){
+                const slow = S.near > .1 ? 1 - S.near * .82 : 1, d = dt * slow;
+
+                S.t += dt;
+                S.white = S.white > 0 && S.t > 1.2 ? Math.max(0, S.white - dt * 1.3) : S.white;
+                art.power = clamp((art.t - .7) / 2.4, 0, 1);
+
+                for(const o of art.towers)if(art.t > o.fall)art.snap(o);
+
+                const was = art.split;
+
+                art.split = soft((art.t - 8.6) / 2.2);
+                art.beam = soft((art.t - 8.2) / 1.2) * (1 - S.near * .5);
+                if(was === 0 && art.split > 0){
+                    art.shake = 1.6;
+                    fx(44, 2.6, "sawtooth", .12, 20);
+                }
+
+                if(art.split > 0 && art.split < 1)art.shake = Math.max(art.shake, .8);
+
+                art.update(d);
+                S.rise = soft((art.t - 8.6) / 2.6);
+                col.y = mix(VH + 60, 92, S.rise);
+                col.jaw = S.rise > .96 ? Math.min(1, col.jaw + d * 3) * (art.t < 12.4 ? 1 : .4) : 0;
+                if(S.rise > .96 && !S.roar){
+                    S.roar = true;
+                    art.shake = 2;
+                    fx(130, 1.6, "sawtooth", .1, 36);
+                }
+
+                col.hands.forEach(o => {
+                    o.pose = S.rise < .9 ? "grab" : "claw";
+                    o.x = VW / 2 + o.side * mix(66, VW * .37, S.rise);
+                    o.y = mix(VH - 96, VH - 124, S.rise);
+                });
+                col.beat = Math.pow(Math.max(0, Math.sin(S.t * 4)), 8);
+                col.update(d);
+
+                /* толчки перед разрывом */
+                if(art.t < 1.7 && Math.random() < dt * 5)art.shake = Math.max(art.shake, .25);
+
+                for(const b of S.birds){
+                    b.p += dt * 14;
+                    if(art.t > .6){
+                        b.x += b.s * b.v * dt;
+                        b.y -= b.v * .6 * dt;
+                    }
+                }
+
+                const f = S.fly;
+
+                if(f){
+                    if(!f.lift){
+                        f.vy += 96 * d;
+                        f.x += f.vx * d;
+                        f.y += f.vy * d;
+                        f.r += f.vr * d;
+                        f.vr *= 1 - d * .4;
+                        f.y = Math.min(f.y, VH - 92);
+                    }else{
+                        f.r += -f.r * Math.min(1, dt * 9);
+                        if(S.up)S.up += dt;
+                        f.y -= S.up ? S.up * S.up * 260 * dt : -Math.sin(S.t * 3) * 5 * dt;
+                    }
+
+                    if(S.mote && S.mote.k !== undefined){
+                        S.mote.x = mix(VW / 2, f.x, S.mote.k);
+                        S.mote.y = mix(col.y + 88, f.y - 12, S.mote.k) - Math.sin(S.mote.k * Math.PI) * 34;
+                    }
+                }
+
+                S.flap += dt * (S.up ? 15 : 7);
+                hero.update(dt);
+            },
+            draw(q){
+                const w = VW, h = VH, G = h - 36;
+
+                if(!copy || copy.canvas.width !== w || copy.canvas.height !== h)copy = layer(w, h);
+
+                const s = copy, t = S.t;
+
+                s.setTransform(1, 0, 0, 1, 0, 0);
+                s.globalAlpha = 1;
+                s.drawImage(sky("void", w, h), 0, 0);
+                glow(s, w / 2, G - 70, 190, "#8a3ae0", .25 + art.power * .3);
+                clouds(s, t * 7, h - 104, w, ["#3a1f5c", "#2a1648", "#4a2a6c"], 3, 110);
+
+                for(const b of S.birds){
+                    const v = Math.sin(b.p) > 0 ? 1 : -1;
+
+                    px(s, b.x, b.y, 1, 1, "#0c0618");
+                    px(s, b.x - 2, b.y - v, 2, 1, "#0c0618");
+                    px(s, b.x + 1, b.y - v, 2, 1, "#0c0618");
+                }
+
+                art.draw(s, w / 2, G, w, h, S.rise > 0 ? g => col.draw(g, glow) : null);
+
+                const f = S.fly;
+
+                if(f){
+                    if(S.wings > 0){
+                        glow(s, f.x, f.y - 14, 60 * S.wings, "#ffb84a", .6);
+                        Wings.draw(s, "sun", f.x, f.y - 15, {open:S.wings, flap:S.flap});
+                    }
+
+                    s.save();
+                    s.translate(Math.round(f.x), Math.round(f.y - 12));
+                    s.rotate(f.r);
+                    hero.draw(s, 0, 12);
+                    s.restore();
+                }
+
+                if(S.mote){
+                    glow(s, S.mote.x, S.mote.y, 26, "#ffb84a", .9);
+                    disc(s, S.mote.x, S.mote.y, 3, "#ffd45a");
+                    disc(s, S.mote.x, S.mote.y, 1, "#ffffff");
+                }
+
+                /* наезд на рыцаря в тот самый миг */
+                const z = 1 + S.near * 2, vw = w / z, vh = h / z;
+                const cx = f ? clamp(mix(w / 2, f.x, S.near) - vw / 2, 0, w - vw) : 0, cy = f ? clamp(mix(h / 2, f.y - 18, S.near) - vh / 2, 0, h - vh) : 0;
+
+                q.imageSmoothingEnabled = false;
+                q.drawImage(s.canvas, cx, cy, vw, vh, 0, 0, w, h);
+
+                if(S.up){
+                    for(let i = 0; i < 34; i++){
+                        const X = (i * 97.3) % w, Y = ((i * 53 + S.t * (420 + i % 5 * 90)) % (h + 80)) - 60;
+
+                        q.globalAlpha = Math.min(1, S.up) * .5;
+                        px(q, X, Y, 1, 40, "#d8b0ff");
+                    }
+
+                    q.globalAlpha = 1;
+                }
+
+                bars(q, S.bars);
+                cover(q, S.white, "#fff6e0");
+            },
+            end:battle
+        });
+    }
+
+    /* ============================================================
+       3. БОЙ
+       ============================================================ */
+
+    function blade(){
+        try{
+            return Number(state011().sword) || 0;
+        }catch(error){
+            return 0;
+        }
+    }
+
+    function battle(){
+        T.battle = true;
+
+        const b = Sky.create({
+            max:boss ? boss.max : 1000,
+            hearts:Math.max(3, Math.min(20, Math.round(player.max || 6))),
+            sword:blade(),
+            quit(){
+                /* босс остаётся на последнем издыхании: вернуться можно сразу к финалу */
+                next = leave;
+                T.stop(false);
+            }
+        });
+        let next = dawn;
+
+        T.start({
+            skippable:false,
+            script:function*(){ yield T.until(() => b.done); },
+            update:Sky.update,
+            draw:Sky.draw,
+            key:Sky.key,
+            blur(){ if(b.over !== "last")b.pause = true; },
+            end(){
+                T.battle = false;
+                next();
+            }
+        });
+    }
+
+    /* ============================================================
+       4. РАССВЕТ
+       ============================================================ */
+
+    function dawn(){
+        const hero = new mood.Puppet(VW / 2 + 60, 40, {sword:blade()});
+
+        hero.aloft = true;
+        Sky.end();
+        S = {t:0, white:1, black:0, wings:1, flap:0, title:0, shard:0, hero, bars:1, dust:[], near:0};
+
+        const G = VH - 46;
+
+        function* script(){
+            yield tween(1.2, k => { S.white = 1 - soft(k); });
+
+            /* плавно опускается на руины */
+            yield tween(2.6, k => {
+                hero.x = mix(VW / 2 + 60, VW * .5, soft(k));
+                hero.y = mix(40, G, soft(k));
+            });
+            fx(130, .12, "triangle", .02, 80);
+            hero.aloft = false;
+            hero.face = 1;
+            hero.angle = .12;
+            yield tween(.7, k => { S.wings = 1 - soft(k); S.near = soft(k); });
+            hero.eyes("wide");
+            S.shard = .001;
+            fx(660, 1, "sine", .04, 1320);
+            yield tween(1.5, k => { S.shard = k; });
+            hero.act("reach");
+            yield wait(.4);
+            hero.eyes("stars");
+            fx(1040, .5, "triangle", .04, 2080);
+            yield wait(1.1);
+            hero.act("triumph", {restart:true});
+            yield tween(.5, k => { S.near = 1 - soft(k); });
+            S.title = .001;
+            fx(392, 1.4, "triangle", .05, 392);
+            fx(523, 1.4, "triangle", .04, 523);
+            fx(659, 1.6, "triangle", .04, 659);
+            yield wait(3.4);
+            yield tween(.8, k => { S.black = soft(k); });
+        }
+
+        T.start({
+            skippable:true, script,
+            update(dt){
+                S.t += dt;
+                S.flap += dt * 7;
+                if(S.title)S.title += dt;
+                hero.update(dt);
+                if(Math.random() < dt * 14)S.dust.push({x:Math.random() * VW, y:G + 20, v:8 + Math.random() * 16, t:0});
+                for(const d of S.dust)d.t += dt;
+                S.dust = S.dust.filter(d => d.t < 5);
+            },
+            draw(real){
+                const w = VW, h = VH, t = S.t;
+
+                if(!copy || copy.canvas.width !== w || copy.canvas.height !== h)copy = layer(w, h);
+
+                const q = copy;
+
+                q.drawImage(sky("dawn", w, h), 0, 0);
+
+                /* Солнце вернулось */
+                const sx = w * .66, sy = G - 92 - Math.min(26, t * 2.4), r = 34;
+
+                for(let i = 0; i < 18; i++){
+                    const a = i / 18 * TAU + t * .05;
+
+                    q.globalAlpha = .13;
+                    q.fillStyle = "#fff0b0";
+                    q.beginPath();
+                    q.moveTo(sx, sy);
+                    q.lineTo(sx + Math.cos(a - .07) * 420, sy + Math.sin(a - .07) * 420);
+                    q.lineTo(sx + Math.cos(a + .07) * 420, sy + Math.sin(a + .07) * 420);
+                    q.fill();
+                }
+
+                q.globalAlpha = 1;
+                glow(q, sx, sy, 170, "#ffc45a", .8);
+                disc(q, sx, sy, r + 3, "#ffc04a");
+                disc(q, sx, sy, r, "#ffe48a");
+                disc(q, sx - 5, sy - 6, r - 9, "#fffbe0");
+                clouds(q, t * 6, G - 58, w, ["#e88a80", "#c86a80", "#ffb48a"], 3, 120);
+
+                /* руины */
+                ruins(q, w, G);
+
+                for(let x = 0; x < w; x += 2){
+                    const v = Math.sin(x * .031) * 3 + Math.sin(x * .11) * 1.4;
+
+                    px(q, x, G - 1 + v * .3, 2, h - G + 6, "#3a2242");
+                    px(q, x, G - 1 + v * .3, 2, 2, "#ffb07a");
+                    if((x * 7919) % 11 < 4)px(q, x, G - 4 + v * .3 - (x * 31) % 3, 1, 4, "#9a4c62");
+                }
+
+                for(let i = 0; i < 46; i++)px(q, (i * 71.7) % w, G + 8 + (i * 37) % 36, 4 + i % 7, 2, i % 2 ? "#54304e" : "#643a56");
+
+                if(S.shard > 0 && !(hero.mood.eyes === "stars")){
+                    const x = hero.x + 15, y = mix(sy, hero.y - 13, soft(S.shard)), X = mix(sx, x, soft(S.shard));
+
+                    glow(q, X, y, 24, "#ffb84a", .9);
+                    disc(q, X, y, 3, "#ffd45a");
+                    disc(q, X, y, 1, "#ffffff");
+                }
+
+                if(S.wings > 0)Wings.draw(q, "sun", hero.x, hero.y - 15, {open:S.wings, flap:S.flap, alpha:S.wings});
+
+                hero.draw(q);
+
+                for(const d of S.dust){
+                    q.globalAlpha = Math.sin(d.t / 5 * Math.PI) * .9;
+                    px(q, d.x + Math.sin(d.t * 2 + d.x) * 6, d.y - d.t * d.v, 2, 2, "#ffe9a0");
+                }
+
+                q.globalAlpha = 1;
+
+                const z = 1 + S.near * 1.5, vw = w / z, vh = h / z;
+
+                real.imageSmoothingEnabled = false;
+                real.drawImage(copy.canvas, clamp(mix(w / 2, hero.x + 6, S.near) - vw / 2, 0, w - vw), clamp(mix(h / 2, hero.y - 26, S.near) - vh / 2, 0, h - vh), vw, vh, 0, 0, w, h);
+
+                if(S.title){
+                    const k = soft(S.title / .9), q = real;
+
+                    q.globalAlpha = k;
+                    Sky.text(q, "СОЛНЦЕ ВЕРНУЛОСЬ", w / 2, 60 - (1 - k) * 8, 27, "#fff3c8", "center", "Georgia,serif");
+                    px(q, w / 2 - 110 * k, 79, 220 * k, 1, "#ffe08a");
+                    q.globalAlpha = 1;
+                }
+
+                bars(real, S.bars);
+                cover(real, S.white, "#fff6e0");
+                cover(real, S.black, "#05060f");
+            },
+            end:home
+        });
+    }
+
+    let wreck = null;
+
+    /* то, что осталось от замка, и рёбра Колосса, торчащие из холма */
+    function ruins(q, w, G){
+        if(!wreck || wreck.width !== w){
+            const g = layer(w, 170), art = new F.Castle();
+
+            for(const o of art.towers){
+                o.crack = Math.max(.45, 1 - 26 / o.h - Math.abs(Math.sin(o.x)) * .2);
+                o.state = 2;
+                o.tip.y = 900;
+                o.lean = o.side * .04;
+            }
+
+            for(const o of art.towers)art.tower(g, o, w * .24, 168);
+
+            /* закатный силуэт */
+            g.globalCompositeOperation = "source-atop";
+            g.globalAlpha = .6;
+            px(g, 0, 0, w, 170, "#6a2f5a");
+            g.globalAlpha = 1;
+            wreck = g.canvas;
+        }
+
+        q.drawImage(wreck, 0, G - 166);
+
+        const rib = Col.build().rib;
+
+        for(let i = 0; i < 4; i++){
+            q.save();
+            q.translate(Math.round(w * .78 + i * 24), G + 8);
+            q.scale(i % 2 ? .8 : 1, 1);
+            q.rotate(-1.5 + i * .12);
+            q.drawImage(rib[i % 3].img, -rib[i % 3].ox, -rib[i % 3].oy);
+            q.restore();
+        }
+    }
+
+    /* ============================================================
+       5. ВОЗВРАЩЕНИЕ
+       ============================================================ */
+
+    function home(){
+        S = null;
+
+        const story = window.ArtsBackStory;
+
+        if(story && story.epilogue)story.epilogue(finish);
+        else finish();
+    }
+
+    /* теперь босс побеждён по всем правилам игры: награда, печать, запись */
+    function finish(){
+        const e = boss;
+
+        S = null;
+        boss = null;
+        Sky.end();
+        T.battle = false;
+        mode = "play";
+        panel = "";
+
+        if(e){
+            e.finale024 = "";
+            e.done024 = true;
+            e.hp = 0;
+
+            try{
+                killBefore(e);
+                window.ArtsBackBossStage?.forgetFallen?.();
+                window.ArtsBackMythic?.hush();
+            }catch(error){
+                console.error("[FINALE 0.24]", error);
+                e.dead = true;
+            }
+
+            enemies = enemies.filter(v => !v.dead);
+            player.hp = player.max;
+
+            try{
+                completeRoom08();
+                notices = [];
+            }catch(error){
+                console.error("[FINALE 0.24]", error);
+            }
+        }
+
+        try{
+            areaTitle07 = null;
+        }catch(error){}
+
+        /* плашка трофея легла бы на заголовок итогов цикла */
+        document.querySelectorAll(".noticeDiv011").forEach(node => node.remove());
+
+        try{
+            ending07();
+        }catch(error){
+            console.error("[FINALE 0.24]", error);
+            resume();
+        }
+    }
+
+    function leave(){
+        const e = boss;
+
+        boss = null;
+        S = null;
+        Sky.end();
+        mode = "play";
+        panel = "";
+
+        if(e){
+            e.finale024 = "";
+            e.hp = 1;
+            e.dead = false;
+        }
+
+        window.returnHome07();
+    }
+
+    /* ---------- вход ---------- */
+
+    const killBefore = kill;
+
+    function last(e){
+        try{
+            return Boolean(
+                e && e.type === "boss" && !e.dead && !e.done024 &&
+                region07 === LAST && castleMode08() && hall08 === bossHall08() &&
+                runType === "normal" && !training && !home07 && mode === "play"
+            );
+        }catch(error){
+            return false;
+        }
+    }
+
+    function begin(e){
+        boss = e;
+        Object.assign(e, {hp:1, warn:0, weak:0, hit:0, vx:0, vy:0, freeze:0, burn:0, poison:0, resistant:-1, gravity06:0, spiral06:0});
+        window.ArtsBackMythic?.clear();
+        shots = [];
+        bossHazards06 = [];
+        player.inv = 1;
+        player.dash = 0;
+        player.swing = 0;
+        try{
+            effects = [];
+        }catch(error){}
+        hall();
+    }
+
+    kill = function(e){
+        if(boss && e === boss && T.active)return undefined;
+
+        if(last(e)){
+            begin(e);
+            return undefined;
+        }
+
+        return killBefore.apply(this, arguments);
+    };
+
+    window.ArtsBackFinale = {
+        version:"0.24",
+        /* для проверки: любая часть отдельно */
+        begin(){
+            const e = enemies.find(v => v.type === "boss" && !v.dead);
+
+            if(e)begin(e);
+
+            return Boolean(e);
+        },
+        castle, battle, dawn, home,
+        get state(){ return S; }
+    };
+
+    console.info("[FINALE 0.24] финал готов");
+})();

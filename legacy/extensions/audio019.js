@@ -253,11 +253,11 @@
     function sync019(){
         if(!audio019.started)return;
 
-        const playing = gameMode019() === "play";
+        const playing = gameMode019() === "play" || Boolean(window.ArtsBackTheatre?.battle);
 
         setTrack019(playing ? "battle" : "menu");
 
-        audio019.ducked = playing && gamePanel019() !== "";
+        audio019.ducked = playing && gamePanel019() !== "" && !window.ArtsBackTheatre?.battle;
 
         tickMusic019();
     }

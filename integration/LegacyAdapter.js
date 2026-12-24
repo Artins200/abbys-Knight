@@ -116,6 +116,9 @@
                         : 1
                 );
 
+        /* 0.24: характер рыцаря (engine/animation/KnightMood.js) */
+        const mood = window.ArtsBackKnightMood?.current || null;
+
         return {
 
             x: point.x,
@@ -129,7 +132,9 @@
 
             angle: player.angle || 0,
 
-            facing,
+            facing: mood?.face || facing,
+
+            mood,
 
             swing: player.swing || 0,
 
@@ -137,7 +142,7 @@
             vy: player.vy || 0,
             vx: player.vx || 0,
 
-            inv: player.inv || 0,
+            inv: window.ArtsBackMythic?.active ? 0 : player.inv || 0,
 
             sword: swordID,
 
