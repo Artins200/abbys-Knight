@@ -1754,7 +1754,7 @@
         T.battle = true;
         T.music = "final";
         T.start({
-            skippable:true,
+            skippable:false,
             script:function*(){ yield T.until(() => D.done); },
             update, draw,
             end(){

@@ -453,31 +453,63 @@ function recalcMaximum011(){
 
     const s=state011();
 
-    const wanted=
+    /*
+       Максимум = база похода + bonus снаряжения.
+       Раньше мы прибавляли разницу к player.max каждый раз:
+       после загрузки/проверочного захода это давало лишние сердца.
+       maxBonusApplied показывает, какой бонус уже входит в player.max.
+    */
+
+    const savedBonus=Number(s.maximumBonus)||0;
+    const oldBonus=Number.isFinite(player.maxBonusApplied)?
+        player.maxBonusApplied:savedBonus;
+    let base=Number(player.maxBase);
+
+    if(!Number.isFinite(base)){
+
+        /* Миграция старых сохранений: текущий максимум уже включает bonus. */
+
+        base=(Number(player.max)||6)-oldBonus;
+
+    }else if(Number.isFinite(player.max) && player.max!==base+oldBonus){
+
+        /* Сердца, полученные предметами/прокачкой между пересчётами,
+           относятся к базе, а не теряются и не прибавляются дважды. */
+
+        base+=Number(player.max)-(base+oldBonus);
+    }
+
+    base=Math.max(1,Math.round(base));
+
+    const gear=Math.max(
+
+        0,
+
+        Math.min(5,Math.floor(Number(s.gear[1])||0))
+    );
+
+    const wanted=Math.min(
+
+        4,
 
         Number(has011(7))+
 
         Number(has011(28))+
 
-        Math.floor(s.gear[1]/2);
-
-    const difference=wanted-(s.maximumBonus||0);
-
-    if(!difference)return;
-
-    player.max=Math.max(
-
-        1,
-
-        player.max+difference
+        Math.floor(gear/2)
     );
 
-    /*
-       Экипировка не лечит бесплатно
-       при повторном снятии и надевании.
-    */
+    const next=Math.max(1,base+wanted);
+    const old=Number(player.max)||next;
 
-    player.hp=Math.min(player.hp,player.max);
+    player.maxBase=base;
+    player.maxBonusApplied=wanted;
+    player.max=next;
+
+    /* Экипировка не лечит бесплатно при повторном снятии и надевании. */
+
+    if(player.hp>old)player.hp=next;
+    else player.hp=Math.min(player.hp,next);
 
     s.maximumBonus=wanted;
 }

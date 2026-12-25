@@ -18,6 +18,7 @@
     const F = window.ArtsBackFallenCastle;
     const Sky = window.ArtsBackSkyBattle;
     const Duel = window.ArtsBackDuel;
+    const FinalBattle = window.ArtsBackFinalBattle;
     const Bye = window.ArtsBackFarewell;
     const Skel = window.ArtsBackBones;
     const Col = window.ArtsBackColossus;
@@ -129,7 +130,7 @@
 
         T.battle = true;
         T.start({
-            skippable:true, script,
+            skippable:false, script,
             update(dt){
                 S.t += dt;
                 S.shake = Math.max(0, S.shake - dt * 2.4);
@@ -186,9 +187,13 @@
         const hero = new mood.Puppet(VW / 2, 0, {sword:blade()});
         const art = new F.Castle();
         const col = new Col.Colossus(VW, VH);
-        const mate = Bye && Skel && Bye.due() ? new Skel.Bones().act("fall") : null;
+        const hasMate = Bye && Skel && Bye.due();
+        const mate = hasMate ? new Skel.Bones().act("fall") : null;
 
-        if(Bye && !mate)Bye.lost = false;
+        if(Bye){
+            Bye.obtained = Boolean(hasMate);
+            if(!mate)Bye.lost = false;
+        }
         hero.aloft = true;
         S = {
             t:0, cam:0, white:1, bars:1, shake:0, black:0, art, col, hero,
@@ -261,7 +266,7 @@
         }
 
         T.start({
-            skippable:true, script,
+            skippable:false, script,
             update(dt){
                 const slow = S.near > .1 ? 1 - S.near * .82 : 1, d = dt * slow;
 
@@ -443,9 +448,7 @@
             hearts:Math.max(3, Math.min(20, Math.round(player.max || 6))),
             sword:blade(),
             quit(){
-                /* босс остаётся на последнем издыхании: вернуться можно сразу к финалу */
-                next = leave;
-                T.stop(false);
+                /* Финальный бой и концовка не пропускаются выходом в меню. */
             }
         });
         let next = duel;
@@ -455,7 +458,10 @@
             script:function*(){ yield T.until(() => b.done); },
             update:Sky.update,
             draw:Sky.draw,
-            key:Sky.key,
+            key(code, down, repeat){
+                if(code === "KeyM" && down)return true;
+                return Sky.key(code, down, repeat);
+            },
             blur(){ if(b.over !== "last")b.pause = true; },
             end(){
                 T.battle = false;
@@ -471,7 +477,8 @@
     function duel(){
         Sky.end();
 
-        if(Duel)Duel.begin(road, {sword:blade(), ruins});
+        if(FinalBattle)FinalBattle.begin(road, {sword:blade(), ruins});
+        else if(Duel)Duel.begin(road, {sword:blade(), ruins});
         else road();
     }
 
@@ -536,7 +543,7 @@
 
         T.music = "final";
         T.start({
-            skippable:true, script,
+            skippable:false, script,
             update(dt){
                 S.t += dt;
                 if(S.title)S.title += dt;
@@ -678,6 +685,7 @@
 
         S = null;
         boss = null;
+        if(Bye)Bye.obtained = false;
         Sky.end();
         T.battle = false;
         mode = "play";
@@ -735,6 +743,7 @@
 
         boss = null;
         S = null;
+        if(Bye)Bye.obtained = false;
         Sky.end();
         mode = "play";
         panel = "";
@@ -765,6 +774,7 @@
     }
 
     function begin(e){
+        if(Bye)Bye.obtained = Bye.due();
         boss = e;
         Object.assign(e, {hp:1, warn:0, weak:0, hit:0, vx:0, vy:0, freeze:0, burn:0, poison:0, resistant:-1, gravity06:0, spiral06:0});
         window.ArtsBackMythic?.clear();

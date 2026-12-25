@@ -450,6 +450,9 @@
     }
 
     function begin(next, o){
+        /* Запоминаем получение до forget(): финальный cameo не должен
+           зависеть от того, что реликвия уже отдана прощанию. */
+        window.ArtsBackFarewell.obtained = held.includes(EGG);
         const w = VW, h = VH, knight = new mood.Puppet(0, 0, {sword:o && o.sword || 0, hp:3, max:6}), body = new Skel.Bones();
 
         knight.aloft = true;
@@ -724,7 +727,7 @@
 
         T.music = "quiet";
         T.start({
-            skippable:true, script,
+            skippable:false, script,
             update(real){
                 const dt = real * S.slow;
 
@@ -836,6 +839,7 @@
         version:"0.28",
         begin,
         lost:false,
+        obtained:false,
         /* есть ли с кем прощаться */
         due(){ try{ return held.includes(EGG); }catch(error){ return false; } },
         get state(){ return S; }

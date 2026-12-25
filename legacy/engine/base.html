@@ -3724,6 +3724,8 @@ function resetPlayer(){
         vy:0,
         hp:6,
         max:6,
+        maxBase:6,
+        maxBonusApplied:0,
         angle:0,
         speed:125,
         walk:0,
@@ -7098,7 +7100,9 @@ function start(type="normal",customSeed=null){
         learned=Array.from({length:30},(_,i)=>i);
     }
 
-    player.max=6+Math.floor(stat(3)/4);
+    player.maxBase=6+Math.floor(stat(3)/4);
+    player.maxBonusApplied=0;
+    player.max=player.maxBase;
     player.hp=player.max;
 
     createRoom(training?"training":"battle");
@@ -15573,6 +15577,8 @@ lastHitTime:player.lastHitTime,
 lastHitUsed:player.lastHitUsed,
             hp:player.hp,
             max:player.max,
+            maxBase:player.maxBase,
+            maxBonusApplied:player.maxBonusApplied,
             level:player.level,
             xp:player.xp,
             rage:player.rage,
@@ -19269,7 +19275,9 @@ function initialize07(type="normal",customSeed=null,continued=null){
         learned=Array.from({length:30},(_,i)=>i);
     }
 
-    player.max=6+Math.floor(stat(3)/4);
+    player.maxBase=6+Math.floor(stat(3)/4);
+    player.maxBonusApplied=0;
+    player.max=player.maxBase;
     player.hp=player.max;
     player.facing=1;
 
@@ -19282,6 +19290,7 @@ function initialize07(type="normal",customSeed=null,continued=null){
 
     if(continued){
         let d=continued;
+        const savedPlayer=d.player||{};
 
         picked07=d.picked||{};
         defeated07=d.defeated||{};
@@ -19308,7 +19317,23 @@ function initialize07(type="normal",customSeed=null,continued=null){
         gameTime=d.gameTime||0;
         totalTime07=d.totalTime||0;
 
-        Object.assign(player,d.player||{});
+        Object.assign(player,savedPlayer);
+
+        /* 0.29: старые сохранения не содержат отдельной базы maximum.
+           Смотрим именно на savedPlayer: до Object.assign база уже создана
+           из статистики, поэтому проверка player.maxBase не сработала бы.
+           Иначе saved bonus попадал в базу и прибавлялся повторно. */
+        const savedMaximumBonus=Number(picked07.__divinity011?.maximumBonus)||0;
+        const hasSavedMaximumBase=Number.isFinite(savedPlayer.maxBase);
+        const hasSavedMaximumBonus=Number.isFinite(savedPlayer.maxBonusApplied);
+
+        if(!hasSavedMaximumBase){
+            const savedMaximum=Number(savedPlayer.max);
+            const oldBonus=hasSavedMaximumBonus?Number(savedPlayer.maxBonusApplied):savedMaximumBonus;
+            player.maxBase=Math.max(1,(Number.isFinite(savedMaximum)?savedMaximum:Number(player.max)||6)-oldBonus);
+        }
+
+        if(!hasSavedMaximumBonus)player.maxBonusApplied=savedMaximumBonus;
 
         if(player.hp<=0){
             player.hp=player.max;

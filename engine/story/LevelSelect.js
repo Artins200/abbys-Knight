@@ -22,7 +22,7 @@ const LANDS = [
 const FINALE = [
     ["castle", "Гибель замка", "сцена: крылья и прощание со спутником"],
     ["battle", "Бой на крыльях", "истинный облик Пожирателя"],
-    ["duel", "Последняя схватка", "сцена на минуту, без слов"],
+    ["duel", "Последняя схватка", "интерактивная катсцена ~3 минуты"],
     ["home", "Возвращение", "кузнец, выбор и две концовки"]
 ];
 
@@ -78,6 +78,8 @@ const BEST = {
 };
 
 function equip(){
+    player.maxBase = BEST.hearts;
+    player.maxBonusApplied = 0;
     player.max = BEST.hearts;
     player.hp = player.max;
     player.rage = 100;
@@ -196,6 +198,16 @@ function open(){
         <button onclick="mainMenu()">← НАЗАД</button>
     `, "levels027");
 }
+
+/* Проверочный заход не должен оставить свои Stats/Sнаряжение в обычном походе.
+   Восстанавливаем снимок до любой нормальной, ежедневной или тренировочной загрузки. */
+const initializeBeforeLevels = initialize07;
+
+initialize07 = function(type, ...args){
+    if(type !== TYPE && keep)restore();
+
+    return initializeBeforeLevels.call(this, type, ...args);
+};
 
 const mainBefore = mainMenu;
 

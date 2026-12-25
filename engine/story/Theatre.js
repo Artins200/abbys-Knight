@@ -275,7 +275,11 @@
     function stop(skipped){
         const old = show;
 
-        if(!old)return;
+        if(!old)return false;
+
+        /* Наружный skip не может обойти непропускаемую финальную сцену.
+           stop(false) остаётся доступен для естественного завершения и ошибок. */
+        if(skipped && old.skippable === false)return false;
 
         show = null;
         line = null;
@@ -283,6 +287,8 @@
         document.body.classList.remove("story024");
 
         if(old.end)old.end(Boolean(skipped));
+
+        return true;
     }
 
     function drop(color, time){
@@ -351,7 +357,8 @@
             }catch(error){
                 /* сцена не должна запирать игру: при ошибке сразу заканчиваем */
                 console.error("[THEATRE 0.24]", error);
-                stop(true);
+                /* Ошибка — не команда игрока пропустить финал. */
+                stop(false);
                 return undefined;
             }
         }
