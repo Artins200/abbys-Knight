@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Песочница загрузки: содержимое не коммитим, скрипты портала — да
+upload/project/
+upload/archive/
+backups/

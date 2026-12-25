@@ -1,0 +1,244 @@
+
+======================================
+ARTSBACK ONE WORLD INSPECTOR
+======================================
+Node: v24.13.1
+[OK] package.json | 2 KB | 59 lines
+[OK] main.cjs | 11 KB | 510 lines
+[OK] preload015.cjs | 0 KB | 25 lines
+[OK] tools/build.cjs | 10 KB | 503 lines
+[OK] tools/doctor.cjs | 3 KB | 166 lines
+[OK] engine/debug/Runtime.js | 8 KB | 380 lines
+[OK] engine/graphics/LivingLiquid.js | 13 KB | 702 lines
+[OK] engine/graphics/NetworkBridge.js | 7 KB | 448 lines
+[OK] legacy/engine/base.html | 580 KB | 31953 lines
+[OK] legacy/extensions/desktop.js | 61 KB | 3784 lines
+[OK] legacy/extensions/divinity.js | 86 KB | 5538 lines
+[OK] legacy/extensions/arsenal.js | 84 KB | 5622 lines
+[OK] legacy/extensions/eternal.js | 71 KB | 3649 lines
+[OK] multiplayer/client/NetworkClient.js | 65 KB | 3610 lines
+[OK] server/server.cjs | 33 KB | 1808 lines
+[OK] config/modules.json | 0 KB | 14 lines
+[OK] config/network.json | 0 KB | 5 lines
+[OK] game/build.json | 0 KB | 16 lines
+[OK] game/index.html | 977 KB | 55806 lines
+
+======================================
+INSTALLED VERSION
+======================================
+Package: 0.15.0-alpha.1
+Electron: ^45.8.2
+WebSocket: ^8.23.4
+network014                   YES
+reunification0141            YES
+bridge0141                   YES
+networkCore015               NO
+soulbound015                 YES
+alternateAbilities015        NO
+serverAbilities015           YES
+serverCombat015              NO
+automaticHost015             YES
+utilityProcess               NO
+localRequireServer           YES
+preload                      YES
+separateNetworkCanvas        YES
+actualCampaignBridge         NO
+originalCastleEngine         YES
+livingLiquid                 YES
+
+======================================
+RENDERER SIGNATURES
+======================================
+L6496 function drawWorld()
+L11194 drawWorld=function()
+L14660 drawWorld=function()
+L18381 drawWorld=function()
+L21992 drawWorld=function()
+L27415 drawWorld=function()
+L5981 function drawPlayer()
+L9609 drawPlayer=function()
+L5879 function drawKnight(x,y,z=0,alpha=1)
+L9511 drawKnight=function(x,y,z=0,alpha=1)
+L18144 function drawHero07()
+L24497 drawHero07=function()
+L9441 function drawSword05(x,y,a,level)
+L3807 function generateGround()
+L8867 generateGround=function()
+L14402 generateGround=function()
+L8804 function drawFrontWall05()
+L6026 function drawEnemy(e)
+L9880 drawEnemy=function(e)
+L13899 drawEnemy=function(e)
+L6824 function drawHUD()
+L14592 drawHUD=function()
+L18490 drawHUD=function()
+L22259 drawHUD=function()
+L10103 function drawRegent05(e,x,y)
+L13602 drawRegent05=function(e,x,y)
+L7020 function mainMenu()
+L11609 mainMenu=function()
+L12568 mainMenu=function()
+L18845 mainMenu=function()
+L22820 mainMenu=function()
+L27441 mainMenu=function()
+L31781 mainMenu=function()
+
+======================================
+CAMPAIGN SIGNATURES
+======================================
+L18647 function initialize07(type="normal",customSeed=null,continued=null)
+L22502 initialize07=function( type="normal", customSeed=null, continued=null )
+L15600 function loadMap07(region,inside,position=null)
+L20737 loadMap07=function(region,inside,position=null)
+L27338 loadMap07=function( region,inside,position=null )
+L31717 loadMap07=function( region, inside, position=null )
+L20449 function enterHall08( id, from="bottom", position=null )
+L27360 enterHall08=function( id,from="bottom",position=null )
+L31692 enterHall08=function( id, from="bottom", position=null )
+L21803 function updateCastle08(dt)
+L16840 function updateHero07(dt)
+L23787 updateHero07=function(dt)
+L5341 function updateEnemies(dt)
+L13420 updateEnemies=function(dt)
+L17192 function updateMobs07(dt)
+L20297 function makeDoors08()
+L4041 function createRoom(type="battle")
+L14550 createRoom=function(type="battle")
+L19170 createRoom=function()
+L15304 function makeOutside07(r)
+L19550 makeOutside07=function(r)
+L4178 function resolveBody(a)
+L16644 resolveBody=function(a)
+L19481 resolveBody=function(a)
+L30776 resolveBody=function(body,...args)
+L16583 function physics07(a,dt,isPlayer=false)
+L19934 physics07=function(a,dt,isPlayer=false)
+L23554 physics07=function(a,dt,isPlayer=false)
+L19857 function roadCombat08()
+L14997 function persist07(show=false)
+L19396 function snapshot08()
+L21719 function completeRoom08()
+
+======================================
+COMBAT SIGNATURES
+======================================
+L5013 function sword()
+L16755 sword=function()
+L19519 sword=function()
+L24049 sword=function()
+L5064 function waveAttack()
+L16811 waveAttack=function()
+L19528 waveAttack=function()
+L24254 waveAttack=function()
+L5088 function dash()
+L16683 dash=function()
+L19537 dash=function()
+L5117 function jump()
+L5145 function land()
+L10765 land=function()
+L5168 function ultimate()
+L4615 function hit(e,value,kind=0,knock=0,a=0)
+L10710 hit=function(e,value,kind=0,knock=0,a=0)
+L24620 hit=function( e,value, kind=0, knock=0, a=0 )
+L4565 function hurt(amount,reason)
+L5000 function fireShot(x,y,a,speed,friendly,value,col,action=null)
+L3755 function damage()
+L4885 function triggerTechnique(type,target,step,kind)
+
+======================================
+NETWORK CLIENT
+======================================
+L5 function boot()
+L393 function open()
+L462 function connect(action)
+L428 function leave()
+L1166 function knight(p,x,y,t)
+boss: NOT FOUND
+L1110 function environment(t)
+L1716 function frame(now)
+originalFrame015: NOT FOUND
+drawHUD: NOT FOUND
+hud: NOT FOUND
+L375 function mainVisible()
+
+======================================
+NETWORK SERVER
+======================================
+L663 function updateRoom(room,dt)
+L418 function updatePlayer(room,p,dt)
+L539 function updateBoss(room,dt)
+L293 function damage(room,target,amount,attacker)
+L336 function attack(room,p)
+L763 function snapshot(room)
+L203 function join(socket,room)
+L255 function leave(socket)
+L163 function createRoom(socket,mode)
+L99 function player(id,name)
+L1275 function wave015(room, p)
+L1333 function jump015(room, p)
+castWave015: NOT FOUND
+castJump015: NOT FOUND
+
+======================================
+VERSION SYNCHRONIZATION
+======================================
+[OK] Build version connected to package.json
+[OK] Visible version synchronization
+
+======================================
+REBUILD
+======================================
+
+=======================================
+       ARTSBACK ENGINE REBORN
+         COMPATIBILITY BUILD
+=======================================
+
+Mode: NORMAL / 0.13
+[OK] Runtime diagnostics
+[OK] Event bus
+[OK] Legacy engine
+[OK] Desktop extension
+[OK] Divinity extension
+[OK] Arsenal extension
+[LINK] Original Render Bridge 0.14.1 / line 3640
+[OK] Original render bridge 0.14.1
+[LINK] Living Liquid 0.14 / line 4089
+[OK] Living Liquid Renderer 0.14
+[LINK] Eternal 0.13 / line 5615
+[OK] Eternal Abyss extension
+[LINK] Arsenal 0.12 / line 5531
+[LINK] Divinity 0.11 / line 3777
+[LINK] Desktop 0.10 / line 31870
+[OK] Network client 0.14
+[OK] Validated 5 inline scripts
+
+=======================================
+       STATIC BUILD SUCCESSFUL
+=======================================
+Version: 0.15.0-alpha.1
+Size: 981 KB
+Build: ba3160dbc4a15355
+
+
+
+======================================
+FINAL VALIDATION
+======================================
+abVersion0151             YES
+abNetwork014              YES
+artsBack013               YES
+castleEngine08            YES
+abLiquid014               YES
+Build metadata: 0.15.0-alpha.1
+Package version: 0.15.0-alpha.1
+
+======================================
+COMPLETED
+======================================
+Backup: backups/oneworld-version-1797792972186
+Save files: NOT MODIFIED
+Server gameplay: NOT MODIFIED
+Client gameplay: NOT MODIFIED
+
+Run: npm run dev
