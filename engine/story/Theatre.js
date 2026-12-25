@@ -279,7 +279,19 @@
 
         /* Наружный skip не может обойти непропускаемую финальную сцену.
            stop(false) остаётся доступен для естественного завершения и ошибок. */
-        if(skipped && old.skippable === false)return false;
+        if(window.__AB_EPIC_FORCE_MENU__){
+
+            window.__AB_EPIC_FORCE_MENU__ = false;
+            show = null;
+            line = null;
+            held.clear();
+            document.body.classList.remove("story024");
+            return true;
+        }
+
+        if(skipped && old.skippable === false && !window.__AB_EPIC_FORCE_SKIP__)return false;
+
+        if(skipped)window.__AB_EPIC_FORCE_SKIP__ = false;
 
         show = null;
         line = null;

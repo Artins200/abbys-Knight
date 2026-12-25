@@ -564,6 +564,56 @@ function epicFinale0174() {
         return n || "ПОСЛЕДНИЙ ПРАВИТЕЛЬ";
     }
 
+    /* ---------------- Theatre (0.24+) integration ----------------
+       The story theatre owns the finale on 0.24+ trees: its scenes are
+       skippable:false by design and there is no menu button inside a
+       scene. We do NOT replace that finale; we only add an explicit
+       user-controlled escape: force-skip the current scene or bail to
+       the main menu. Theatre.stop() honours window.__AB_EPIC_FORCE_*
+       flags (patched by this installer into engine/story/Theatre.js);
+       on trees without the patch, stop(false) still ends the scene. */
+
+    function theatre174() {
+        try {
+            return (typeof window !== "undefined" && window.ArtsBackTheatre) ? window.ArtsBackTheatre : null;
+        } catch (e) { return null; }
+    }
+
+    function theatreActive174() {
+        const T = theatre174();
+        if (!T) return false;
+        try { return Boolean(T.active); } catch (e) { return false; }
+    }
+
+    function theatreFinalePresent174() {
+        try { return Boolean(window.ArtsBackTheatre && window.ArtsBackFinale); }
+        catch (e) { return false; }
+    }
+
+    function skipTheatre174() {
+        const T = theatre174();
+        if (!T || !theatreActive174()) return false;
+        safe174(function () { window.__AB_EPIC_FORCE_SKIP__ = true; });
+        let ok = false;
+        safe174(function () { ok = T.stop(true) !== false; });
+        safe174(function () { window.__AB_EPIC_FORCE_SKIP__ = false; });
+        if (!ok) safe174(function () { T.stop(false); });
+        return true;
+    }
+
+    function menuFromTheatre174() {
+        const T = theatre174();
+        safe174(function () { window.__AB_EPIC_FORCE_MENU__ = true; });
+        if (T && theatreActive174()) safe174(function () { T.stop(true); });
+        safe174(function () { window.__AB_EPIC_FORCE_MENU__ = false; });
+        menuFromCutscene174();
+    }
+
+    function epicMenuButton174() {
+        if (theatreActive174()) { menuFromTheatre174(); return; }
+        menuFromCutscene174();
+    }
+
     /* ---------------- DOM: buttons & pause ---------------- */
 
     const ui174 = { host: null, skip: null, menu: null, pause: null, last: "" };
@@ -597,10 +647,11 @@ function epicFinale0174() {
             ui174.skip = mk("⏭ Пропустить катсцену", "Esc / Enter — пропустить");
             ui174.skip.addEventListener("click", function () {
                 if (finale174.active) finishFinale174(false);
+                else if (theatreActive174()) skipTheatre174();
                 else skipTransformation174();
             });
             ui174.menu = mk("☰ В главное меню", "M — в главное меню");
-            ui174.menu.addEventListener("click", function () { menuFromCutscene174(); });
+            ui174.menu.addEventListener("click", function () { epicMenuButton174(); });
             ui174.pause = mk("☰ Меню", "Esc / P — пауза");
             ui174.pause.addEventListener("click", function () { openPause174(); });
             host.appendChild(ui174.skip);
@@ -728,12 +779,18 @@ function epicFinale0174() {
             }
         }, true);
 
-        // keyup is NOT blocked by the 0.11 transformation handler — this is the keyboard escape during cinematics
+        // keyup is NOT blocked by the 0.11 transformation handler nor by Theatre — keyboard escape during cinematics
         window.addEventListener("keyup", function (e) {
             if (!active174 || !e) return;
             if (finale174.active) {
                 if (e.code === "Escape" || e.code === "Enter" || e.code === "Space") finishFinale174(false);
                 else if (e.code === "KeyM") finishFinale174(true);
+                return;
+            }
+            if (theatreActive174()) {
+                // Space/Enter advance theatre dialogue — do not hijack them on keyup
+                if (e.code === "Escape") skipTheatre174();
+                else if (e.code === "KeyM") menuFromTheatre174();
                 return;
             }
             if (gol174("transforming")) {
@@ -2139,8 +2196,9 @@ function epicFinale0174() {
     function tickUi174() {
         safe174(function () {
             const tr = gol174("transforming");
-            const cut = Boolean(finale174.active || tr);
-            const inPlay = gol174("mode") === "play" && !gol174("home") && !tr && !finale174.active;
+            const theatre = theatreActive174();
+            const cut = Boolean(finale174.active || tr || theatre);
+            const inPlay = gol174("mode") === "play" && !gol174("home") && !tr && !finale174.active && !theatre;
             setBtns174(cut, inPlay);
             if (gol174("panel") === "pause") augmentPause174();
         });
@@ -2350,12 +2408,13 @@ function epicFinale0174() {
         }
     });
 
-    // --- ending07: play the epic finale first ---
+    // --- ending07: play the epic finale first (only when the Theatre finale system is absent) ---
     safe174(function () {
         if (!old174.ending) return;
         const prev = old174.ending;
         ending07 = function (...args) {
             if (finale174.active || finale174.ended) return prev.apply(this, args);
+            if (theatreFinalePresent174()) return prev.apply(this, args);
             if (!isFinalEnd174()) return prev.apply(this, args);
             if (startFinale174()) return undefined;
             return prev.apply(this, args);
@@ -2390,6 +2449,12 @@ function epicFinale0174() {
                 return undefined;
             }
 
+            if (theatreActive174()) {
+                const tres = prev.call(this, dt);
+                tickUi174();
+                return tres;
+            }
+
             const tr = gol174("transforming");
             if (tr && Number.isFinite(tr.time) && Number.isFinite(tr.duration)) {
                 tr.time += cdt * TRANSFORM_SPEED174;
@@ -2412,6 +2477,7 @@ function epicFinale0174() {
 
     window.abEpicMenu174 = function () {
         if (finale174.active) { finishFinale174(true); return; }
+        if (theatreActive174()) { menuFromTheatre174(); return; }
         if (gol174("transforming")) { menuFromCutscene174(); return; }
         safe174(function () {
             if (typeof mainMenu === "function") mainMenu();
@@ -2421,6 +2487,7 @@ function epicFinale0174() {
 
     window.abEpicSkip174 = function () {
         if (finale174.active) { finishFinale174(false); return true; }
+        if (theatreActive174()) return skipTheatre174();
         return skipTransformation174();
     };
 
@@ -2428,9 +2495,10 @@ function epicFinale0174() {
 
     window.abEpic174 = function () {
         return {
-            version: "0.17.4-alpha.1",
+            version: safe174(function () { return (window.AB_BUILD && window.AB_BUILD.version) || ""; }) || "0.28.1-alpha.1",
             active: active174,
             finale: { active: finale174.active, ended: finale174.ended, time: Math.round(finale174.time * 100) / 100, duration: FINALE_DURATION174 },
+            theatre: { present: theatreFinalePresent174(), active: theatreActive174() },
             transforming: Boolean(gol174("transforming")),
             castle: isCastle174(),
             region: gol174("region"),
@@ -2450,7 +2518,7 @@ function epicFinale0174() {
         document.addEventListener("DOMContentLoaded", buildButtons174);
     }
 
-    console.info("[ARTSBACK] EPIC FINALE 0.17.4 READY");
+    console.info("[ARTSBACK] EPIC FINALE READY");
 }
 ;epicFinale0174();
 

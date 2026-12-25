@@ -503,6 +503,40 @@
             }
         }
 
+    
+
+        /* ARTSBACK_EPIC_0174 */
+
+        {
+
+            const epic0174 = read(
+                "engine/graphics/EpicFinale174.js"
+            );
+
+            check(
+                epic0174,
+                "EpicFinale174.js"
+            );
+
+            const point0174 =
+                /console\.info\s*\(\s*["'\x60]%c\s*ABYSS KNIGHT 0\.13\s*[—–-]\s*ETERNAL ABYSS/i;
+
+            eternal = inject(
+
+                eternal,
+
+                point0174,
+
+                epic0174,
+
+                "EPIC FINALE 0.17.4"
+            );
+
+            log(
+                "Epic Finale & Castle"
+            );
+        }
+
     arsenal=inject(
             arsenal,
 
