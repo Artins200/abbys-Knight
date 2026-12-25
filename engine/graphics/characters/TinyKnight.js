@@ -385,8 +385,8 @@ function feather(c,p,d){
 ===================================================== */
 
 function eyes(c,d,p,attack){
-
     const t=p.time;
+    if(moodEyes(c,d,p,attack))return;
 
     const blinkCycle=
 
@@ -632,12 +632,9 @@ function torso(c,d,p){
         3,-10-swing
     );
 
-    S(
-
+    if(!p.offhand)S(
         c,
-
         "glove",
-
         -7,-7+swing
     );
 
@@ -722,14 +719,12 @@ function head(c,d,p,attack){
             )*.12*d.facing;
     }
 
+    const H=p.helm||NO_HELM;
+    tilt=tilt*(1-H.hold)+H.rot;
     c.save();
-
-    c.translate(0,-14);
-
+    c.translate(Math.round(H.x),-14+Math.round(H.y));
     c.rotate(tilt);
-
     c.translate(0,14);
-
     feather(c,p,d);
 
     S(
@@ -902,36 +897,24 @@ function weapon(c,d,p,a){
     const w=swords[d.sword]||swords[0];
 
     const reach=4+a.extension;
-
-    const x=Math.cos(a.angle)*reach;
-
-    const y=-8+Math.sin(a.angle)*reach;
-
-    L(
-
-        c,
-
-        d.facing*4,-8,
-
-        x,y,
-
-        "#111628",
-
-        4
-    );
-
-    L(
-
-        c,
-
-        d.facing*4,-8,
-
-        x,y,
-
-        "#637da0",
-
-        2
-    );
+    const x=a.at?a.at[0]:Math.cos(a.angle)*reach;
+    const y=a.at?a.at[1]:-8+Math.sin(a.angle)*reach;
+    if(!a.loose){
+        L(
+            c,
+            d.facing*4,-8,
+            x,y,
+            "#111628",
+            4
+        );
+        L(
+            c,
+            d.facing*4,-8,
+            x,y,
+            "#637da0",
+            2
+        );
+    }
 
     c.save();
 
@@ -1085,8 +1068,7 @@ function weapon(c,d,p,a){
         B(c,13,-3,2,1,"#bbffff");
     }
 
-    S(c,"glove",-2,-2);
-
+    if(!a.loose)S(c,"glove",-2,-2);
     c.restore();
 }
 
@@ -1152,11 +1134,479 @@ function ghosts(c,d,p){
 }
 
 /* =====================================================
+   ХАРАКТЕР РЫЦАРЯ
+   -----------------------------------------------------
+   Рыцарь ничего не говорит: всё показывают шлем, руки
+   и глаза. Состояние приходит в data.mood:
+
+   act   — sit · helmet · warm · triumph · nod · flail ·
+           point · slump · reach
+   k     — вес позы 0..1 (вход и выход плавные)
+   t     — секунды с начала действия
+   eyes  — wide · stars · shock · happy · closed · sleepy · sad
+   et    — секунды с начала выражения
+   pant  — 0..1, тяжёлое дыхание на последнем сердце
+   warm  — 0..1, отсвет костра и руки к огню
+   sword — "none", если меча при нём нет
+   icon  — "!" "?" "..." "z" над шлемом
+===================================================== */
+const NO_MOOD={act:"",k:0,t:0,eyes:"",et:0,pant:0,warm:0};
+const NO_HELM={x:0,y:0,rot:0,hold:0};
+const soft=k=>{k=E.clamp(k,0,1);return k*k*(3-2*k);};
+const lerp=(a,b,k)=>a+(b-a)*k;
+
+function arm(c,x0,y0,x1,y1){
+    L(c,x0,y0,x1,y1,"#111628",4);
+    L(c,x0,y0,x1,y1,"#637da0",2);
+    S(c,"glove",x1-2,y1-2);
+}
+
+/* четырёхлучевая искра */
+function spark(c,x,y,r,col){
+    x=Math.round(x);y=Math.round(y);
+    B(c,x,y,1,1,"#ffffff");
+    for(let i=1;i<=r;i++){
+        const col2=i===r&&r>1?"#ffb53e":col;
+        B(c,x-i,y,1,1,col2);B(c,x+i,y,1,1,col2);
+        B(c,x,y-i,1,1,col2);B(c,x,y+i,1,1,col2);
+    }
+}
+
+function moodEyes(c,d,p,attack){
+    const M=d.mood;
+    if(!M||!M.eyes||p.hurt>.065)return false;
+    const t=p.time,e=M.et||0;
+    const eyes=M.eyes;
+
+    if(eyes==="hidden")return true;
+
+    if(eyes==="closed"){
+        expression="closed";
+        B(c,-4,-13,3,1,"#c08a45");
+        B(c,2,-13,3,1,"#c08a45");
+        return true;
+    }
+
+    if(eyes==="sleepy"){
+        expression="sleepy";
+        const shut=t%2.6<.3;
+        for(const x of [-3,2]){
+            if(!shut)B(c,x,-13,2,1,"#ffdc72");
+            B(c,x,-12,2,1,"#e8a342");
+        }
+        return true;
+    }
+
+    if(eyes==="happy"){
+        /* ^ ^ */
+        expression="happy";
+        for(const x of [-4,1]){
+            B(c,x,-12,1,1,"#ffdc72");
+            B(c,x+1,-13,2,1,"#fff6c4");
+            B(c,x+3,-12,1,1,"#ffdc72");
+        }
+        return true;
+    }
+
+    if(eyes==="sad"){
+        expression="sad";
+        B(c,-4,-13,3,2,"#e8b45c");B(c,-4,-14,1,1,"#080e20");
+        B(c,2,-13,3,2,"#e8b45c");B(c,4,-14,1,1,"#080e20");
+        B(c,-2,-14,1,1,"#e8b45c");B(c,2,-14,1,1,"#e8b45c");
+        return true;
+    }
+
+    if(eyes==="wide"||eyes==="shock"){
+        const shock=eyes==="shock";
+        const pop=E.clamp(e/.09,0,1);
+        const jit=shock?Math.round(Math.sin(t*46)*.6):0;
+        expression=eyes;
+
+        /* прорезь шлема распахивается вместе с глазами */
+        B(c,-6,-16,12,shock?9:7,"#101326");
+        B(c,-5,-15,10,shock?7:5,"#080e20");
+        B(c,-5,-17,10,1,"#829fc3");
+
+        const h=pop<1?3:4;
+        for(const x of [-4,1]){
+            B(c,x,-15,3,h,"#fffbe6");
+            B(c,x,-15+h-1,3,1,"#f0cf8a");
+            B(c,x+1+(shock?jit:0),-14,1,shock?1:2,"#1b1330");
+            if(!shock)B(c,x+(d.lookUp?1:0),-15,1,1,"#ffffff");
+        }
+        if(shock){
+            /* отвисшая челюсть */
+            B(c,-1,-11,3,2,"#7d1b33");
+            B(c,-1,-11,3,1,"#2a0b16");
+        }
+        return true;
+    }
+
+    if(eyes==="stars"){
+        expression="stars";
+        B(c,-6,-16,12,7,"#101326");
+        B(c,-5,-15,10,5,"#0a0c22");
+        const big=Math.sin(e*13)>.1;
+        for(const x of [-3,3]){
+            const cx=x,cy=-13;
+            B(c,cx-1,cy,3,1,"#ffe36e");
+            B(c,cx,cy-1,1,3,"#ffe36e");
+            B(c,cx,cy,1,1,"#ffffff");
+            if(big){
+                B(c,cx,cy-2,1,1,"#ffb53e");
+                B(c,cx,cy+2,1,1,"#ffb53e");
+                if(cx<0)B(c,cx-2,cy,1,1,"#ffb53e");
+                else B(c,cx+2,cy,1,1,"#ffb53e");
+            }else{
+                B(c,cx-1,cy-1,1,1,"#ffb53e");
+                B(c,cx+1,cy+1,1,1,"#ffb53e");
+                B(c,cx+1,cy-1,1,1,"#ffb53e");
+                B(c,cx-1,cy+1,1,1,"#ffb53e");
+            }
+        }
+        return true;
+    }
+
+    return false;
+}
+
+/* значок над шлемом */
+const ICONS={
+    "!":["xx","xx","xx","..","xx"],
+    "?":["xxx","..x",".x.","...",".x."],
+    "...":["x.x.x"],
+    "z":["xxx",".x.","xxx"],
+    "#":["x.x",".x.","x.x"]
+};
+
+function moodIcon(c,d,p,M){
+    const map=ICONS[M.icon];
+    if(!map)return;
+    const it=M.it||0;
+    const pop=it<.12?it/.12:1+Math.sin(E.clamp((it-.12)*9,0,PI))*.25;
+    const y=Math.round(-34-pop*2+Math.sin(p.time*4)*.7);
+
+    if(M.icon==="z"){
+        for(let i=0;i<3;i++){
+            const f=(it*.42+i/3)%1;
+            const x=Math.round(6+f*9+Math.sin(f*7)*2),yy=Math.round(-22-f*17);
+            c.save();
+            c.globalAlpha*=Math.sin(f*PI)*.9;
+            const q=f>.5?3:2;
+            B(c,x,yy,q,1,"#cfe3ff");B(c,x,yy+q,q,1,"#cfe3ff");
+            for(let j=1;j<q;j++)B(c,x+q-1-j,yy+j,1,1,"#cfe3ff");
+            c.restore();
+        }
+        return;
+    }
+
+    const u=2,w=map[0].length*u;
+    for(const [ox,oy,col] of [[1,1,"#1a1026"],[-1,0,"#1a1026"],[0,-1,"#1a1026"],[0,0,M.icon==="!"?"#ffdf6b":"#eaf4ff"]]){
+        for(let j=0;j<map.length;j++)for(let i=0;i<map[j].length;i++){
+            if(map[j][i]==="x")B(c,-w/2+i*u+ox,y-map.length*u+10+j*u+oy,u,u,col);
+        }
+    }
+}
+
+/* собирает всё, что меняется в позе */
+function stance(c,d,p,M,a){
+    const Q={
+        dx:0,dy:0,lean:0,sx:1,sy:1,breath:1,noSword:M.sword==="none",
+        behind:null,legs:null,under:null,over:null,front:null
+    };
+    const t=p.time,k=soft(M.k||0),act=k>0?M.act:"";
+    const f=d.facing;
+    const calm=!(p.swing>0)&&!(d.dash>0);
+
+    p.offhand=false;
+    p.helm=null;
+
+    /* меч: от руки к месту и обратно */
+    const place=(x,y,angle,loose)=>{
+        const reach=4+a.extension;
+        const hx=Math.cos(a.angle)*reach,hy=-8+Math.sin(a.angle)*reach;
+        let da=(angle-a.angle)%TAU;
+        if(da>PI)da-=TAU;
+        if(da<-PI)da+=TAU;
+        a.at=[lerp(hx,x,k),lerp(hy,y,k)-Math.sin(k*PI)*4];
+        a.angle+=da*k;
+        a.loose=loose&&k>.55;
+    };
+
+    if(act==="sit"&&calm){
+        const doze=M.t>9;
+        const slow=Math.sin(t*(doze?1.1:1.7));
+
+        Q.dy=4*k;
+        Q.breath=.35;
+        Q.sy=1+slow*.018*k;
+        Q.lean=(doze?.10:-.05)*k;
+        p.helm={
+            x:0,
+            y:doze?1+slow*.6:0,
+            rot:doze?.13+slow*.025:Math.sin(M.t*.6)*.05,
+            hold:k
+        };
+
+        Q.noSword=true;
+        place(-f*9,0,f>0?PI-.03:.03,true);
+        Q.behind=()=>{
+            if(M.sword!=="none")weapon(c,d,p,a);
+        };
+        Q.legs=()=>{
+            /* ноги вытянуты вперёд, носки вверх */
+            const kick=M.t>3&&!doze?Math.max(0,Math.sin(M.t*2.4))*.9:0;
+            for(const [side,x] of [[0,6],[1,9]]){
+                const X=lerp(side?2:-2,x,k);
+                B(c,-1,-4+side,X+2,3,"#101326");
+                B(c,0,-3+side,X,1,side?"#829fc3":"#516a92");
+                c.save();
+                c.translate(X+3,-1-Math.round(side?kick:0));
+                c.rotate(-PI/2*k);
+                S(c,"boot",-1,-2);
+                c.restore();
+            }
+        };
+        p.offhand=true;
+        const w=M.warm||0;
+        Q.over=()=>{
+            if(w>.05){
+                const rub=Math.sin(t*5)*1.1;
+                arm(c,3,-8,lerp(6,10,w),-8+rub);
+                arm(c,1,-7,lerp(5,9,w),-5-rub);
+            }else{
+                /* одна рука на колене, другой опирается на землю */
+                arm(c,3,-8,5,-6);
+                arm(c,-3,-8,-7,-3);
+            }
+        };
+    }
+
+    if(act==="warm"&&calm){
+        const rub=Math.sin(t*5.5);
+        const lean=Math.sin(t*1.3)*.4;
+
+        Q.noSword=true;
+        place(-f*11,-19,PI/2,true);
+        Q.behind=()=>{
+            if(M.sword==="none")return;
+            c.save();
+            c.beginPath();
+            c.rect(-40,-60,80,61);
+            c.clip();
+            weapon(c,d,p,a);
+            c.restore();
+            if(k>.9)for(const q of [-2,0,2])B(c,-f*11+q,0,1,1,"#c9b08a");
+        };
+        Q.lean=.07*k;
+        p.offhand=true;
+        p.helm={x:0,y:0,rot:.06+lean*.05,hold:k};
+        Q.over=()=>{
+            /* ладошки к огню, иногда трёт одну о другую */
+            const close=Math.max(0,Math.sin(M.t*1.1));
+            const y=close*1.2;
+            arm(c,2,-7,lerp(5,10,k),-9+y+rub*.7);
+            arm(c,2,-7,lerp(5,9,k),-5-y-rub*.7);
+        };
+    }
+
+    if(act==="helmet"&&calm){
+        const q=M.t;
+        /* съехал → рука → два толчка → щелчок на место */
+        const slip=q<.34?soft(q/.34):q<.62?1:q<.78?1-soft((q-.62)/.16)*.45:q<.9?.55:1-soft((q-.9)/.12);
+        const down=q<.9?slip:q<1.02?slip:0;
+        const over=q>1.02&&q<1.2?Math.sin((q-1.02)/.18*PI):0;
+        const reach=soft((q-.3)/.2)*(1-soft((q-1.25)/.25));
+
+        p.helm={x:down*1.2,y:down*3-over*1.4,rot:down*.2-over*.06,hold:1};
+        p.offhand=reach>.02;
+        Q.over=()=>{
+            if(reach<=.02)return;
+            arm(c,-4,-8,lerp(-6,-8,reach),lerp(-6,-13+down*2.4-over,reach));
+        };
+        if(q>1.02&&q<1.32)Q.front=()=>spark(c,f*7,-21,q<1.16?2:1,"#d9f2ff");
+    }
+
+    if(act==="triumph"&&calm){
+        const q=M.t;
+        const hop=q<.42?Math.abs(Math.sin(q/.42*PI))*7:0;
+        const pump=q>.42&&q<2.4?Math.max(0,Math.sin((q-.42)*7.2))*1.4:0;
+
+        Q.dy=-hop;
+        Q.jump=-hop;
+        Q.breath=.4;
+        Q.lean=-.06*k;
+        place(f*8,-23-pump,-PI/2+Math.sin(q*3)*.05,false);
+        Q.noSword=true;
+        p.offhand=true;
+        p.helm={x:0,y:-pump*.4,rot:-.07*k,hold:k};
+        Q.under=()=>arm(c,-4,-8,-7,-5);
+        Q.front=()=>{
+            const tip=-23-pump-25;
+            weapon(c,d,p,a);
+            /* блик на острие и расходящиеся лучи */
+            if(k>.9){
+                const g=(q*1.4)%1;
+                c.save();
+                c.globalCompositeOperation="lighter";
+                for(let i=0;i<8;i++){
+                    const an=i/8*TAU+q*.8;
+                    const r=5+g*13;
+                    c.globalAlpha=(1-g)*.8;
+                    B(c,f*8+Math.cos(an)*r,tip+Math.sin(an)*r,i%2?1:2,i%2?1:2,"#ffe9a8");
+                }
+                c.globalAlpha=1;
+                spark(c,f*8,tip,3+Math.round(Math.sin(q*12)),"#fff2c0");
+                c.restore();
+            }
+        };
+    }
+
+    if(act==="nod"){
+        const n=Math.max(0,Math.sin(M.t*7.4))*k;
+        p.helm={x:n*.8,y:n*2.6,rot:n*.2,hold:k};
+    }
+
+    if(act==="flail"||act==="point"||act==="slump"||act==="reach"){
+        p.offhand=true;
+        const q=M.t;
+
+        if(act==="flail"){
+            /* руки мечутся: «что?! сколько?! я?!» */
+            const s=Math.sin(q*15),s2=Math.cos(q*15);
+            Q.dy=-Math.abs(Math.sin(q*7.5))*1.6*k;
+            Q.lean=Math.sin(q*7.5)*.05*k;
+            p.helm={x:0,y:0,rot:Math.sin(q*9)*.12*k,hold:k};
+            Q.over=()=>{
+                arm(c,4,-8,4+6*k,-8-(5+s*6)*k);
+                arm(c,-4,-8,-4-6*k,-8-(5+s2*6)*k);
+            };
+        }
+        if(act==="point"){
+            /* показывает на себя: «кто, я?» */
+            const tap=Math.sin(q*10)*.9;
+            Q.over=()=>{
+                arm(c,4,-8,lerp(6,2+tap,k),lerp(-5,-6,k));
+                arm(c,-4,-8,-7-k,lerp(-5,-9,k));
+            };
+            p.helm={x:0,y:0,rot:-.05*k,hold:k};
+        }
+        if(act==="slump"){
+            const sigh=Math.sin(Math.min(1,q/1.2)*PI);
+            Q.dy=1.4*k-sigh*1.6;
+            Q.lean=.1*k;
+            p.helm={x:k,y:2*k-sigh*1.4,rot:.16*k,hold:k};
+            Q.over=()=>{
+                arm(c,3,-7,5,-3);
+                arm(c,-4,-7,-6,-2);
+            };
+        }
+        if(act==="reach"){
+            Q.over=()=>arm(c,2,-8,lerp(5,10,k),lerp(-6,-9,k));
+        }
+        if(M.sword!=="none"&&act!=="reach"){
+            Q.noSword=true;
+            place(-f*11,-19,PI/2,true);
+            Q.behind=()=>{
+                c.save();c.beginPath();c.rect(-40,-60,80,61);c.clip();
+                weapon(c,d,p,a);
+                c.restore();
+            };
+        }
+    }
+
+    /* испуг и удивление: короткий отскок назад */
+    if((M.eyes==="wide"||M.eyes==="shock")&&M.et<.3){
+        const j=Math.sin(E.clamp(M.et/.3,0,1)*PI);
+        Q.dx-=f*2.4*j;
+        Q.dy-=3*j;
+        Q.sy*=1+.09*j;
+        Q.sx*=1-.06*j;
+    }
+
+    /* последнее сердце: согнулся, плечи ходят, пар из забрала */
+    const g=M.pant||0;
+    if(g>.02&&!(d.dash>0)){
+        const cycle=(t*1.75)%1;
+        const inn=cycle<.42?soft(cycle/.42):1-soft((cycle-.42)/.58);
+        const still=1-E.clamp(p.movement*1.4,0,.75);
+
+        Q.dy+=(1.5-inn*2.6)*g*still+(1-still)*g*.6;
+        Q.sy*=1+inn*.07*g;
+        Q.sx*=1-inn*.03*g;
+        if(calm&&!Q.lean)Q.lean=(.15-inn*.07)*g*(.45+still*.55);
+        if(!p.helm)p.helm={x:g,y:(1.4-inn*1.4)*g,rot:(.1-inn*.06)*g,hold:.3};
+
+        const old=Q.front;
+        Q.front=()=>{
+            if(old)old();
+            c.save();
+            for(let i=0;i<4;i++){
+                const q=((cycle-.44)/.56)-i*.13;
+                if(q<=0||q>=1)continue;
+                c.globalAlpha=(1-q)*.62*g;
+                B(c,f*(7+q*9),-11-q*4+i*1.6,q>.4?2:3,q>.4?2:1,"#e6eefb");
+            }
+            /* капля пота */
+            const s=(t*.8)%1;
+            if(s<.55){
+                c.globalAlpha=g*(1-s);
+                B(c,-f*(8+s*3),-17+s*s*22,1,2,"#9fdcff");
+            }
+            c.restore();
+        };
+    }
+
+    /* звёзды в глазах сыплют искрами вокруг шлема */
+    if(M.eyes==="stars"){
+        const old=Q.front;
+        Q.front=()=>{
+            if(old)old();
+            for(let i=0;i<5;i++){
+                const q=(M.et*.9+i*.2)%1;
+                const an=i*2.4+Math.floor(M.et*.9+i*.2)*1.7;
+                const r=9+q*9;
+                c.save();
+                c.globalAlpha*=Math.sin(q*PI);
+                spark(c,Math.cos(an)*r,-14+Math.sin(an)*r*.8-q*4,q>.3&&q<.7?2:1,"#ffe36e");
+                c.restore();
+            }
+        };
+    }
+
+    if(M.icon){
+        const old=Q.front;
+        Q.front=()=>{
+            if(old)old();
+            moodIcon(c,d,p,M);
+        };
+    }
+
+    /* отсвет костра на доспехе */
+    if(M.warm>.05){
+        const old=Q.front;
+        Q.front=()=>{
+            if(old)old();
+            c.save();
+            c.globalCompositeOperation="lighter";
+            c.globalAlpha*=M.warm*(.17+Math.sin(t*9)*.05);
+            for(let i=0;i<5;i++)B(c,f>0?3+i:-4-i,-19+i,1,17-i*2,"#ff9a3c");
+            c.restore();
+        };
+    }
+
+    return Q;
+}
+
+/* =====================================================
    FINAL CHARACTER
 ===================================================== */
 
 function drawKnight(c,d,p){
     let a=getAttack(d,p);
+    /* характер: поза собирается отдельно и подмешивается к обычной */
+    const M=d.mood||NO_MOOD;
+    const Q=stance(c,d,p,M,a);
     ghosts(c,d,p);
     /* Прыжок: дуга (телепорт) и обычный физический прыжок */
     const leap=d.jumping>0
@@ -1190,7 +1640,8 @@ function drawKnight(c,d,p){
 
     /* Shadow */
 
-    c.fillStyle="#080c197e";
+    /* в полёте (финал) тени под ногами нет */
+    c.fillStyle=d.aloft?"#0000":"#080c197e";
 
     c.beginPath();
 
@@ -1218,14 +1669,19 @@ function drawKnight(c,d,p){
         c.globalAlpha*=.74;
     }
 
+    if(Q.behind)Q.behind();
+    if(Q.dy)c.translate(0,Q.dy);
     scarf(c,d,p);
-
+    if(Q.dy)c.translate(0,-Q.dy);
     /* Cartoon walking cycle */
 
     c.save();
+    if(Q.jump)c.translate(0,Q.jump);
     c.scale(d.facing,1);
     const idle=(air>0?0:(p.idle||0));
-    if(dive){
+    if(Q.legs&&!dive&&!planting&&air<=0){
+        Q.legs();
+    }else if(dive){
         /* «клинок вниз»: колени поджаты, тело в наклоне */
         leg(c,-1,-0.55*air);
         leg(c,1,0.85*air);
@@ -1297,13 +1753,15 @@ function drawKnight(c,d,p){
         bounce*.45;
 
     c.translate(
-
-        Math.round(lean),
-
-        Math.round(bob)
+        Math.round(lean+Q.dx),
+        Math.round(bob*Q.breath+Q.dy)
     );
-
-    c.scale(squashX,squashY);
+    c.scale(squashX*Q.sx,squashY*Q.sy);
+    if(Q.lean){
+        c.translate(0,-5);
+        c.rotate(Q.lean*d.facing);
+        c.translate(0,5);
+    }
 
     /* наклон корпуса в пикировании */
     if(dive){
@@ -1318,19 +1776,16 @@ function drawKnight(c,d,p){
             a.angle
         )<-.34;
 
-    if(behind){
-
+    if(behind&&!Q.noSword){
         if(dive||planting)weaponPlunge(c,d,p,plantK);
         else weapon(c,d,p,a);
     }
-
     c.save();
-
     c.scale(d.facing,1);
-
+    if(Q.under)Q.under();
     torso(c,d,p);
-
     head(c,d,p,a);
+    if(Q.over)Q.over();
 
     if(hurt>0){
 
@@ -1350,11 +1805,11 @@ function drawKnight(c,d,p){
 
     c.restore();
 
-    if(!behind){
-
+    if(!behind&&!Q.noSword){
         if(dive||planting)weaponPlunge(c,d,p,plantK);
         else weapon(c,d,p,a);
     }
+    if(Q.front)Q.front();
 
     /* след скорости при падении и ударная волна при посадке */
     if(dive&&d.falling){

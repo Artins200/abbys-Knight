@@ -6,18 +6,21 @@ const VERSION0141_BRIDGE=true;
 
 const SIZE=144;
 
+/* холст игры плотнее её координат */
+const FULL=SIZE*HD;
+
 const backup=document.createElement("canvas");
 
-backup.width=SIZE;
-backup.height=SIZE;
+backup.width=FULL;
+backup.height=FULL;
 
 const backupContext=
     backup.getContext("2d");
 
 const sprite=document.createElement("canvas");
 
-sprite.width=SIZE;
-sprite.height=SIZE;
+sprite.width=FULL;
+sprite.height=FULL;
 
 const spriteContext=
     sprite.getContext("2d");
@@ -41,8 +44,8 @@ function capture(
         rendering||
         !destination||
         !c?.canvas||
-        c.canvas.width<SIZE||
-        c.canvas.height<SIZE
+        c.canvas.width<FULL||
+        c.canvas.height<FULL
     ){
         return false;
     }
@@ -61,20 +64,20 @@ function capture(
     try{
 
         backupContext.clearRect(
-            0,0,SIZE,SIZE
+            0,0,FULL,FULL
         );
 
         backupContext.drawImage(
             actual,
-            0,0,SIZE,SIZE,
-            0,0,SIZE,SIZE
+            0,0,FULL,FULL,
+            0,0,FULL,FULL
         );
 
         c.save();
         saved=true;
 
         c.setTransform(
-            1,0,0,1,0,0
+            HD,0,0,HD,0,0
         );
 
         c.globalAlpha=1;
@@ -109,13 +112,13 @@ function capture(
         );
 
         spriteContext.clearRect(
-            0,0,SIZE,SIZE
+            0,0,FULL,FULL
         );
 
         spriteContext.drawImage(
             actual,
-            0,0,SIZE,SIZE,
-            0,0,SIZE,SIZE
+            0,0,FULL,FULL,
+            0,0,FULL,FULL
         );
 
         destination.save();
@@ -159,7 +162,7 @@ function capture(
             try{
 
                 c.setTransform(
-                    1,0,0,1,0,0
+                    HD,0,0,HD,0,0
                 );
 
                 c.globalAlpha=1;
@@ -173,7 +176,7 @@ function capture(
 
                 c.drawImage(
                     backup,
-                    0,0
+                    0,0,SIZE,SIZE
                 );
 
             }finally{
@@ -376,8 +379,15 @@ function boss(
 
         attackIndex:0,
 
-        resistant:-1
+        resistant:-1,
+
+        /* 0.23: снимок сервера — каждый кадр новый объект,
+           анимация привязывается к этому ключу */
+        stage023:"net"
     };
+
+    const animated=
+        window.ArtsBackBossStage?.draw;
 
     try{
 
@@ -390,12 +400,12 @@ function boss(
 
             (x,y)=>{
 
-                drawRegent05(
+                (animated||drawRegent05)(
                     entity,x,y
                 );
             },
 
-            1.14
+            animated?1:1.14
         );
 
         if(painted)bossCalls++;

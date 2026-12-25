@@ -27,6 +27,7 @@ const OLD018={
     update,
     drawHUD,
     drawWorld,
+    drawPlayer,
     drawHero07,
     ultimate,
     damage,
@@ -85,10 +86,13 @@ const myth018={
     timer:0,
     dur:0,
     kind:"",
+    t:0,
     x:0,
     y:0,
-    wave:0,
-    spikes:[]
+    step:0,
+    waves:[],
+    lances:[],
+    feathers:[]
 };
 const companion018={
     shots:0
@@ -273,7 +277,7 @@ activateMythic011=function(){
     return false;
 };
 /* =========================================================
-   3. УЛЬТИМЕЙТ R — ФОРМА БЕЗДНЫ
+   3. УЛЬТИМЕЙТ R — ЯРОСТЬ БЕЗДНЫ
    ========================================================= */
 function startForm018(){
     if(home07||mode!=="play"||transition07)return false;
@@ -290,7 +294,7 @@ function startForm018(){
         ring(player.x,player.y,180,"#ff5d7c",.5);
         area(player.x,player.y,150,damage()*2.2,3,220);
         sound(90,.5,"sawtooth",.05,60);
-        notice("ФОРМА БЕЗДНЫ","#ff8aa4");
+        notice("ЯРОСТЬ БЕЗДНЫ","#ff8aa4");
     }catch(error){}
     return true;
 }
@@ -325,12 +329,16 @@ function tickForm018(dt){
             player.ult=0;
             blast(player.x,player.y,130,"#ff2d55");
             area(player.x,player.y,124,damage()*1.6,3,200);
-            notice("ФОРМА УГАСЛА","#c792a8");
+            notice("ЯРОСТЬ УГАСЛА","#c792a8");
             sound(70,.5,"sawtooth",.035,30);
         }catch(error){}
     }
 }
+/* полная шкала — всегда ярость; реликвия ждёт, пока шкала не полна.
+   Второе нажатие во время ярости реликвию не тратит */
 ultimate=function(...args){
+    if(form018.active)return true;
+    if(startForm018())return true;
     try{
         const st=state011();
         if(st&&Array.isArray(st.mythics)&&st.mythics.length){
@@ -338,7 +346,6 @@ ultimate=function(...args){
             if(castMythic018(id))return true;
         }
     }catch(error){}
-    if(startForm018())return true;
     return OLD018.ultimate.apply(this,args);
 };
 /* =========================================================
@@ -381,7 +388,7 @@ function grantMythic018(id=null){
 }
 function castMythic018(id){
     if(home07||mode!=="play"||transition07)return false;
-    if(myth018.timer>0)return false;
+    if(myth018.kind&&myth018.t<myth018.dur)return false;
     let st=null;
     try{
         st=state011();
@@ -391,212 +398,232 @@ function castMythic018(id){
     if(index<0)return false;
     st.mythics.splice(index,1);
     st.mythic=st.mythics.length?st.mythics[0]:-1;
+    clearMythic018();
     myth018.id=id;
-    myth018.timer=1.45;
-    myth018.dur=1.45;
-    myth018.wave=0;
-    myth018.spikes=[];
+    myth018.kind=id===0?"demon":"angel";
+    myth018.dur=id===0?2.5:2.6;
+    myth018.timer=myth018.dur;
+    /* место призыва — в мире, а не на экране */
+    myth018.x=player.x;
+    myth018.y=player.y;
     counters018.mythicCasts++;
+
     try{
+        player.dash=0;
+        /* пока идёт призыв, рыцаря не достать */
+        player.inv=Math.max(player.inv||0,myth018.dur*.72);
+
         if(id===0){
-            myth018.kind="demon";
-            player.vy=-330;
-            player.jump=0;
-            player.dash=0;
             ring(player.x,player.y,40,"#ff5f7a",.3);
-            sound(120,.3,"sawtooth",.05,70);
+            sound(120,.5,"sawtooth",.05,54);
+            sound(320,.4,"square",.018,90);
         }else{
-            myth018.kind="angel";
             ring(player.x,player.y,60,"#ffe6a8",.4);
-            sound(540,.35,"sine",.05,1180);
+            sound(540,.6,"sine",.05,1180);
+            sound(810,.7,"sine",.025,1620);
         }
     }catch(error){}
+
     return true;
 }
+
+function clearMythic018(){
+    myth018.id=-1;
+    myth018.kind="";
+    myth018.timer=0;
+    myth018.t=0;
+    myth018.step=0;
+    myth018.waves=[];
+    myth018.lances=[];
+    myth018.feathers=[];
+    myth018.place="";
+}
+
+window.ArtsBackMythic={
+    clear:clearMythic018,
+    /* сколько ещё висит баннер с именем босса */
+    get banner(){
+        return bossUI018.intro;
+    },
+    /* баннер не должен всплыть после финала */
+    hush(){
+        bossUI018.intro=0;
+        bossUI018.flash=0;
+        bossUI018.track=null;
+    },
+    get kind(){
+        return myth018.kind;
+    },
+    get active(){
+        return Boolean(myth018.kind)&&myth018.t<myth018.dur;
+    }
+};
+
+/* рёв черепа: три волны, каждая шире прежней */
+const ROARS018=[
+    {at:.95,r:112,power:2.1},
+    {at:1.27,r:138,power:2.4},
+    {at:1.59,r:162,power:2.9}
+];
+
+function mythicWave018(r,power,force){
+    myth018.waves.push({
+        x:myth018.x,y:myth018.y,r,t:0,
+        turn:Math.random()*TAU
+    });
+    area(myth018.x,myth018.y,r,damage()*power,3,force);
+}
+
 function tickMythic018(dt){
-    if(myth018.timer<=0)return;
-    const before=myth018.timer;
-    myth018.timer=Math.max(0,myth018.timer-dt);
-    const elapsed=myth018.dur-myth018.timer;
-    if(myth018.kind==="demon"){
-        if(before>.62&&myth018.timer<=.62){
-            try{
-                const p=playerPoint011();
-                myth018.x=p.x;
-                myth018.y=p.y-68;
-                blast(player.x,player.y-20,120,"#ff385f");
-                sound(90,.4,"square",.05,50);
-            }catch(error){}
-        }
-        if(before>.42&&myth018.timer<=.42){
-            try{
-                myth018.wave=.5;
-                const skullY=player.y-46;
-                blast(player.x,skullY,150,"#ff5d7c");
-                ring(player.x,skullY,90,"#ff8aa4",.5);
-                ring(player.x,skullY,150,"#ff5d7c",.7);
-                area(player.x,skullY,150,damage()*5.2,3,300);
-                area(player.x,player.y,120,damage()*2.2,3,220);
-                shake=Math.max(shake||0,10);
-                sound(70,.55,"sawtooth",.06,32);
-            }catch(error){}
-        }
-    }else if(myth018.kind==="angel"){
-        if(before>.55&&myth018.timer<=.55){
-            try{
-                myth018.wave=.5;
-                const p=playerPoint011();
-                myth018.x=p.x;
-                myth018.y=p.y-40;
-                blast(player.x,player.y,170,"#ffe6a8");
-                ring(player.x,player.y,120,"#fff3c0",.55);
-                ring(player.x,player.y,190,"#ffe6a8",.8);
-                area(player.x,player.y,175,damage()*2.6,3,180);
+    if(!myth018.kind)return;
+
+    /* в другом зале старому призыву делать нечего */
+    const place=region07+":"+(castleMode08()?hall08:"out");
+
+    if(myth018.place&&myth018.place!==place){
+        clearMythic018();
+        return;
+    }
+
+    myth018.place=place;
+    myth018.t+=dt;
+    myth018.timer=Math.max(0,myth018.dur-myth018.t);
+
+    for(const v of myth018.waves)v.t+=dt;
+
+    myth018.waves=myth018.waves.filter(v=>v.t<.8);
+
+    for(const v of myth018.feathers){
+        v.t+=dt;
+        v.life-=dt;
+        v.z=Math.max(2,v.z-dt*24);
+        v.x+=v.vx*dt;
+    }
+
+    myth018.feathers=myth018.feathers.filter(v=>v.life>0);
+
+    try{
+        if(myth018.kind==="demon"){
+            const next=ROARS018[myth018.step];
+
+            if(next&&myth018.t>=next.at){
+                myth018.step++;
+                mythicWave018(next.r,next.power,260);
+                shake=Math.max(shake||0,7+myth018.step*2);
+                sound(96-myth018.step*12,.5,"sawtooth",.065,30);
+                sound(240,.18,"square",.02,60);
+            }
+        }else{
+            /* взмах крыльев: волна, лечение, копья света по ближайшим врагам */
+            if(myth018.step===0&&myth018.t>=.95){
+                myth018.step=1;
+                mythicWave018(178,1.5,190);
+                shake=Math.max(shake||0,5);
+                sound(660,.6,"sine",.06,1320);
+                sound(990,.8,"sine",.03,1980);
+
                 try{
                     heal011(2);
                 }catch(error){}
-                sound(660,.45,"sine",.05,1240);
-            }catch(error){}
-        }
-    }
-    if(myth018.wave>0)myth018.wave=Math.max(0,myth018.wave-dt);
-    if(myth018.timer<=0){
-        myth018.id=-1;
-        myth018.kind="";
-    }
-}
-function drawMythic018(){
-    if(myth018.timer<=0&&myth018.wave<=0)return;
-    const p=playerPoint011();
-    const t=visualTime;
-    if(myth018.kind==="demon"){
-        /* дьявольские рога у героя */
-        c.save();
-        c.globalAlpha=.95;
-        for(const side of [-1,1]){
-            c.strokeStyle="#ff5d7c";
-            c.lineWidth=2;
-            c.beginPath();
-            c.moveTo(p.x+side*4,p.y-26);
-            c.quadraticCurveTo(
-                p.x+side*9,p.y-33,
-                p.x+side*7,p.y-40
-            );
-            c.stroke();
-            c.strokeStyle="#ffd0da";
-            c.lineWidth=1;
-            c.beginPath();
-            c.moveTo(p.x+side*4,p.y-27);
-            c.quadraticCurveTo(
-                p.x+side*8,p.y-33,
-                p.x+side*6,p.y-38
-            );
-            c.stroke();
-        }
-        glow013(c,p.x,p.y-30,34,"#ff385f",.28);
-        c.restore();
-        /* череп над ареной */
-        if(myth018.x||myth018.y){
-            const float=Math.sin(t*7)*3;
-            const sx=myth018.x-12;
-            const sy=myth018.y-24+float;
-            c.save();
-            c.globalAlpha=.92;
-            glow013(c,sx+12,sy+12,44,"#ff2d55",.3);
-            try{
-                pixelArt(c,skullMap,{
-                    k:"#2a0b16",
-                    w:"#ffd9d0",
-                    W:"#fff2ee",
-                    r:"#ff4d6b",
-                    b:"#7c1d33",
-                    g:"#ffb3a0"
-                },sx,sy,1);
-            }catch(error){}
-            c.restore();
-        }
-        /* волна от черепа */
-        if(myth018.wave>0){
-            const k=1-myth018.wave/.5;
-            c.save();
-            c.globalAlpha=.6*(1-k);
-            c.strokeStyle="#ff5d7c";
-            c.lineWidth=3;
-            c.beginPath();
-            c.ellipse(
-                p.x,p.y-40,
-                40+k*130,
-                18+k*58,
-                0,0,TAU
-            );
-            c.stroke();
-            c.strokeStyle="#ffd0da";
-            c.lineWidth=1;
-            c.beginPath();
-            c.ellipse(
-                p.x,p.y-40,
-                24+k*96,
-                12+k*44,
-                0,0,TAU
-            );
-            c.stroke();
-            c.restore();
-        }
-    }
-    if(myth018.kind==="angel"){
-        /* крылья за спиной */
-        c.save();
-        c.globalAlpha=.8;
-        for(const side of [-1,1]){
-            const flap=Math.sin(t*6)*.18;
-            for(let i=0;i<5;i++){
-                const len=26+i*10;
-                const ang=(-1.15+flap+i*.2);
-                c.fillStyle=i%2?"#fff6d8":"#ffe6a8";
-                c.beginPath();
-                c.moveTo(p.x,p.y-18);
-                c.quadraticCurveTo(
-                    p.x+side*len*.7,
-                    p.y-30-Math.sin(ang)*len*.5,
-                    p.x+side*len,
-                    p.y-6-Math.sin(ang)*len*.3
-                );
-                c.quadraticCurveTo(
-                    p.x+side*len*.6,
-                    p.y-2,
-                    p.x,p.y-14
-                );
-                c.closePath();
-                c.fill();
+
+                enemies
+                    .filter(e=>
+                        !e.dead&&
+                        Math.hypot(e.x-myth018.x,e.y-myth018.y)<230
+                    )
+                    .sort((a,b)=>
+                        Math.hypot(a.x-myth018.x,a.y-myth018.y)-
+                        Math.hypot(b.x-myth018.x,b.y-myth018.y)
+                    )
+                    .slice(0,6)
+                    .forEach((e,i)=>{
+                        myth018.lances.push({
+                            target:e,x:e.x,y:e.y,
+                            t:-.3-i*.1,hit:false
+                        });
+                    });
+
+                for(let i=0;i<18;i++){
+                    myth018.feathers.push({
+                        x:myth018.x+(Math.random()-.5)*150,
+                        y:myth018.y+(Math.random()-.5)*46,
+                        z:34+Math.random()*64,
+                        vx:(Math.random()-.5)*16,
+                        t:0,seed:Math.random()*6,
+                        life:1.2+Math.random()*1.4
+                    });
+                }
+            }
+
+            for(const v of myth018.lances){
+                v.t+=dt;
+
+                if(v.t<0&&v.target&&!v.target.dead){
+                    v.x=v.target.x;
+                    v.y=v.target.y;
+                }
+
+                if(!v.hit&&v.t>=0){
+                    v.hit=true;
+                    sound(1180,.16,"triangle",.03,420);
+
+                    if(v.target&&!v.target.dead){
+                        hit(v.target,damage()*1.3,3,60,0);
+                    }
+                }
             }
         }
-        /* нимб */
-        const haloY=p.y-40+Math.sin(t*3)*1.5;
-        c.strokeStyle="#fff3c0";
-        c.lineWidth=3;
-        c.beginPath();
-        c.ellipse(p.x,haloY,13,4.5,0,0,TAU);
-        c.stroke();
-        c.strokeStyle="#ffffff";
-        c.lineWidth=1;
-        c.beginPath();
-        c.ellipse(p.x,haloY,10,3.2,0,0,TAU);
-        c.stroke();
-        glow013(c,p.x,haloY,30,"#ffe6a8",.3);
+    }catch(error){}
+
+    /* перья и последние копья доживают, даже когда сам призыв окончен */
+    if(
+        myth018.t>=myth018.dur&&
+        !myth018.waves.length&&
+        !myth018.feathers.length&&
+        !myth018.lances.some(v=>v.t<.5)
+    )clearMythic018();
+}
+
+/* рыцарь парит, пока идёт призыв; крылья и круг — под ним */
+function withMythic018(draw){
+    const art=window.ArtsBackMythicArt;
+
+    if(!art||!myth018.kind||myth018.busy||home07||transition07)return draw();
+
+    const up=myth018.t<myth018.dur?art.lift(myth018):0;
+
+    if(myth018.t<myth018.dur){
+        try{
+            art.veil(c,myth018,VW,VH);
+            art.back(c,myth018,playerPoint011());
+        }catch(error){}
+    }
+
+    if(!up)return draw();
+
+    c.save();
+    c.translate(0,-Math.round(up));
+    myth018.busy=true;
+
+    try{
+        return draw();
+    }finally{
+        myth018.busy=false;
         c.restore();
-        if(myth018.wave>0){
-            const k=1-myth018.wave/.55;
-            c.save();
-            c.globalAlpha=.5*(1-k);
-            c.strokeStyle="#ffe6a8";
-            c.lineWidth=3;
-            c.beginPath();
-            c.arc(p.x,p.y-16,30+k*150,0,TAU);
-            c.stroke();
-            c.restore();
-        }
     }
 }
+
+function drawMythic018(){
+    const art=window.ArtsBackMythicArt;
+
+    if(!art||!myth018.kind)return;
+
+    art.front(
+        c,myth018,playerPoint011(),
+        (x,y)=>project(x,y,0)
+    );
+}
+
 /* =========================================================
    5. НОВЫЙ БАЗОВЫЙ МЕЧ (id 0)
    ========================================================= */
@@ -666,38 +693,10 @@ drawSword05=function(x,y,a,level){
     return OLD018.sword.apply(this,arguments);
 };
 /* =========================================================
-   6. СКЕЛЕТ-СПУТНИК — СЛАБАЯ ПОДДЕРЖКА
+   6. СКЕЛЕТ-СПУТНИК
+   Без «Костяного яйца» его в игре нет; с реликвией его рисует
+   engine/graphics/characters/Bones.js.
    ========================================================= */
-const SKULL_PALETTE018={
-    k:"#111329",
-    w:"#dac7a7",
-    W:"#fff0c2",
-    r:"#8cf5ff",
-    b:"#3d6c97",
-    g:"#dca45c"
-};
-function drawCompanion018(){
-    if(home07||transition07)return;
-    if(has(6))return;
-    try{
-        let s;
-        if(castleMode08()){
-            s=project(
-                companion.x,
-                companion.y,
-                7+Math.sin(visualTime*5)*2
-            );
-        }else{
-            s=project(
-                companion.x,
-                companion.y,
-                Math.sin(visualTime*5)*2
-            );
-        }
-        glow013(c,s.x,s.y-8,16,"#72ceff",.2);
-        pixelArt(c,skullMap,SKULL_PALETTE018,s.x,s.y,1);
-    }catch(error){}
-}
 /* =========================================================
    7. БОССЫ — БОЛЬШЕ HP, БРОНЯ, БОЛЬШЕ АТАК
    ========================================================= */
@@ -745,7 +744,8 @@ spawnEnemy=function(type,...rest){
     const e=OLD018.spawn.apply(this,[type,...rest]);
     if(e&&e.type==="boss"){
         scaleBoss018(e);
-        bossIntro018(e);
+        /* 0.25: вместо плашки — сцена встречи (Audience) */
+        if(!window.ArtsBackAudience)bossIntro018(e);
     }
     return e;
 };
@@ -1489,9 +1489,7 @@ update=function(dt){
             form018.hits=0;
             if(player)player.ult=0;
         }
-        myth018.timer=0;
-        myth018.wave=0;
-        myth018.kind="";
+        clearMythic018();
     }
     try{
         if(typeof stamina011!=="undefined"){
@@ -1510,7 +1508,7 @@ drawWorld=function(...args){
     const result=OLD018.drawWorld.apply(this,args);
     if(!home07&&!transition07){
         try{
-            drawCompanion018();
+            drawMythic018();
             if(bossUI018.flash>0){
                 c.save();
                 c.globalAlpha=bossUI018.flash*.9;
@@ -1533,29 +1531,16 @@ drawWorld=function(...args){
     return result;
 };
 drawHero07=function(...args){
-    const result=OLD018.drawHero07.apply(this,args);
+    const result=withMythic018(()=>OLD018.drawHero07.apply(this,args));
     if(!home07&&!transition07){
         try{
-            if(form018.active){
-                const p=playerPoint011();
-                c.save();
-                c.globalAlpha=.5;
-                c.strokeStyle="#ff8aa4";
-                c.lineWidth=1;
-                c.beginPath();
-                c.arc(
-                    p.x,
-                    p.y-12,
-                    24+Math.sin(visualTime*7)*3,
-                    0,TAU
-                );
-                c.stroke();
-                c.restore();
-            }
-            drawMythic018();
         }catch(error){}
     }
     return result;
+};
+/* в залах замка рыцаря рисует другая функция: раньше мифики там не были видны вовсе */
+drawPlayer=function(...args){
+    return withMythic018(()=>OLD018.drawPlayer.apply(this,args));
 };
 drawHUD=function(...args){
     const result=OLD018.drawHUD.apply(this,args);
@@ -1586,7 +1571,7 @@ drawHUD=function(...args){
         /* Полоса HP босса и его имя */
         let boss=null;
         try{
-            boss=enemies.find(e=>e.type==="boss"&&!e.dead)||null;
+            boss=enemies.find(e=>e.type==="boss"&&!e.dead&&!e.hold025)||null;
         }catch(error){}
         if(boss){
             const w=150;
@@ -1648,7 +1633,7 @@ drawHUD=function(...args){
                 4
             );
             c.fillStyle="#ffd0da";
-            c.fillText("ФОРМА БЕЗДНЫ "+Math.ceil(form018.time),8,70);
+            c.fillText("ЯРОСТЬ БЕЗДНЫ "+Math.ceil(form018.time),8,70);
         }
         c.restore();
     }catch(error){}
@@ -1723,7 +1708,7 @@ window.artsBack018=function(){
         };
     }catch(error){}
     return {
-        version:"0.22.0-alpha.1",
+        version:"0.28.0-alpha.1",
         form:form018.active?Math.round(form018.time*10)/10:0,
         mythics:myth,
         mythicCast:myth018.kind||null,

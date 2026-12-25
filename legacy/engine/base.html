@@ -3122,6 +3122,12 @@ let VW=512;
 let VH=288;
 let scale=1;
 
+/* 0.27: плотность холста. Координаты игры прежние, а пикселей на каждую
+   сторону вдвое больше — персонажи рисуются подробнее мира */
+const HD=2;
+
+window.ArtsBackDensity=HD;
+
 function resize(){
     const aspect=innerWidth/innerHeight;
 
@@ -3133,10 +3139,12 @@ function resize(){
         VH=Math.round(VW/aspect);
     }
 
-    canvas.width=VW;
-    canvas.height=VH;
+    canvas.width=VW*HD;
+    canvas.height=VH*HD;
 
     scale=innerWidth/VW;
+
+    c.setTransform(HD,0,0,HD,0,0);
 
     c.imageSmoothingEnabled=false;
 }
@@ -3716,6 +3724,8 @@ function resetPlayer(){
         vy:0,
         hp:6,
         max:6,
+        maxBase:6,
+        maxBonusApplied:0,
         angle:0,
         speed:125,
         walk:0,
@@ -4632,6 +4642,11 @@ function hit(e,value,kind=0,knock=0,a=0){
         value-=absorb;
     }
 
+    /* 0.28: темп урона по боссу считается здесь — через это место проходят и меч, и руны, и реликвии */
+    if(e.type==="boss"&&window.ArtsBackMenace?.limit){
+        value=window.ArtsBackMenace.limit(e,value);
+    }
+
     e.hp-=value;
     e.hit=.09;
 
@@ -5242,7 +5257,7 @@ function updatePlayer(dt){
         z.type==="ice"&&distance(z,player)<z.r
     );
 
-    let moveSpeed=player.speed+stat(2)*3;
+    let moveSpeed=(player.speed+stat(2)*3)*(window.ArtsBackRage?.speed||1);
 
     let wantedX=len?dx/len*moveSpeed:0;
     let wantedY=len?dy/len*moveSpeed:0;
@@ -5556,8 +5571,9 @@ function updateEnemies(dt){
 
         if(d<e.r+8&&e.type!=="thief"){
             hurt(
+                window.ArtsBackMenace?window.ArtsBackMenace.touch(e):
                 e.type==="boss"||e.elite?2:1,
-                ENEMY[e.type][0]
+                window.ArtsBackMenace?.foe?.(e)||ENEMY[e.type][0]
             );
         }
 
@@ -6621,7 +6637,7 @@ function drawWorld(){
             );
         }
 
-        if(e.type==="slash"){
+        if(e.type==="slash"&&!window.ArtsBackKnightBody){
             let s=project(e.x,e.y,9);
 
             c.translate(s.x,s.y);
@@ -6912,7 +6928,7 @@ function drawHUD(){
         );
     }
 
-    let boss=enemies.find(e=>e.type==="boss");
+    let boss=enemies.find(e=>e.type==="boss"&&!e.hold025);
 
     if(boss){
         hudBox(VW/2-75,10,150,10);
@@ -7084,7 +7100,9 @@ function start(type="normal",customSeed=null){
         learned=Array.from({length:30},(_,i)=>i);
     }
 
-    player.max=6+Math.floor(stat(3)/4);
+    player.maxBase=6+Math.floor(stat(3)/4);
+    player.maxBonusApplied=0;
+    player.max=player.maxBase;
     player.hp=player.max;
 
     createRoom(training?"training":"battle");
@@ -11468,7 +11486,7 @@ function drawEffects05(){
             }
         }
 
-        if(e.type==="slash"){
+        if(e.type==="slash"&&!window.ArtsBackKnightBody){
             let s=project(e.x,e.y,12);
 
             c.translate(s.x,s.y);
@@ -11788,6 +11806,8 @@ drawWorld=function(){
 
     let actors=[
         ...enemies,
+        // 0.23: боссы доигрывают гибель на своём месте в глубине сцены
+        ...(window.ArtsBackBossStage?.fallen()||[]),
         ...obstacles,
         player
     ];
@@ -11822,7 +11842,7 @@ drawWorld=function(){
 
         G05(c,s.x,s.y-8,17,"#72ceff30");
 
-        pixelArt(c,skullMap,{
+        if(!window.ArtsBackBones?.companion(c,s.x,s.y))pixelArt(c,skullMap,{
             k:ink,
             w:"#d4c8ae",
             W:"#fff1c9",
@@ -14415,6 +14435,9 @@ drawRegent05=function(e,x,y){
 ======================================================== */
 
 drawEnemy=function(e){
+    /* 0.25: живые модели; прежний рисунок остаётся запасным */
+    if(window.ArtsBackMobStage?.draw(e))return;
+
     oldEnemy06(e);
 
     if(!e.variant06)return;
@@ -15077,9 +15100,12 @@ createRoom=function(type="battle"){
     if(type==="boss"){
         let b=BOSSES06[biome];
 
-        notice(b.name.toUpperCase(),b.color);
+        /* 0.25: имя босса теперь звучит в сцене встречи (Audience) */
+        if(!window.ArtsBackAudience){
+            notice(b.name.toUpperCase(),b.color);
 
-        sound(105,.6,"sawtooth",.028,52);
+            sound(105,.6,"sawtooth",.028,52);
+        }
     }
 };
 
@@ -15110,7 +15136,7 @@ die=function(){
 drawHUD=function(){
     oldHUD06();
 
-    let b=enemies.find(e=>e.type==="boss"&&!e.dead);
+    let b=enemies.find(e=>e.type==="boss"&&!e.dead&&!e.hold025);
 
     if(b){
         let data=BOSSES06[b.bossID06||0];
@@ -15551,6 +15577,8 @@ lastHitTime:player.lastHitTime,
 lastHitUsed:player.lastHitUsed,
             hp:player.hp,
             max:player.max,
+            maxBase:player.maxBase,
+            maxBonusApplied:player.maxBonusApplied,
             level:player.level,
             xp:player.xp,
             rage:player.rage,
@@ -17419,7 +17447,7 @@ function updateHero07(dt){
 
     executeJump07();
 
-    let speed=151+stat(2)*3;
+    let speed=(151+stat(2)*3)*(window.ArtsBackRage?.speed||1);
     let accel=grounded07?20:10;
 
     if(
@@ -17888,6 +17916,19 @@ function updateMobs07(dt){
                         cooldown=e.phase===2?2.25:3.2;
                     }
 
+                    /* 0.25: у каждой породы свои приёмы (Menace) */
+                    let plan025=window.ArtsBackMenace?.think(e,dx,dy,d,dir);
+
+                    if(plan025!==undefined&&e.type!=="boss"){
+                        kind=plan025?plan025.kind:null;
+
+                        if(plan025){
+                            delay=plan025.delay;
+                            cooldown=plan025.cooldown;
+                            e.reach025=plan025.reach||0;
+                        }
+                    }
+
                     if(kind){
                         e.attackKind07=kind;
                         e.action=kind;
@@ -18007,7 +18048,11 @@ function updateMobs07(dt){
                     VARIANTS06[e.variant06].name:
                     ENEMY[e.type][0];
 
-            hurt(e.elite||e.type==="boss"?2:1,name);
+            hurt(
+                window.ArtsBackMenace?window.ArtsBackMenace.touch(e):
+                e.elite||e.type==="boss"?2:1,
+                name
+            );
 
             if(mode!=="play")return;
         }
@@ -18740,7 +18785,9 @@ function drawMob07(e){
         e.type!=="dummy"&&
         e.hp<e.max
     ){
-        let h=e.type==="summoner"?36:29;
+        let h=window.ArtsBackMobStage?
+            window.ArtsBackMobStage.height(e)+7:
+            e.type==="summoner"?36:29;
 
         rect(s.x-12,s.y-h,24,3,"#111329");
         rect(
@@ -18749,6 +18796,8 @@ function drawMob07(e){
             1,e.elite?"#ffcd72":"#f06775"
         );
     }
+
+    if(window.ArtsBackMobStage?.telegraph(e,s))return;
 
     if(e.warn>0){
         let p=1-e.warn/e.warnMax;
@@ -18942,6 +18991,10 @@ drawWorld=function(){
         if(!e.dead)drawMob07(e);
     }
 
+    for(let e of window.ArtsBackBossStage?.fallen()||[]){
+        drawEnemy(e);
+    }
+
     drawHero07();
 
     if(has(6)){
@@ -18953,7 +19006,7 @@ drawWorld=function(){
 
         G05(c,p.x,p.y-8,19,"#72ceff44");
 
-        pixelArt(c,skullMap,{
+        if(!window.ArtsBackBones?.companion(c,p.x,p.y))pixelArt(c,skullMap,{
             k:"#111329",
             w:"#dac7a7",
             W:"#fff0c2",
@@ -19222,7 +19275,9 @@ function initialize07(type="normal",customSeed=null,continued=null){
         learned=Array.from({length:30},(_,i)=>i);
     }
 
-    player.max=6+Math.floor(stat(3)/4);
+    player.maxBase=6+Math.floor(stat(3)/4);
+    player.maxBonusApplied=0;
+    player.max=player.maxBase;
     player.hp=player.max;
     player.facing=1;
 
@@ -19235,6 +19290,7 @@ function initialize07(type="normal",customSeed=null,continued=null){
 
     if(continued){
         let d=continued;
+        const savedPlayer=d.player||{};
 
         picked07=d.picked||{};
         defeated07=d.defeated||{};
@@ -19261,7 +19317,23 @@ function initialize07(type="normal",customSeed=null,continued=null){
         gameTime=d.gameTime||0;
         totalTime07=d.totalTime||0;
 
-        Object.assign(player,d.player||{});
+        Object.assign(player,savedPlayer);
+
+        /* 0.29: старые сохранения не содержат отдельной базы maximum.
+           Смотрим именно на savedPlayer: до Object.assign база уже создана
+           из статистики, поэтому проверка player.maxBase не сработала бы.
+           Иначе saved bonus попадал в базу и прибавлялся повторно. */
+        const savedMaximumBonus=Number(picked07.__divinity011?.maximumBonus)||0;
+        const hasSavedMaximumBase=Number.isFinite(savedPlayer.maxBase);
+        const hasSavedMaximumBonus=Number.isFinite(savedPlayer.maxBonusApplied);
+
+        if(!hasSavedMaximumBase){
+            const savedMaximum=Number(savedPlayer.max);
+            const oldBonus=hasSavedMaximumBonus?Number(savedPlayer.maxBonusApplied):savedMaximumBonus;
+            player.maxBase=Math.max(1,(Number.isFinite(savedMaximum)?savedMaximum:Number(player.max)||6)-oldBonus);
+        }
+
+        if(!hasSavedMaximumBonus)player.maxBonusApplied=savedMaximumBonus;
 
         if(player.hp<=0){
             player.hp=player.max;
@@ -21109,7 +21181,12 @@ function enterHall08(
 
         challengeTime=data.challengeTime??44;
 
-    }else{
+    }
+
+    /* зал впервые — или рыцарь пал, и его стражи встали снова (Fate) */
+    if(!data.visited||data.risen027){
+
+        delete data.risen027;
 
         if(sealRoom08(id)){
 
@@ -24109,7 +24186,7 @@ physics07=function(a,dt,isPlayer=false){
             (keys.KeyA?1:0);
 
         const maxSpeed=
-            151+stat(2)*3;
+            (151+stat(2)*3)*(window.ArtsBackRage?.speed||1);
 
         let desired=dir*maxSpeed;
 
@@ -24850,6 +24927,10 @@ waveAttack=function(){
 };
 
 function drawSlash09(s){
+
+    /* 0.25: след клинка рисует сам рыцарь (KnightBody) */
+    if(window.ArtsBackKnightBody)return;
+
 
     let p=project(s.x,s.y);
 

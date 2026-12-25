@@ -430,8 +430,52 @@
             const layer019 = [
 
                 ["audio019", "legacy/extensions/audio019.js"],
+                ["SoundBank", "engine/audio/SoundBank.js"],
                 ["motion019", "legacy/extensions/motion019.js"],
-                ["bossart019", "legacy/extensions/bossart019.js"]
+                ["bossart019", "legacy/extensions/bossart019.js"],
+
+                /* 0.23: анимированные боссы (bossart019 остаётся запасным) */
+                ["PixelRig", "engine/graphics/bosses/PixelRig.js"],
+                ["BossActor", "engine/graphics/bosses/BossActor.js"],
+                ["BlindRegent", "engine/graphics/bosses/BlindRegent.js"],
+                ["RotMother", "engine/graphics/bosses/RotMother.js"],
+                ["AshExecutioner", "engine/graphics/bosses/AshExecutioner.js"],
+                ["FrostQueen", "engine/graphics/bosses/FrostQueen.js"],
+                ["StarDevourer", "engine/graphics/bosses/StarDevourer.js"],
+                ["BossStage", "engine/graphics/bosses/BossStage.js"],
+
+                /* 0.25: общий скелет маленьких персонажей и новый рыцарь */
+                ["Chibi", "engine/graphics/characters/Chibi.js"],
+                ["KnightBody", "engine/graphics/characters/KnightBody.js"],
+                ["Mobs", "engine/graphics/characters/Mobs.js"],
+                ["Bones", "engine/graphics/characters/Bones.js"],
+                ["MobStage", "engine/graphics/characters/MobStage.js"],
+                ["Valor", "engine/combat/Valor.js"],
+                ["Menace", "engine/combat/Menace.js"],
+                ["Rage", "engine/combat/Rage.js"],
+                ["Foley", "engine/audio/Foley.js"],
+
+                /* 0.24: характер рыцаря, мифики, вступление и финал */
+                ["KnightMood", "engine/animation/KnightMood.js"],
+                ["Theatre", "engine/story/Theatre.js"],
+                ["Audience", "engine/story/Audience.js"],
+                ["Blacksmith", "engine/story/Blacksmith.js"],
+                ["StoryIntro", "engine/story/StoryIntro.js"],
+                ["Colossus", "engine/graphics/bosses/Colossus.js"],
+                ["BossAura", "engine/graphics/bosses/BossAura.js"],
+                ["Wings", "engine/graphics/effects/Wings.js"],
+                ["MythicArt", "engine/graphics/effects/MythicArt.js"],
+                ["FallenCastle", "engine/story/FallenCastle.js"],
+                ["SkyBattle", "engine/story/SkyBattle.js"],
+                ["Duel", "engine/story/Duel.js"],
+                ["Hands", "engine/graphics/characters/Hands.js"],
+                ["ThroneHall", "engine/story/ThroneHall.js"],
+                ["Endings", "engine/story/Endings.js"],
+                ["Farewell", "engine/story/Farewell.js"],
+                ["FinalBattle", "engine/story/FinalBattle.js"],
+                ["Finale", "engine/story/Finale.js"],
+                ["Fate", "engine/story/Fate.js"],
+                ["LevelSelect", "engine/story/LevelSelect.js"]
             ];
 
             const point019 =

@@ -256,7 +256,7 @@
             );
             /* Таймер простоя — для мелких деталей характера */
             const idleNow =
-                data.movement < .08 &&
+                a.movement < .08 &&
                 !(data.dash > 0) &&
                 !(data.swing > 0) &&
                 data.hp > 0;

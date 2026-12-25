@@ -116,6 +116,9 @@
                         : 1
                 );
 
+        /* 0.24: характер рыцаря (engine/animation/KnightMood.js) */
+        const mood = window.ArtsBackKnightMood?.current || null;
+
         return {
 
             x: point.x,
@@ -129,15 +132,42 @@
 
             angle: player.angle || 0,
 
-            facing,
+            facing: mood?.face || facing,
+
+            mood,
 
             swing: player.swing || 0,
 
             dash: player.dash || 0,
+
+            /* 0.25: рывок относительно взгляда, полёт, блок и близкий враг */
+            dashX:
+                (Number(player.dx) || 0) *
+                facing,
+
+            air:
+                !castle &&
+                !grounded07 &&
+                !(player.jump > 0),
+
+            strike:
+                Number(skyStrike07) > 0
+                    ? 1 - skyStrike07 / (Number(skyStrikeMax07) || .75)
+                    : 0,
+
+            block: Number(player.guard025) || 0,
+
+            threat: enemies.some(e =>
+                !e.dead &&
+                e.type !== "dummy" &&
+                Math.abs(e.x - player.x) < 150 &&
+                Math.abs(e.y - player.y) < 90
+            ),
+
             vy: player.vy || 0,
             vx: player.vx || 0,
 
-            inv: player.inv || 0,
+            inv: window.ArtsBackMythic?.active ? 0 : player.inv || 0,
 
             sword: swordID,
 
