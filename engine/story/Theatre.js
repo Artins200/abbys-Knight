@@ -11,6 +11,15 @@
            yield T.tween(.5, k => { hero.x = 10 * k; });
            yield T.say("КУЗНЕЦ", "О, ты уже проснулся?");
        }
+
+   Кинематографические инструменты (0.30, поверх кадров сцен):
+       T.setCine(1)            — леттербокс плавно закрывается/открывается
+       yield T.title(главная, подзаголовок, секунды)
+                               — титульная карточка по центру кадра
+       T.showCard(...)         — та же карточка без yield (для update-сцен)
+       yield T.now(() => T.slow(0.3, 1.2))
+                               — слоу-мо на 1.2 реальных секунды: сценарий,
+                                 реплики и update идут медленнее, потом само отпускает
    ============================================================ */
 ;(function theatre024(){
 
@@ -24,6 +33,8 @@
     let line = null;             /* текущая реплика */
     let held = new Set();
     let hint = 0;
+    let cine = 0, cineTarget = 0;
+    let card = null;             /* титульная карточка поверх кадра сцены */
 
     /* ---------- мелкий пиксельный инструмент ---------- */
 
@@ -261,6 +272,10 @@
         hint = 0;
         show.time = 0;
         show.ff = false;
+        show.slowF = 1;
+        show.slowT = 0;
+        cine = cineTarget = 0;
+        card = null;
         /* по умолчанию сцена пропускается; непропускаемость — явно заданная
            skippable:false (бой, сцена с обязательным выбором), а не забытый флаг */
         if(show.skippable === undefined && !show.fastForward)show.skippable = true;
@@ -337,6 +352,8 @@
         if(skipped && !hardSkippable(old))return false;
 
         old.ff = false;
+        card = null;
+        cineTarget = 0;
 
         show = null;
         line = null;
@@ -350,6 +367,104 @@
 
     function drop(color, time){
         curtain = {color:color || "#05060f", t:0, max:time || .9};
+    }
+
+    /* ---------- кинематографика поверх кадра ---------- */
+
+    function setCine(v){
+        cineTarget = clamp(Number(v) || 0, 0, 1);
+    }
+
+    function showCard(mainText, subText, time, o){
+        card = {
+            main:String(mainText || ""), sub:String(subText || ""),
+            t:0, max:time || 2.4, mode:"auto",
+            color:(o && o.color) || "#ffe9b0"
+        };
+    }
+
+    /* шаг сценария: карточка живёт ровно столько, сколько шаг (ускорение и слоу-мо действуют как на wait) */
+    function titleCard(mainText, subText, time, o){
+        time = time || 2.4;
+
+        let t = 0, born = false;
+
+        return dt => {
+            if(!born){
+                born = true;
+                card = {
+                    main:String(mainText || ""), sub:String(subText || ""),
+                    t:0, max:time, mode:"step",
+                    color:(o && o.color) || "#ffe9b0"
+                };
+            }
+
+            t += dt;
+
+            if(card && card.mode === "step")card.t = t;
+
+            if(t >= time){
+                if(card && card.mode === "step")card = null;
+
+                return true;
+            }
+
+            return false;
+        };
+    }
+
+    /* включить слоу-мо на dur реальных секунд — сразу при вызове;
+       возвращает шаг-пустышку, чтобы работало и как yield T.slow(...) */
+    function slow(k, dur){
+        if(show){
+            show.slowF = clamp(Number(k) || 1, .05, 1);
+            show.slowT = Math.max(0, Number(dur) || 0);
+        }
+
+        return () => true;
+    }
+
+    function drawCine(q){
+        if(cine > .01){
+            const bh = Math.round(26 * cine);
+
+            px(q, 0, 0, VW, bh, "#05040a");
+            px(q, 0, VH - bh, VW, bh, "#05040a");
+        }
+
+        if(!card)return;
+
+        const k = soft(card.t / .35) * clamp((card.max - card.t) / .5, 0, 1);
+
+        if(k <= 0)return;
+
+        const y = Math.round(VH / 2);
+
+        q.save();
+        q.globalAlpha = k * .55;
+        px(q, 0, y - 30, VW, 60, "#07040f");
+        q.globalAlpha = k;
+        q.textAlign = "center";
+        q.textBaseline = "middle";
+        q.font = "bold 24px Georgia,serif";
+        q.fillStyle = "#05030a";
+        q.fillText(card.main, VW / 2 + 2, y - 10);
+        q.fillStyle = card.color;
+        q.fillText(card.main, VW / 2, y - 12);
+
+        const lw = Math.round(120 * k);
+
+        px(q, Math.round(VW / 2 - lw), y + 2, lw * 2, 1, "#c88aff");
+
+        if(card.sub){
+            q.font = "bold 9px monospace";
+            q.fillStyle = "#05030a";
+            q.fillText(card.sub, VW / 2 + 1, y + 16);
+            q.fillStyle = "#d8a0ff";
+            q.fillText(card.sub, VW / 2, y + 15);
+        }
+
+        q.restore();
     }
 
     function drawSkipHint(q, s){
@@ -385,11 +500,29 @@
     function frame(dt){
         const s = show;
 
-        dt = clamp(dt, 0, .05);
+        const rawDt = clamp(dt, 0, .05);
+
+        dt = rawDt;
         s.time += dt;
         visualTime += dt;
         if(window.ArtsBackKnightBody)window.ArtsBackKnightBody.clock += dt;
         hint += dt;
+        cine += (cineTarget - cine) * Math.min(1, rawDt * 5);
+
+        if(card && card.mode === "auto"){
+            card.t += rawDt;
+            if(card.t >= card.max)card = null;
+        }
+
+        /* слоу-мо: окно в реальном времени, внутри — замедленный dt для всего */
+        if(s.slowT > 0){
+            s.slowT -= rawDt;
+
+            if(s.slowT <= 0){
+                s.slowT = 0;
+                s.slowF = 1;
+            }else dt *= s.slowF || 1;
+        }
 
         /* ускорение: сценарий и update идут быстрее, счётчики сцены — как обычно.
            В интерактивный момент (выбор) ускорение гаснет само. */
@@ -430,6 +563,7 @@
         drawLine(c);
 
         drawSkipHint(c, s);
+        drawCine(c);
 
         c.restore();
     }
@@ -554,11 +688,13 @@
         version:"0.24",
         px, layer, base, film, grab, blit, glow, soft, clamp, say,
         start, stop, drop, trySkip,
+        setCine, showCard, title:titleCard, slow,
         held,
         /* музыка боя вместо музыки меню (audio019) */
         battle:false,
         get active(){ return Boolean(show); },
         get line(){ return line; },
+        get cine(){ return cine; },
         wait(time){
             let t = 0;
 

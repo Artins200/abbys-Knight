@@ -1139,6 +1139,8 @@
     function* script(){
         const h = S.hero, smith = S.smith;
 
+        T.setCine(1);
+
         /* темнота, где-то стучит молот */
         yield wait(1.9);
         yield tween(.55, k => { S.lids = 1 - soft(k) * .34; });
@@ -1345,6 +1347,8 @@
     function* homecoming(only){
         const E = window.ArtsBackEndings, h = S.hero, smith = S.smith;
         const talk = (text, o) => T.say("КУЗНЕЦ", text, o);
+
+        T.setCine(1);
 
         T.music = "menu";
         S.gem = {x:h.x, y:FLOOR - 14, k:1};

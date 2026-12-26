@@ -1753,6 +1753,7 @@
         }());
         T.battle = true;
         T.music = "final";
+        T.showCard("ПОСЛЕДНЯЯ СХВАТКА", "", 2.6);
         T.start({
             /* чистая катсцена после уже выигранного боя: ESC пропускает её в ending chain */
             skippable:true,

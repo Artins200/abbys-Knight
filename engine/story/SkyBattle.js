@@ -869,6 +869,7 @@
 
     function crackBurst(x, y, big){
         if(big){
+            B.crackT = 0;
             B.white = 1;
             B.stop = Math.max(B.stop, .18);
             shakeBy(2.4);
@@ -1069,17 +1070,24 @@
         /* череп оседает; руки, вцепившиеся в него, оседают вместе с ним */
         const y0 = c0.y, tilt0 = c0.tilt || 0;
         const handY = c0.hands.map(h => h.y);
+        const px0 = p.x, py0 = p.y;
 
+        snd("wing", {vol:.7, rate:1.3});
         yield T.tween(.9, k => {
             const e = soft(k);
 
             c0.y = y0 + 30 * e;
             c0.tilt = tilt0 + .16 * e;
             c0.hands.forEach((h, i) => { h.y = handY[i] + 30 * e; });
+
+            /* рыцарь сам уходит к павшему: не зритель, а тот, кто это сделал */
+            p.x = mix(px0, c0.x + 54, e);
+            p.y = mix(py0, c0.y + 96, e);
         });
 
         B.jawTo = 0;
         B.title = {t:0, max:3.6, a:"ОН УПАЛ", b:"но Солнце всё ещё бьётся в нём"};
+        p.body.act("triumph", {restart:true});
         snd("choir", {vol:.9});
         snd("heart", {vol:1, gap:0});
         snd("boom", {vol:.7, gap:.05});
@@ -1495,6 +1503,12 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         }
 
         B.motes = B.motes.filter(m => m.t < 9);
+
+        if(B.crackT >= 0)B.crackT += dt;
+
+        if(B.phase > 0 && B.motes.length < 90 && Math.random() < dt * 1.7){
+            B.motes.push({x:Math.random() * w, y:-4, vx:(Math.random() - .5) * 22, vy:14 + Math.random() * 18, t:0});
+        }
 
         if(B.title){
             B.title.t += dt;
@@ -2003,6 +2017,34 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             px(q, 0, h - bh, w, bh, "#05040a");
         }
 
+        if(B.crackT >= 0 && B.crackT < 2.2){
+            const life = 1 - B.crackT / 2.2;
+
+            q.save();
+            q.globalAlpha = .8 * life;
+            q.strokeStyle = "#ffd9a0";
+            q.lineWidth = 1;
+
+            for(let i = 0; i < 6; i++){
+                const a = i / 6 * TAU + .5;
+
+                q.beginPath();
+                q.moveTo(Math.round(c0.x), Math.round(c0.y - 4));
+
+                for(let j = 1; j <= 5; j++){
+                    const len = (j / 5) * Math.min(120, 26 + B.crackT * 72);
+                    const wob = Math.sin(i * 12.9 + j * 7.3) * 9 * (j / 5);
+
+                    q.lineTo(Math.round(c0.x + Math.cos(a) * len + Math.cos(a + .9) * wob),
+                             Math.round(c0.y - 4 + Math.sin(a) * len + Math.sin(a + .9) * wob));
+                }
+
+                q.stroke();
+            }
+
+            q.restore();
+        }
+
         if(B.trans && B.trans.t > .7 && !B.trans.skip){
             q.globalAlpha = .6 * clamp(B.trans.t - .7, 0, 1);
             text(q, "ESC — ПРОПУСТИТЬ", w / 2, h - 40, 8, "#e6dcff");
@@ -2095,7 +2137,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             hp:1, shown:1, lag:0, phase:0, tone:0, move:0, think:null, also:null, second:null,
             shots:[], marks:[], rays:[], roots:[], waves:[], parts:[], rings:[], chunks:[], motes:[], beam:null,
             jawTo:0, fireTo:0, cageTo:0, stare:0, track:16,
-            shake:0, red:0, white:1, stop:0, slow:0, cine:0, trans:null, dawn:0, dawnTo:0,
+            shake:0, red:0, white:1, stop:0, slow:0, cine:0, trans:null, crackT:-1, dawn:0, dawnTo:0,
             title:{t:0, max:3.2, a:"ПОЖИРАТЕЛЬ ЗВЁЗД", b:"истинный облик"}, hint:9,
             checkpoint:{phase:0, hp:1}, falls:0, lost:0, over:"", calm:false, turn:false
         };

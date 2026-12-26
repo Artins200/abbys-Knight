@@ -109,6 +109,16 @@
         S.speech = {who, text, duration:duration || 4, t:0};
     }
 
+    /* заморозка кадра на ударах: время встаёт, потом возвращается */
+    function freeze(sec){
+        if(S)S.freezeT = Math.max(S.freezeT || 0, sec);
+    }
+
+    /* толчок камеры в зум на событии (гаснет в updateFX) */
+    function kick(v){
+        if(S)S.zoomKick = Math.max(S.zoomKick || 0, v);
+    }
+
     function spark(x, y, n, color, power){
         if(!S)return;
         power = power || 1;
@@ -449,6 +459,7 @@
             S.buildingDamage = 0;
             S.buildingBreak = 0;
         }else if(name === "aftermath"){
+            kick(.3);
             S.chapter = "V · ПОБЕДА?";
             S.hero.aloft = false;
             S.hero.act("triumph", {restart:true});
@@ -466,6 +477,7 @@
             S.qteFails = 0;
             beginQteMode(0);
         }else if(name === "victory"){
+            kick(.45);
             S.chapter = "VII · СОЛНЦЕ РАЗБИТО";
             S.hero.aloft = false;
             S.hero.act("triumph", {restart:true});
@@ -477,6 +489,7 @@
             snd("choice", {vol:1, gap:0});
             snd("heart", {vol:1, gap:0});
         }else if(name === "strike"){
+            kick(.3);
             S.chapter = "VIII · ПОСЛЕДНИЙ УДАР";
             S.hero.aloft = false;
             S.hero.act("");
@@ -491,6 +504,7 @@
             S.laser = 0;
             S.laserCharge = 0;
         }else if(name === "souls"){
+            kick(.4);
             S.chapter = "IX · ДУШИ ПЯТИ БОССОВ";
             S.hero.aloft = false;
             S.hero.act("slump", {restart:true});
@@ -561,6 +575,9 @@
         if(!S || !S.qte)return;
 
         const next = S.qteModeIndex + 1;
+
+        freeze(.06);
+        kick(.2);
         snd("choice", {vol:.7, gap:0});
         spark(S.foeX, S.foeY + 50, 24, "#ffe09a", 1.4);
 
@@ -819,6 +836,8 @@
                 S.buildingDamage = 1;
                 S.shake = 3.2;
                 S.white = .85;
+                freeze(.16);
+                kick(.6);
                 S.hero.slash();
                 S.hero.angle = Math.PI;
                 S.foe.flash = 1.4;
@@ -839,6 +858,8 @@
                 S.block = 1;
                 S.shake = 2.2;
                 S.white = .55;
+                freeze(.2);
+                kick(.5);
                 S.hero.hurt = .35;
                 S.foe.flash = 1;
                 spark((S.heroX + S.foeX) / 2, S.heroY - 28, 30, "#ffffff", 1.8);
@@ -854,6 +875,14 @@
             if(p >= 4){
                 S.laserCharge = Math.max(0, 1 - (p - 4) * 2);
                 S.laser = p < 12 ? unit((p - 4) / .25) : 1 - unit((p - 12) / 2);
+
+                const sb = Math.floor(p * 1.8);
+
+                if(sb !== S.strikeBeat){
+                    S.strikeBeat = sb;
+                    S.shake = Math.max(S.shake, .6);
+                    spark(S.heroX + (Math.random() - .5) * 80, ground() - 2, 7, "#c06aff", .7);
+                }
                 if(!S.spoke){
                     S.spoke = true;
                     S.hero.hurt = .7;
@@ -870,9 +899,19 @@
 
             for(const soul of S.souls){
                 soul.t = unit((p - soul.delay) / 3.2);
+
+                if(soul.t > .05 && soul.t < .95 && Math.random() < dt * 5){
+                    const e = soft(soul.t);
+                    const ty = S.foeY + 88 * S.foeScale;
+
+                    bolt(mix(soul.sx, S.foeX, e), mix(soul.sy, ty, e) - Math.sin(soul.t * Math.PI) * 42, S.foeX, ty, soul.color);
+                }
+
                 if(soul.t >= 1 && !soul.done){
                     soul.done = true;
                     S.soulCount++;
+                    freeze(.1);
+                    kick(.3);
                     spark(S.foeX, targetY, 18, soul.color, 1.4);
                     ring(S.foeX, targetY, 55, soul.color, .45);
                     snd("choice", {vol:.55, rate:.7 + S.soulCount * .08, gap:.05});
@@ -913,6 +952,19 @@
     function updateFX(dt){
         if(!S)return;
 
+        /* воздух полон тлеющего пепла; в тёмных этапах он фиолетовый и гуще */
+        const darkStage = ["strike", "souls", "cameo", "curtain"].includes(S.stage);
+
+        if(Math.random() < dt * (darkStage ? 16 : 7)){
+            S.parts.push({
+                x:S.cam + Math.random() * W(), y:ground() - Math.random() * 36,
+                vx:(Math.random() - .5) * 16, vy:-12 - Math.random() * 26,
+                life:1 + Math.random() * 1.4, max:2.4,
+                color:darkStage && Math.random() < .6 ? "#c06aff" : (Math.random() < .5 ? "#ffb84a" : "#d58aff"),
+                size:Math.random() < .3 ? 2 : 1, gravity:-14
+            });
+        }
+
         for(const p of S.parts){
             p.life -= dt;
             p.x += p.vx * dt;
@@ -938,6 +990,7 @@
         S.bolts = S.bolts.filter(b => b.t < b.life);
 
         S.shake = Math.max(0, S.shake - dt * 2.5);
+        S.zoomKick = Math.max(0, (S.zoomKick || 0) - dt * 1.8);
         S.white = Math.max(0, S.white - dt * 1.8);
         S.red = Math.max(0, S.red - dt * 2);
         S.block = Math.max(0, S.block - dt * .65);
@@ -950,6 +1003,11 @@
     function update(dt){
         if(!S || S.paused)return;
         dt = clamp(dt, 0, .05);
+
+        if(S.freezeT > 0){
+            S.freezeT -= dt;
+            return;
+        }
         S.t += dt;
         S.stageT += dt;
 
@@ -1299,13 +1357,45 @@
        ============================================================ */
 
     function present(q){
-        const w = W(), h = H(), z = Math.max(1, S.zoom), vw = w / z, vh = h / z;
+        const w = W(), h = H(), z = Math.max(1, S.zoom + (S.zoomKick || 0)), vw = w / z, vh = h / z;
         const shakeX = Math.sin(S.t * 71) * S.shake * 3, shakeY = Math.sin(S.t * 57) * S.shake * 2;
         const cx = clamp(S.focusX - vw / 2 + shakeX, 0, w - vw);
         const cy = clamp(S.focusY - vh / 2 + shakeY, 0, h - vh);
 
         q.imageSmoothingEnabled = false;
         T.blit(q, film, cx, cy, vw, vh, 0, 0, w, h);
+    }
+
+    const BIG_TITLES = {
+        arrival:["ПОЖИРАТЕЛЬ ЗВЁЗД", "хранитель последнего Солнца", 3.4],
+        aftermath:["ПОБЕДА?", "", 2.6],
+        victory:["СОЛНЦЕ РАЗБИТО", "", 2.4],
+        souls:["ДУШИ ПЯТИ БОССОВ", "он поглотит их все", 3.2]
+    };
+
+    function drawBigTitle(q){
+        const spec = BIG_TITLES[S.stage];
+
+        if(!spec)return;
+
+        const [main, sub, dur] = spec, t = S.stageT;
+
+        if(t < .15 || t > dur)return;
+
+        const k = soft((t - .15) / .5) * clamp((dur - t) / .6, 0, 1);
+
+        if(k <= 0)return;
+
+        const y = Math.round(H() * .34), w = W();
+
+        q.save();
+        q.globalAlpha = k * .5;
+        px(q, 0, y - 34, w, 68, "#07040f");
+        q.globalAlpha = k;
+        label(q, main, w / 2, y - 12, 25, "#ffe9b0", "center", "Georgia,serif");
+        px(q, w / 2 - 90 * k, y + 2, 180 * k, 1, "#c06aff");
+        if(sub)label(q, sub, w / 2, y + 18, 9, "#d8a0ff");
+        q.restore();
     }
 
     function drawChapter(q){
@@ -1432,6 +1522,7 @@
         drawWorld(film);
         present(q);
         drawChapter(q);
+        drawBigTitle(q);
         drawSpeech(q);
         drawQte(q);
         drawBars(q);
@@ -1487,6 +1578,7 @@
             buildingDamage:0, buildingBreak:0, buildingHit:false,
             qte:null, qteRetry:0, qteFails:0, qteModeIndex:0, qteRetryMode:0,
             lastBeat:-1, blocked:false, laserCharged:false, spoke:false,
+            freezeT:0, zoomKick:0, strikeBeat:-1,
             soulsSpoke:false, finalSpoke:false, mateCast:false
         };
 

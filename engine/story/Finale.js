@@ -88,7 +88,7 @@
     let copy = null;
 
     function hall(){
-        S = {t:0, zoom:0, shake:0, white:.9, black:0, bars:0, heart:0, pace:0, thump:0, second:0, dark:0};
+        S = {t:0, zoom:0, shake:0, white:.9, black:0, bars:0, heart:0, pace:0, thump:0, second:0, dark:0, crack:0};
 
         const e = boss;
 
@@ -98,6 +98,9 @@
             yield tween(.5, k => { S.white = .9 * (1 - k); S.bars = soft(k); });
             yield wait(.35);
             e.finale024 = "kneel";
+
+            /* камера вползает в замедлении: босс на коленях — событие, а не поза */
+            yield T.now(() => T.slow(.35, 2.2));
             yield tween(1.25, k => { S.zoom = soft(k); });
             S.shake = 1;
             fx(58, .5, "square", .07, 30);
@@ -109,10 +112,24 @@
             yield T.say("ПОЖИРАТЕЛЬ ЗВЁЗД", "Ты думаешь… это конец, маленький рыцарь?", {pitch:52, speed:22});
             S.pace = 1.7;
             yield T.say("ПОЖИРАТЕЛЬ ЗВЁЗД", "Ты разбил лишь скорлупу. Солнце вашего королевства… всё ещё бьётся ВО МНЕ!", {pitch:46, speed:26});
+
+            /* именная карточка в самом тихом месте: сердце колотится, камера дышит */
+            yield T.title("ПОЖИРАТЕЛЬ ЗВЁЗД", "хранитель последнего Солнца", 2.8, {color:"#e8a0ff"});
             S.pace = 3.4;
             yield tween(1, k => { S.shake = Math.max(S.shake, k * .6); S.pace = 3.4 + k * 3; });
 
+            /* трещины по доспеху бегут раньше рук: три содрогания, потом разрыв */
+            for(let i = 0; i < 3; i++){
+                S.crack = (i + 1) / 3;
+                S.shake = Math.max(S.shake, .9 + i * .6);
+                fx(190 - i * 35, .3, "sawtooth", .055, 50);
+                yield wait(.3);
+            }
+
+            yield T.now(() => T.slow(.3, .9));
+
             /* руки */
+            S.crack = 1;
             e.finale024 = "burst";
             S.white = .7;
             S.shake = 2.2;
@@ -167,12 +184,42 @@
 
                 copy = T.grab(T.film(copy, w, h));
 
-                const z = 1 + S.zoom, vw = w / z, vh = h / z;
+                const z = 1 + S.zoom + (S.thump || 0) * .05, vw = w / z, vh = h / z;
                 const cx = clamp(mix(w / 2, at.x, S.zoom) - vw / 2, 0, w - vw), cy = clamp(mix(h / 2, at.y - 34, S.zoom) - vh / 2, 0, h - vh);
                 const sx = Math.round(Math.sin(S.t * 71) * S.shake * 4), sy = Math.round(Math.sin(S.t * 57) * S.shake * 3);
 
                 q.imageSmoothingEnabled = false;
                 T.blit(q, copy, cx, cy, vw, vh, sx, sy, w, h);
+
+                /* трещины расходятся от босса по самому кадру */
+                if(S.crack > 0){
+                    const ox = sx + (at.x + 4 - cx) * z, oy = sy + (at.y - 40 - cy) * z;
+
+                    q.save();
+                    q.globalAlpha = .8 * S.crack;
+                    q.strokeStyle = "#ffd9a0";
+                    q.lineWidth = 1;
+
+                    for(let i = 0; i < 6; i++){
+                        const a = i / 6 * Math.PI * 2 + .4;
+
+                        q.beginPath();
+                        q.moveTo(Math.round(ox), Math.round(oy));
+
+                        for(let j = 1; j <= 5; j++){
+                            const len = (j / 5) * (26 + S.crack * 100);
+                            const wob = Math.sin(i * 12.9 + j * 7.3) * 10 * (j / 5);
+
+                            q.lineTo(Math.round(ox + Math.cos(a) * len + Math.cos(a + .9) * wob * z),
+                                     Math.round(oy + Math.sin(a) * len + Math.sin(a + .9) * wob * z));
+                        }
+
+                        q.stroke();
+                    }
+
+                    q.restore();
+                }
+
                 bars(q, S.bars);
                 cover(q, S.white, "#fff6ff");
             },
@@ -198,7 +245,7 @@
         hero.aloft = true;
         S = {
             t:0, cam:0, white:1, bars:1, shake:0, black:0, art, col, hero,
-            rise:0, fly:null, wings:0, flap:0, mote:null, near:0, up:0, birds:[], auto:true
+            rise:0, fly:null, wings:0, flap:0, mote:null, near:0, up:0, birds:[], chunks:[], auto:true
         };
 
         for(let i = 0; i < 14; i++)S.birds.push({x:VW / 2 + (Math.random() - .5) * 200, y:70 + Math.random() * 70, s:Math.random() < .5 ? -1 : 1, v:34 + Math.random() * 30, p:Math.random() * 6});
@@ -218,6 +265,9 @@
             S.mote = {x:VW / 2, y:col.y + 88, t:0};
             fx(700, 1, "sine", .04, 1500);
             yield tween(.55, k => { S.near = soft(k); });
+
+            /* искра летит в замедлении — момент, ради которого всё это */
+            yield T.now(() => T.slow(.3, 1.6));
             yield tween(.95, k => {
                 S.mote.k = soft(k);
             });
@@ -228,6 +278,7 @@
             S.fly.lift = true;
             hero.act("").eyes("wide", "");
             yield tween(.6, k => { S.wings = soft(k); });
+            yield T.title("СОЛНЦО ДАЛО ТЕБЕ КРЫЛЬЯ", "теперь — в небо", 2.6, {color:"#ffd27a"});
             yield wait(.35);
             hero.eyes("stars");
             fx(880, .5, "triangle", .03, 1320);
@@ -287,6 +338,25 @@
                 }
 
                 if(art.split > 0 && art.split < 1)art.shake = Math.max(art.shake, .8);
+
+                /* обломки сыплются с разломанного замка, пока Колосс встаёт */
+                if(art.split > 0 && art.split < 1 && Math.random() < dt * 24){
+                    S.chunks.push({
+                        x:VW / 2 + (Math.random() - .5) * 280, y:VH * .3 + Math.random() * 90,
+                        vx:(Math.random() - .5) * 60, vy:30 + Math.random() * 70,
+                        r:Math.random() * 6, vr:(Math.random() - .5) * 8, s:2 + Math.random() * 4, t:0
+                    });
+                }
+
+                for(const c of S.chunks){
+                    c.t += dt;
+                    c.x += c.vx * dt;
+                    c.y += c.vy * dt;
+                    c.vy += 190 * dt;
+                    c.r += c.vr * dt;
+                }
+
+                S.chunks = S.chunks.filter(c => c.y < VH + 20 && c.t < 4);
 
                 art.update(d);
                 S.rise = soft((art.t - 8.6) / 2.6);
@@ -404,6 +474,15 @@
                     disc(s, S.mote.x, S.mote.y, 1, "#ffffff");
                 }
 
+                for(const c of S.chunks){
+                    s.save();
+                    s.translate(Math.round(c.x), Math.round(c.y));
+                    s.rotate(c.r);
+                    px(s, -c.s / 2 - 1, -c.s / 2 - 1, c.s + 2, c.s + 2, "#1d1234");
+                    px(s, -c.s / 2, -c.s / 2, c.s, c.s, "#d6cce6");
+                    s.restore();
+                }
+
                 /* наезд на рыцаря в тот самый миг */
                 const z = 1 + S.near * 2, vw = w / z, vh = h / z;
                 const cx = f ? clamp(mix(w / 2, f.x, S.near) - vw / 2, 0, w - vw) : 0, cy = f ? clamp(mix(h / 2, f.y - 18, S.near) - vh / 2, 0, h - vh) : 0;
@@ -505,7 +584,7 @@
         const hero = new mood.Puppet(VW * .4, G, {sword:blade()});
 
         Sky.end();
-        S = {t:0, black:1, title:0, hero, bars:1, ash:[], drops:[], near:1, foot:0};
+        S = {t:0, black:1, title:0, hero, bars:1, ash:[], drops:[], birds:[], near:1, foot:0};
         hero.face = 1;
         hero.angle = .12;
         hero.act("carry");
@@ -540,6 +619,11 @@
                     say("heart", {vol:.5});
                 }
 
+                /* к рассвету из руин разлетаются птицы */
+                if(t > 3.4 && Math.random() < dt * .6 && S.birds.length < 7){
+                    S.birds.push({x:-12, y:26 + Math.random() * 66, v:38 + Math.random() * 30, p:Math.random() * 6});
+                }
+
                 if(t > 3.1 && !S.title){
                     S.title = .001;
                     fx(196, 2.2, "triangle", .045, 196);
@@ -559,6 +643,12 @@
             update(dt){
                 S.t += dt;
                 if(S.title)S.title += dt;
+                for(const b of S.birds){
+                    b.p += dt * 9;
+                    b.x += b.v * dt;
+                    b.y -= dt * 5;
+                }
+                S.birds = S.birds.filter(b => b.x < VW + 16);
                 hero.update(dt);
                 if(Math.random() < dt * 16)S.ash.push({x:Math.random() * VW, y:-4, v:12 + Math.random() * 16, t:0, hot:Math.random() < .3});
                 for(const d of S.ash)d.t += dt;
@@ -572,6 +662,17 @@
                 const q = copy;
 
                 q.drawImage(sky("blood", w, h), 0, 0);
+
+                /* небо теплеет к горизонту, пока он уходит */
+                const dawnK = soft((t - 3.2) / 5);
+
+                if(dawnK > 0){
+                    for(let i = 0; i < 4; i++){
+                        q.globalAlpha = dawnK * .055 * (4 - i);
+                        px(q, 0, G - 72 + i * 18, w, 18, "#ff9a5a");
+                    }
+                    q.globalAlpha = 1;
+                }
 
                 /* остывшее солнце: бурый уголь, по кромке ещё тлеет */
                 const sx = w * .69, sy = G - 40, r = 46;
@@ -593,6 +694,14 @@
                 q.globalAlpha = 1;
                 clouds(q, t * 4, G - 52, w, ["#5a1a34", "#40122c", "#7a2a3c"], 3, 110);
                 ruins(q, w, G);
+
+                for(const b of S.birds){
+                    const f = Math.sin(b.p) * 3;
+
+                    px(q, b.x - 3, b.y - f, 3, 1, "#2a1626");
+                    px(q, b.x, b.y + f, 3, 1, "#2a1626");
+                    px(q, b.x - 1, b.y, 2, 1, "#2a1626");
+                }
 
                 for(let x = 0; x < w; x += 2){
                     const v = Math.sin(x * .031) * 3 + Math.sin(x * .11) * 1.4;
@@ -630,6 +739,8 @@
                     q.globalAlpha = k;
                     Sky.text(q, "СЕРДЦЕ ЕЩЁ БЬЁТСЯ", w / 2, 66 - (1 - k) * 8, 27, "#ffe2b0", "center", "Georgia,serif");
                     px(q, w / 2 - 110 * k, 85, 220 * k, 1, "#ff9a5a");
+                    q.globalAlpha = k * .85;
+                    Sky.text(q, "солнце мертво · сердце — нет", w / 2, 99, 8, "#ffb48a");
                     q.globalAlpha = 1;
                 }
 

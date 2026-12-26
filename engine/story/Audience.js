@@ -346,6 +346,7 @@ function scene(e){
     }
 
     function* close(){
+        T.setCine(0);
         /* туда, где камера окажется в бою, — без рывка */
         updateCamera();
         S.back = {x:camera.x, y:camera.y};
@@ -358,6 +359,7 @@ function scene(e){
     }
 
     function* script(){
+        T.setCine(1);
         yield* open();
         yield wait(.35);
 

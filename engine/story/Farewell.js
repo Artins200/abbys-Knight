@@ -503,6 +503,7 @@
             /* ---------- 2. поймал ---------- */
             const cx = b.x, cy = b.y - 20;
 
+            yield T.now(() => T.slow(.4, 1.1));
             S.white = .75;
             S.slow = .12;
             S.rings.push({x:cx, y:cy, r:70, t:0, max:.5, col:"#fff0b0"}, {x:cx, y:cy, r:40, t:0, max:.4, col:"#ffffff"});
@@ -622,6 +623,7 @@
             yield wait(.9);
 
             /* ---------- 6. пальцы разжались ---------- */
+            yield T.now(() => T.slow(.35, 1.4));
             S.close = {slip:.64, shake:.8, rag:0, torn:false};
             yield wait(.35);
             snd("crunch", {vol:1, rate:.8});
@@ -690,7 +692,8 @@
             S.note = .001;
             knight.eyes("sad");
             snd("heart", {vol:.8, gap:0, rate:.6});
-            yield wait(1.1);
+            yield T.title("СИНИЙ ЛОСКУТ", "всё, что осталось в кулаке", 2.8, {color:"#8ae8ff"});
+            yield wait(.4);
 
             /* ---------- 8. лоскут ---------- */
             S.aim = false;
