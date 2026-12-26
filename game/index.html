@@ -16177,7 +16177,7 @@ if(document.readyState==="loading"){
 
 </script>
 <script>
-window.AB_BUILD={"version":"0.29.0-alpha.1","safe":false,"builtAt":"2026-12-26T05:03:31.295Z","architecture":"REBORN-1"};
+window.AB_BUILD={"version":"0.29.0-alpha.1","safe":false,"builtAt":"2026-12-26T05:11:48.633Z","architecture":"REBORN-1"};
 (function runtimeMonitor(){
 
     "use strict";
@@ -93182,8 +93182,9 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
    ФИНАЛ, часть 3 — «ПОСЛЕДНЯЯ СХВАТКА»
    ------------------------------------------------------------------
    Минута боя без слов и почти без пауз. Рыцарь влетает и рубит, Колосс
-   отвечает кулаками и лучами; отброшенный — кто бы ни был — через .53 с
-   снова в бою. Сердце разбито, Пожиратель падает в обычном облике, рыцарь
+   отвечает кулаками и лучами; отброшенный — кто бы ни был — кувыркается
+   и тут же бьёт в ответ: пауз на «очухаться» нет. Сердце разбито, Пожиратель
+   падает в обычном облике, рыцарь
    пикирует следом, и всё кончается в руинах замка.
 
    Небо, Колосса, крылья, искры и лучи даёт SkyBattle (его мир — один
@@ -93210,7 +93211,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     const {disc, sky, clouds} = F;
     const {hash, mix, TAU} = R;
     const wait = T.wait, tween = T.tween, run = Sky.run, snd = Sky.snd;
-    const BACK = .53;            /* столько лежит отброшенный */
     const W = () => VW, H = () => VH;
 
     const out3 = k => 1 - (1 - k) ** 3, in2 = k => k * k, line = k => k;
@@ -93382,8 +93382,8 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         look(x, y, 1.45 + k * .25, 11, s * -.07);
         yield both(
-            fly([x - s * 24, y + 15], .17 * q, {bend:bend === undefined ? s * .35 : bend, ease:in2}),
-            punch(i, [x + s * 5, y - 3], {wind:.07 * q, time:.1 * q})
+            fly([x - s * 24, y + 15], .15 * q, {bend:bend === undefined ? s * .35 : bend, ease:in2}),
+            punch(i, [x + s * 5, y - 3], {wind:.055 * q, time:.085 * q})
         );
         b.c.hands[i].flash = .9;
         slash(x, y, k);
@@ -93394,8 +93394,8 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         /* обоих отдаёт друг от друга, без паузы */
         const h = b.c.hands[i];
 
-        side(Sky.move(h, h.x + s * 34, h.y - 16, .15, out3));
-        yield fly([x - s * 46, y + 24], .1 * q, {keep:true, quiet:true, ease:out3});
+        side(Sky.move(h, h.x + s * 34, h.y - 16, .12, out3));
+        yield fly([x - s * 46, y + 24], .07 * q, {keep:true, quiet:true, ease:out3});
     }
 
     /* рука вырывает из облаков кусок замка и бросает; клинок делит его пополам */
@@ -93438,7 +93438,9 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         yield wait(.05);
     }
 
-    /* рыцаря отбросило: кувырком, через .53 с крылья раскрываются снова */
+    /* рыцаря отбросило: кувырок — и тут же, на лету, крылья снова и
+       контр-рывок к Колоссу. Лежать и «приходить в себя» ему некогда:
+       счёт идёт на десятые доли секунды, и всё это время он в движении */
     function* thrown(x, y, o){
         o = o || {};
 
@@ -93446,24 +93448,23 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         p.body.hurt = .3;
         p.body.eyes("shock", "");
-        D.wings = .12;
+        D.wings = .25;
         snd("crunch", {vol:.9});
         snd("hurt", {vol:.8});
         impact(p.x, p.y - 12, 1, "#ff9ab0");
         b.red = .35;
-        yield fly([x, y], BACK - .13, {keep:true, quiet:true, ease:out3, roll:dir * 1.75});
+        yield fly([x, y], .2, {keep:true, quiet:true, ease:out3, roll:dir * 1.5});
 
-        /* спиной в обломок замка */
+        /* спиной в обломок замка — и сразу обратно в бой */
         if(o.wall){
             for(let i = 0; i < 16; i++)Sky.debris(x + dir * 8 + (Math.random() - .5) * 20, y - 14 + (Math.random() - .5) * 24);
             snd("quake", {vol:.7});
             Sky.shakeBy(1.4);
         }
 
-        p.roll = dir * .5;
-        yield wait(.13);
-        p.roll = 0;
         rise();
+        p.roll = 0;
+        yield fly(() => [p.x + (b.c.x - p.x) * .16, p.y - 30], .1, {quiet:true, ease:in2, bend:-dir * .45});
     }
 
     function rise(){
@@ -93538,13 +93539,17 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         yield fly(skull(34, -22), .12, {bend:.7});
         wound(c0.x + 14, c0.y - 24, 1.2, -260, 60);
         b.jawTo = .8;
-        yield fly([c0.x + 86, c0.y + 34], .16, {keep:true, quiet:true, ease:out3});
-        look(() => [c0.x + 20, c0.y + 40], 1.3, 7);
-
-        /* …и ровно через .53 с в ответ прилетает ладонь */
-        yield wait(BACK - .32);
+        /* ладонь уже замахивается, пока рыцарь отлетает от черепа: ответ
+           приходит в тот же миг и без передышки, а рыцарь сам уходит навстречу */
         b.jawTo = 0;
-        yield* punch(1, () => [p.x + 4, p.y - 14], {wind:.12, time:.09, pose:"flat", back:40});
+        yield both(
+            punch(1, () => [p.x + 4, p.y - 14], {wind:.26, time:.09, pose:"flat", back:40}),
+            (function*(){
+                yield fly([c0.x + 86, c0.y + 34], .16, {keep:true, quiet:true, ease:out3});
+                look(() => [c0.x + 20, c0.y + 40], 1.3, 7);
+                yield fly(() => [p.x + 24, p.y - 2], .2, {quiet:true, bend:.5});
+            })()
+        );
         wide(9);
         side(both(Sky.move(hands[1], w * .3, h * .7, .16, out3)));
         yield* thrown(26, h * .8, {wall:true});
@@ -93591,6 +93596,8 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             /* лучи режут небо там, где рыцарь только что был */
             if(Math.random() < .35)Sky.spark(p.x + (Math.random() - .5) * 40, p.y - 12 + (Math.random() - .5) * 40, 1, "#ff9a7a", .7);
         }));
+        /* пока глаза заряжаются, рыцарь не висит мишенью — уходит виражом */
+        yield fly([w * .44, h * .64], .3, {bend:.35, quiet:true});
         sweep(-1, 1.9, 1.5, 1.5);
         sweep(1, 1.3, 1.5, 1.5);
         yield fly([w * .24, h * .5], .3, {bend:.4});
@@ -93615,7 +93622,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         b.jawTo = b.fireTo = 1;
         snd("charge", {vol:.9});
         look(() => [w * .5, h * .58], 1.35, 7);
-        yield wait(.34);
+        yield fly([w * .5, h - 27], .32, {quiet:true, bend:.15});
         D.push = {k:0};
         snd("beam", {vol:1});
         p.body.eyes("");
@@ -93646,8 +93653,9 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         wide(9);
         b.jawTo = 1;
         yield fly([w * .5 + 40, h * .74], .2, {keep:true, quiet:true, ease:out3});
-        yield wait(BACK - .3);
         b.jawTo = 0;
+        /* передышки нет: рыцарь сразу уходит к летящим глыбам */
+        yield fly([w * .46, h * .66], .16, {bend:-.4, roll:1});
 
         /* ---------- 3½. он бросается обломками замка ---------- */
 
@@ -93673,14 +93681,17 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         b.jawTo = .9;
         yield fly([c0.x - 70, c0.y + 70], .2, {keep:true, quiet:true, ease:out3});
 
-        /* его унесло — и через .53 с он уже здесь, обоими кулаками */
-        yield wait(BACK - .28);
+        /* его унесло — но ждать некому: оба кулака уже летят сюда,
+           а рыцарь уходит из-под них, не останавливаясь */
         b.jawTo = 0;
         wide(9);
         D.rec.vx = -760;
         snd("growl4", {vol:.9});
         side(punch(1, () => [p.x + 26, p.y - 24], {wind:.05, time:.12}));
-        yield* punch(0, () => [p.x - 14, p.y - 14], {wind:.1, time:.11});
+        yield both(
+            punch(0, () => [p.x - 14, p.y - 14], {wind:.1, time:.11}),
+            fly(() => [p.x - 14, p.y + 8], .2, {quiet:true, bend:.5})
+        );
         yield* thrown(w * .12, h * .84, {wall:true});
 
         /* серия вдвое быстрее первой */
@@ -93739,12 +93750,14 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         wide(8);
         b.jawTo = 1;
         yield fly([w * .62, h * .78], .2, {keep:true, quiet:true, ease:out3});
-        yield wait(BACK - .3);
         b.jawTo = 0;
 
-        /* ---------- 4. хватка ---------- */
+        /* ---------- 4. хватка: рука идёт следом за рыцарем ---------- */
 
-        yield* punch(0, () => [p.x, p.y - 12], {wind:.14, time:.12, pose:"grab", back:34});
+        yield both(
+            punch(0, () => [p.x, p.y - 12], {wind:.2, time:.12, pose:"grab", back:34}),
+            fly([w * .54, h * .68], .24, {bend:.4, roll:-1})
+        );
         hands[0].pose = "fist";
         p.hide = true;
         D.grip = {t:0, k:0};
@@ -93910,7 +93923,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         yield wait(.2);
         yield fly([c0.x - 104, c0.y + 20], .13, {bend:-.4, roll:-1});
         wide(8);
-        yield wait(.22);
+        yield fly([c0.x - 126, c0.y + 36], .2, {bend:.3, quiet:true});
         burst();
 
         /* вверх, за край неба */
@@ -93921,10 +93934,10 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         look(() => [c0.x, c0.y + 26], 1.75, 4);
         c0.look[1] = -1;
         D.up = 1;
-        yield wait(.42);
+        yield wait(.3);
         snd("parry", {vol:.9});
         D.glint = {t:0};
-        yield wait(.38);
+        yield wait(.3);
 
         /* ---------- 8. сердце ---------- */
 
@@ -98724,6 +98737,8 @@ if(typeof module === "object" && module && module.exports)module.exports = root.
         S.stage = name;
         S.stageT = 0;
         S.lastBeat = -1;
+        S.buildBeat = -1;
+        S.hackBeat = -1;
         S.qte = null;
         S.qteRetry = 0;
         S.buildingHit = false;
@@ -99037,6 +99052,10 @@ if(typeof module === "object" && module && module.exports)module.exports = root.
             f.hands[1].y = S.heroY - 20;
             f.hands[1].pose = "fist";
             f.hands[0].pose = "claw";
+            /* свободная лапа то и дело бьёт по рыцарю — он уходит в последний миг */
+            const lunge = Math.pow(.5 + .5 * Math.sin(p * 2.7 - 1.1), 7);
+            f.hands[0].x += (S.heroX - 34 - f.hands[0].x) * lunge;
+            f.hands[0].y += (S.heroY - 12 - f.hands[0].y) * lunge;
         }else if(stage === "strike" || stage === "souls" || stage === "cameo"){
             f.hands[0].pose = "claw";
             f.hands[1].pose = "claw";
@@ -99048,6 +99067,7 @@ if(typeof module === "object" && module && module.exports)module.exports = root.
         }
 
         if(stage === "push" || stage === "chase" || stage === "building")f.jaw = .35 + Math.sin(p * 3) * .2;
+        if(stage === "push" || stage === "chase")f.jaw = Math.min(1, f.jaw + Math.pow(.5 + .5 * Math.sin(p * 2.7 - 1.1), 7) * .55);
         if(stage === "strike" || stage === "souls" || stage === "cameo")f.jaw = 1;
     }
 
@@ -99104,27 +99124,42 @@ if(typeof module === "object" && module && module.exports)module.exports = root.
         const p = S.stageT, stage = S.stage;
 
         if(stage === "push"){
-            const beat = Math.floor(p / 3.5);
+            /* рубка без передышки: удар каждые ~0.9 с, клинок гуляет по груди */
+            const beat = Math.floor(p / .9);
             if(beat !== S.lastBeat){
                 S.lastBeat = beat;
                 S.hero.slash();
-                S.hero.angle = Math.PI;
+                S.hero.angle = Math.PI + (beat % 2 ? .38 : -.38);
                 S.foe.flash = .8;
-                S.shake = 1.1;
-                spark(S.foeX - 18, S.foeY + 48, 14, "#ffe09a", 1.2);
-                ring(S.foeX - 18, S.foeY + 48, 45, "#ffd27a", .35);
-                snd("clang", {vol:.8, gap:0});
-                snd("quake", {vol:.35, gap:.1});
+                S.shake = Math.max(S.shake, .55);
+                spark(S.foeX - 18 + (beat % 2 ? -10 : 12), S.foeY + 48 + (beat % 3 - 1) * 10, 10, beat % 2 ? "#ffe09a" : "#ffd0ff", 1.1);
+                ring(S.foeX - 18, S.foeY + 48, 38, "#ffd27a", .3);
+                snd("clang", {vol:.75, gap:.06});
+                snd("slash", {vol:.5, gap:.09});
             }
         }else if(stage === "chase"){
-            const beat = Math.floor(p / 4);
+            /* молнии из обоих глаз по очереди, чуть ли не каждую секунду */
+            const beat = Math.floor(p / 1.15);
             if(beat !== S.lastBeat){
                 S.lastBeat = beat;
-                bolt(S.foeX, S.foeY + 48, S.heroX, S.heroY - 15, beat % 2 ? "#c06aff" : "#ff8a9a");
+                bolt(S.foeX + (beat % 2 ? -26 : 26), S.foeY + 40, S.heroX, S.heroY - 15, beat % 2 ? "#c06aff" : "#ff8a9a");
                 S.foe.jaw = 1;
-                snd("charge", {vol:.45, rate:1.4, gap:.1});
+                S.shake = Math.max(S.shake, .7);
+                spark(S.heroX + 10, S.heroY - 10, 6, "#ffffff", .8);
+                snd("charge", {vol:.4, rate:1.5, gap:.25});
+                snd("shot", {vol:.5, gap:.2});
             }
         }else if(stage === "building"){
+            /* пока Колосс падает на замок, рыцарь продолжает рубить его на лету */
+            const bb = Math.floor(p / 1.8);
+            if(p < 9.4 && bb !== S.buildBeat){
+                S.buildBeat = bb;
+                S.hero.slash();
+                S.hero.angle = Math.PI + (bb % 2 ? .3 : -.3);
+                S.foe.flash = .55;
+                spark(S.foeX - 12, S.foeY + 52, 9, "#ffe09a", 1);
+                snd("clang", {vol:.55, gap:.1});
+            }
             S.buildingDamage = unit((p - 6) / 4);
             if(p >= 10 && !S.buildingHit){
                 S.buildingHit = true;
@@ -99148,7 +99183,18 @@ if(typeof module === "object" && module && module.exports)module.exports = root.
         }else if(stage === "strike"){
             S.dark = soft(unit(p / 2));
 
-            if(p > 1.2 && p < 2.4)S.hero.act("chop", {restart:true});
+            if(p > 1.2 && p < 4){
+                S.hero.act("chop", {restart:true});
+                /* заблокированный клинок не ждёт: рыцарь рубит снова и снова */
+                const hb = Math.floor(p * 2.4);
+                if(hb !== S.hackBeat){
+                    S.hackBeat = hb;
+                    S.hero.slash();
+                    spark((S.heroX + S.foeX) / 2 + (hb % 2 ? -8 : 8), S.heroY - 30, 7, "#ffffff", 1);
+                    S.foe.flash = .6;
+                    snd("clang", {vol:.45, gap:.07});
+                }
+            }
             if(p >= 2 && !S.blocked){
                 S.blocked = true;
                 S.block = 1;

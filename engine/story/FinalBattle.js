@@ -428,6 +428,8 @@
         S.stage = name;
         S.stageT = 0;
         S.lastBeat = -1;
+        S.buildBeat = -1;
+        S.hackBeat = -1;
         S.qte = null;
         S.qteRetry = 0;
         S.buildingHit = false;
@@ -741,6 +743,10 @@
             f.hands[1].y = S.heroY - 20;
             f.hands[1].pose = "fist";
             f.hands[0].pose = "claw";
+            /* свободная лапа то и дело бьёт по рыцарю — он уходит в последний миг */
+            const lunge = Math.pow(.5 + .5 * Math.sin(p * 2.7 - 1.1), 7);
+            f.hands[0].x += (S.heroX - 34 - f.hands[0].x) * lunge;
+            f.hands[0].y += (S.heroY - 12 - f.hands[0].y) * lunge;
         }else if(stage === "strike" || stage === "souls" || stage === "cameo"){
             f.hands[0].pose = "claw";
             f.hands[1].pose = "claw";
@@ -752,6 +758,7 @@
         }
 
         if(stage === "push" || stage === "chase" || stage === "building")f.jaw = .35 + Math.sin(p * 3) * .2;
+        if(stage === "push" || stage === "chase")f.jaw = Math.min(1, f.jaw + Math.pow(.5 + .5 * Math.sin(p * 2.7 - 1.1), 7) * .55);
         if(stage === "strike" || stage === "souls" || stage === "cameo")f.jaw = 1;
     }
 
@@ -808,27 +815,42 @@
         const p = S.stageT, stage = S.stage;
 
         if(stage === "push"){
-            const beat = Math.floor(p / 3.5);
+            /* рубка без передышки: удар каждые ~0.9 с, клинок гуляет по груди */
+            const beat = Math.floor(p / .9);
             if(beat !== S.lastBeat){
                 S.lastBeat = beat;
                 S.hero.slash();
-                S.hero.angle = Math.PI;
+                S.hero.angle = Math.PI + (beat % 2 ? .38 : -.38);
                 S.foe.flash = .8;
-                S.shake = 1.1;
-                spark(S.foeX - 18, S.foeY + 48, 14, "#ffe09a", 1.2);
-                ring(S.foeX - 18, S.foeY + 48, 45, "#ffd27a", .35);
-                snd("clang", {vol:.8, gap:0});
-                snd("quake", {vol:.35, gap:.1});
+                S.shake = Math.max(S.shake, .55);
+                spark(S.foeX - 18 + (beat % 2 ? -10 : 12), S.foeY + 48 + (beat % 3 - 1) * 10, 10, beat % 2 ? "#ffe09a" : "#ffd0ff", 1.1);
+                ring(S.foeX - 18, S.foeY + 48, 38, "#ffd27a", .3);
+                snd("clang", {vol:.75, gap:.06});
+                snd("slash", {vol:.5, gap:.09});
             }
         }else if(stage === "chase"){
-            const beat = Math.floor(p / 4);
+            /* молнии из обоих глаз по очереди, чуть ли не каждую секунду */
+            const beat = Math.floor(p / 1.15);
             if(beat !== S.lastBeat){
                 S.lastBeat = beat;
-                bolt(S.foeX, S.foeY + 48, S.heroX, S.heroY - 15, beat % 2 ? "#c06aff" : "#ff8a9a");
+                bolt(S.foeX + (beat % 2 ? -26 : 26), S.foeY + 40, S.heroX, S.heroY - 15, beat % 2 ? "#c06aff" : "#ff8a9a");
                 S.foe.jaw = 1;
-                snd("charge", {vol:.45, rate:1.4, gap:.1});
+                S.shake = Math.max(S.shake, .7);
+                spark(S.heroX + 10, S.heroY - 10, 6, "#ffffff", .8);
+                snd("charge", {vol:.4, rate:1.5, gap:.25});
+                snd("shot", {vol:.5, gap:.2});
             }
         }else if(stage === "building"){
+            /* пока Колосс падает на замок, рыцарь продолжает рубить его на лету */
+            const bb = Math.floor(p / 1.8);
+            if(p < 9.4 && bb !== S.buildBeat){
+                S.buildBeat = bb;
+                S.hero.slash();
+                S.hero.angle = Math.PI + (bb % 2 ? .3 : -.3);
+                S.foe.flash = .55;
+                spark(S.foeX - 12, S.foeY + 52, 9, "#ffe09a", 1);
+                snd("clang", {vol:.55, gap:.1});
+            }
             S.buildingDamage = unit((p - 6) / 4);
             if(p >= 10 && !S.buildingHit){
                 S.buildingHit = true;
@@ -852,7 +874,18 @@
         }else if(stage === "strike"){
             S.dark = soft(unit(p / 2));
 
-            if(p > 1.2 && p < 2.4)S.hero.act("chop", {restart:true});
+            if(p > 1.2 && p < 4){
+                S.hero.act("chop", {restart:true});
+                /* заблокированный клинок не ждёт: рыцарь рубит снова и снова */
+                const hb = Math.floor(p * 2.4);
+                if(hb !== S.hackBeat){
+                    S.hackBeat = hb;
+                    S.hero.slash();
+                    spark((S.heroX + S.foeX) / 2 + (hb % 2 ? -8 : 8), S.heroY - 30, 7, "#ffffff", 1);
+                    S.foe.flash = .6;
+                    snd("clang", {vol:.45, gap:.07});
+                }
+            }
             if(p >= 2 && !S.blocked){
                 S.blocked = true;
                 S.block = 1;
