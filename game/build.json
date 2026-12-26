@@ -1,0 +1,16 @@
+{
+  "version": "0.28.1-alpha.1",
+  "safe": false,
+  "builtAt": "2026-12-25T18:03:55.420Z",
+  "architecture": "REBORN-1",
+  "bytes": 2479683,
+  "hash": "faa28afc81ba1551",
+  "modules": {
+    "runtime": true,
+    "events": true,
+    "desktop": true,
+    "divinity": true,
+    "arsenal": true,
+    "eternal": true
+  }
+}

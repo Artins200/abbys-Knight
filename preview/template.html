@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abyss Knight 0.17.4 — Epic Finale (preview)</title>
+<style>
+  body { margin:0; background:#070912; color:#e8d9b8; font-family:Georgia,'Times New Roman',serif; }
+  header { padding:14px 18px 6px; }
+  h1 { margin:0; font-size:22px; letter-spacing:.06em; color:#ffe9b0; }
+  .sub { opacity:.75; font-size:14px; margin-top:4px; }
+  .wrap { max-width:1120px; margin:0 auto; padding:8px 14px 28px; }
+  .stage { position:relative; border:1px solid #4a3a22; border-radius:12px; overflow:hidden; background:#0b1021; box-shadow:0 10px 40px rgba(0,0,0,.6); }
+  canvas#game { display:block; width:100%; height:auto; image-rendering:auto; }
+  #overlay { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(3,4,10,.72); }
+  #overlay.on { display:flex; }
+  #window { background:linear-gradient(#141c30,#0d1322); border:1px solid #b38955; border-radius:14px; padding:22px 26px; max-width:560px; width:88%; text-align:center; box-shadow:0 12px 44px rgba(0,0,0,.7); }
+  #window h2 { margin:0 0 10px; color:#ffe9b0; letter-spacing:.14em; font-size:22px; }
+  #window .box { background:rgba(255,233,176,.06); border:1px solid rgba(179,137,85,.5); border-radius:10px; padding:12px 14px; margin:10px 0; font-size:15px; line-height:1.45; }
+  #window button, .ctl button {
+    cursor:pointer; background:rgba(10,14,28,.92); color:#f3d9a4; border:1px solid #b38955;
+    border-radius:10px; padding:9px 16px; font-size:14px; font-weight:700; font-family:inherit; margin:4px;
+  }
+  #window button:hover, .ctl button:hover { background:#2a2113; }
+  .ctl { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:14px 0 4px; }
+  .ctl .lab { font-size:15px; color:#ffe9b0; margin-right:6px; }
+  .hint { font-size:13.5px; opacity:.8; line-height:1.5; margin:8px 2px 0; }
+  pre#status { background:#0d1322; border:1px solid rgba(179,137,85,.45); border-radius:10px; padding:12px 14px; font-size:12.5px; line-height:1.5; overflow:auto; }
+  kbd { background:#1c2740; border:1px solid #4a5a7d; border-radius:5px; padding:0 6px; font-family:monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ABYSS KNIGHT 0.17.4 — EPIC FINALE</h1>
+  <div class="sub">Живое демо пейлоада <code>epic0174.cjs</code> на стаб-движке (не сама игра). Настоящая игра ставится установщиком на ваш проект.</div>
+</header>
+<div class="wrap">
+  <div class="stage">
+    <canvas id="game" width="960" height="540"></canvas>
+    <div id="overlay"><div id="window"></div></div>
+  </div>
+
+  <div class="ctl">
+    <span class="lab">Сценарии:</span>
+    <button id="btnFinale" type="button">👑 Убить финального босса → катсцена</button>
+    <button id="btnTransform" type="button">⚔ Трансформация</button>
+    <button id="btnRegion" type="button">🏰 Регион замка: <span id="regionName">—</span></button>
+    <button id="btnCastle" type="button">🏠 Замок: вкл</button>
+    <button id="btnPause" type="button">⏸ Пауза</button>
+    <button id="btnFight" type="button">↺ Новый бой</button>
+  </div>
+
+  <p class="hint">
+    Управление демо: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / стрелки — движение, <kbd>Space</kbd> или клик — атака (бейте босса: фазы II/III, хит-стоп, цифры урона, слоу-мо на убийстве).
+    <kbd>Esc</kbd>/<kbd>P</kbd> — пауза с кнопкой «Главное меню». Во время катсцен и трансформации: <kbd>Esc</kbd>/<kbd>Enter</kbd>/<kbd>Space</kbd> — пропустить, <kbd>M</kbd> — в главное меню (и кнопки на экране).
+  </p>
+
+  <pre id="status">abEpic174() загружается…</pre>
+</div>
+
+<script>
+/* ================= STUB LEGACY ENGINE (минимальный двойник базы 0.9 + 0.13) ================= */
+var canvasEl = document.getElementById("game");
+var c = canvasEl.getContext("2d");
+var VW = 960, VH = 540;
+var visualTime = 0;
+var mode = "play", panel = "";
+var home07 = false, training = false;
+var region07 = 4, hall08 = 4, mapID07 = "preview-4";
+var bosses07 = [];
+var transforming011 = null, form011 = null;
+var BOSSES06 = [null, null, null, null, { name: "Павший Суверен" }];
+var previewCastle = true;
+var keysDown = {};
+
+var player = { x: 300, y: 380, hp: 14, max: 20, angle: 0, facing: 1, swing: 0, dash: 0, inv: 0, jump: 0, z: 0, swordCD: 0, moving: false, walk: 0 };
+var enemies = [];
+
+function project(x, y, z) { return { x: x, y: y - (z || 0) }; }
+function castleMode08() { return previewCastle && !home07; }
+function bossHall08() { return 4; }
+function quality013() { return 3; }
+function state011() { return { sword: 1 }; }
+function sound() {}
+function persist07() {}
+function clearInput() { keysDown = {}; }
+function overlayShow(on) {
+  document.getElementById("overlay").className = on ? "on" : "";
+}
+function menu(title, html, pid) {
+  mode = "menu"; panel = pid;
+  document.getElementById("window").innerHTML = "<h2>" + title + "</h2>" + html;
+  overlayShow(true);
+}
+function resume() { mode = "play"; panel = ""; overlayShow(false); }
+function mainMenu() {
+  home07 = true; transforming011 = null; form011 = null;
+  menu("ABYSS KNIGHT", "<div class=\"box\">Главное меню (стаб). Отсюда можно вернуться в игру.</div><button onclick=\"window.__pvPlay()\">ИГРАТЬ</button>", "home");
+}
+function pauseMenu() {
+  menu("ПАУЗА", "<div class=\"box\">Пауза (стаб базы). Пейлоад добавит сюда кнопку главного меню.</div><button onclick=\"window.__pvResume()\">ПРОДОЛЖИТЬ</button>", "pause");
+}
+window.__pvResume = function () { resume(); };
+window.__pvHome = function () { mainMenu(); };
+window.__pvPlay = function () { home07 = false; resetFight(); resume(); };
+
+function ending07() {
+  persist07();
+  menu("ВРАТА ВЕЧНОСТИ",
+    "<div class=\"box\"><h3 style=\"color:#efc47d;margin:4px 0\">ЦИКЛ ЗАВЕРШЁН</h3>" +
+    "<p>Последний правитель пал. Над королевством воцарилась тишина.</p>" +
+    "<div>Побеждено существ: 37</div></div>" +
+    "<button onclick=\"window.__pvPlay()\">ВОЙТИ В РАЗЛОМ</button>" +
+    "<button onclick=\"window.__pvHome()\">ГЛАВНОЕ МЕНЮ</button>",
+    "eternal013");
+}
+
+function finishTransformation011() {
+  if (!transforming011) return;
+  var ty = transforming011.type;
+  transforming011 = null;
+  form011 = { type: ty, remaining: 10 };
+  player.inv = 1.2;
+  resume();
+}
+
+function resetFight() {
+  player.x = 300; player.y = 380; player.hp = player.max; player.swing = 0; player.swordCD = 0; player.angle = 0;
+  enemies = [{ x: 640, y: 350, hp: 300, max: 300, type: "boss", phase: 0, dead: false, elite: false, warn: 0, hitT: -9 }];
+  bosses07 = [];
+  form011 = null; transforming011 = null;
+}
+resetFight();
+
+function sword() {
+  if (mode !== "play" || home07 || transforming011) return;
+  if (player.swordCD > 0) return;
+  player.swordCD = .32; player.swing = .22;
+  for (var i = 0; i < enemies.length; i++) {
+    var e = enemies[i];
+    if (!e || e.dead) continue;
+    var dx = e.x - player.x, dy = e.y - player.y;
+    var d = Math.hypot(dx, dy);
+    if (d < 92) {
+      var ang = Math.atan2(dy, dx);
+      var diff = Math.atan2(Math.sin(ang - player.angle), Math.cos(ang - player.angle));
+      if (Math.abs(diff) < 1.25) hit(e, 18 + Math.random() * 17, 0, 1, ang);
+    }
+  }
+}
+function hit(e, v) {
+  if (!e || e.dead) return;
+  e.hp -= v; e.hitT = visualTime;
+  if (e.hp <= 0) kill(e);
+}
+function kill(e) {
+  if (!e || e.dead) return;
+  e.dead = true; e.hp = 0;
+  if (e.type === "boss") {
+    if (bosses07.indexOf(4) < 0) bosses07.push(4);
+    setTimeout(function () { ending07(); }, 550);
+  }
+}
+function hurt() { player.hp = Math.max(1, player.hp - 1); player.inv = .6; }
+
+function update(dt) {
+  var sp = 175;
+  var mx = 0, my = 0;
+  if (keysDown["KeyA"] || keysDown["ArrowLeft"]) mx -= 1;
+  if (keysDown["KeyD"] || keysDown["ArrowRight"]) mx += 1;
+  if (keysDown["KeyW"] || keysDown["ArrowUp"]) my -= 1;
+  if (keysDown["KeyS"] || keysDown["ArrowDown"]) my += 1;
+  player.moving = (mx !== 0 || my !== 0);
+  if (player.moving) {
+    var len = Math.hypot(mx, my) || 1;
+    player.x += mx / len * sp * dt;
+    player.y += my / len * sp * dt;
+    player.angle = Math.atan2(my, mx);
+    player.facing = mx < 0 ? -1 : 1;
+    player.walk += dt * 9;
+  }
+  player.x = Math.max(48, Math.min(912, player.x));
+  player.y = Math.max(150, Math.min(505, player.y));
+  player.swing = Math.max(0, player.swing - dt);
+  player.swordCD = Math.max(0, player.swordCD - dt);
+  player.inv = Math.max(0, player.inv - dt);
+  for (var i = 0; i < enemies.length; i++) {
+    var e = enemies[i];
+    if (!e || e.dead) continue;
+    var f = e.hp / e.max;
+    e.phase = f <= .33 ? 2 : (f <= .66 ? 1 : 0);
+  }
+}
+
+function drawStubKnight(x, y, t) {
+  c.save();
+  c.translate(x, y);
+  var bob = player.moving ? Math.sin(player.walk) * 1.6 : Math.sin(t * 3) * .7;
+  c.fillStyle = "rgba(0,0,0,.4)";
+  c.beginPath(); c.ellipse(0, 3, 15, 4.5, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = "#8e1f38";
+  c.beginPath();
+  c.moveTo(-4, -20 + bob);
+  c.quadraticCurveTo(-20, -10 + bob, -16 - Math.sin(t * 6) * 2, -1);
+  c.lineTo(-5, -8 + bob);
+  c.closePath(); c.fill();
+  c.fillStyle = "#2b3c5c";
+  c.beginPath();
+  c.moveTo(-8, -19 + bob); c.lineTo(8, -19 + bob); c.lineTo(5, -4 + bob); c.lineTo(-5, -4 + bob);
+  c.closePath(); c.fill();
+  c.fillStyle = "#8aa5c4";
+  c.beginPath(); c.arc(0, -24 + bob, 6.5, Math.PI, 0); c.fill();
+  c.fillRect(-6, -24 + bob, 12, 4);
+  c.fillStyle = "#c62b4a";
+  c.beginPath();
+  c.moveTo(0, -30 + bob);
+  c.quadraticCurveTo(-11, -31 + bob, -14 - Math.sin(t * 5) * 2, -25 + bob);
+  c.lineTo(-4, -25 + bob);
+  c.closePath(); c.fill();
+  c.fillStyle = "#101827";
+  c.fillRect(player.facing > 0 ? 1 : -6, -24.5 + bob, 5, 2);
+  c.fillStyle = "#ffe9a8";
+  c.fillRect(player.facing > 0 ? 3 : -5, -24 + bob, 3, 1.2);
+  // sword
+  var sa = player.angle;
+  var ext = 0;
+  if (player.swing > 0) {
+    var pr = 1 - player.swing / .22;
+    sa = player.angle - 1.5 + pr * 2.6 * (player.facing >= 0 ? 1 : -1) * (player.facing >= 0 ? 1 : 1);
+    ext = Math.sin(pr * Math.PI) * 6;
+  }
+  c.save();
+  c.translate(7 * player.facing, -16 + bob);
+  c.rotate(sa + (player.facing < 0 ? Math.PI : 0));
+  c.fillStyle = "#e8f2ff";
+  c.fillRect(0, -1.4, 20 + ext, 2.8);
+  c.fillStyle = "#dcb96e";
+  c.fillRect(-1, -4, 2.5, 8);
+  c.restore();
+  c.restore();
+}
+
+function drawStubBoss(e, t) {
+  c.save();
+  c.translate(e.x, e.y);
+  c.fillStyle = "rgba(0,0,0,.45)";
+  c.beginPath(); c.ellipse(0, 3, 30, 7, 0, 0, Math.PI * 2); c.fill();
+  var flash = (visualTime - (e.hitT || -9)) < .12;
+  var bob = e.dead ? 0 : Math.sin(t * 2) * 1.5;
+  var squash = e.dead ? .55 : 1;
+  c.scale(1, squash);
+  var robe = flash ? "#7a4a63" : "#331a47";
+  var robe2 = flash ? "#5a3450" : "#1d1030";
+  var g = c.createLinearGradient(0, -84 + bob, 0, 0);
+  g.addColorStop(0, robe); g.addColorStop(1, robe2);
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(-20, -80 + bob); c.lineTo(20, -80 + bob); c.lineTo(25, -38 + bob);
+  for (var i = 5; i >= 0; i--) {
+    var jag = i % 2 === 0 ? 0 : -5;
+    c.lineTo((-25 + i * 10), jag + bob * 0);
+  }
+  c.lineTo(-25, -38 + bob);
+  c.closePath(); c.fill();
+  c.fillStyle = "#ddd2e6";
+  c.beginPath(); c.ellipse(0, -88 + bob, 8.5, 11, 0, 0, Math.PI * 2); c.fill();
+  var eyeCol = e.phase >= 2 ? "#ff3459" : (e.phase === 1 ? "#c44dff" : "#56dfff");
+  c.fillStyle = eyeCol;
+  c.fillRect(-5, -89 + bob, 3.4, 1.6);
+  c.fillRect(1.8, -89 + bob, 3.4, 1.6);
+  if (!e.dead) {
+    c.fillStyle = "#dcb96e";
+    c.fillRect(-14, -103 + bob, 28, 5);
+    c.beginPath();
+    c.moveTo(-14, -103 + bob); c.lineTo(-14, -111 + bob); c.lineTo(-7, -104 + bob);
+    c.lineTo(0, -114 + bob); c.lineTo(7, -104 + bob); c.lineTo(14, -111 + bob); c.lineTo(14, -103 + bob);
+    c.closePath(); c.fill();
+  }
+  c.restore();
+  if (!e.dead) {
+    var w = 84;
+    c.fillStyle = "rgba(0,0,0,.55)";
+    c.fillRect(e.x - w / 2, e.y - 128, w, 8);
+    c.fillStyle = e.phase >= 2 ? "#ff3459" : (e.phase === 1 ? "#c44dff" : "#56dfff");
+    c.fillRect(e.x - w / 2 + 1, e.y - 127, (w - 2) * Math.max(0, e.hp / e.max), 6);
+    c.fillStyle = "#e8d9b8";
+    c.font = "700 11px Georgia,serif";
+    c.textAlign = "center";
+    c.fillText("ПАВШИЙ СУВЕРЕН · фаза " + (e.phase + 1) + "/3", e.x, e.y - 136);
+  }
+}
+
+function drawWorld() {
+  var t = visualTime;
+  // back wall
+  var wg = c.createLinearGradient(0, 0, 0, VH * .42);
+  wg.addColorStop(0, "#1a2236"); wg.addColorStop(1, "#232f4a");
+  c.fillStyle = wg;
+  c.fillRect(0, 0, VW, VH * .42);
+  c.strokeStyle = "rgba(255,255,255,.05)";
+  c.lineWidth = 1;
+  c.beginPath();
+  for (var y = 18; y < VH * .42; y += 22) { c.moveTo(0, y); c.lineTo(VW, y); }
+  for (var x = 20; x < VW; x += 58) { c.moveTo(x, 0); c.lineTo(x, VH * .42); }
+  c.stroke();
+  // floor
+  var fg = c.createLinearGradient(0, VH * .42, 0, VH);
+  fg.addColorStop(0, "#2b2438"); fg.addColorStop(1, "#171221");
+  c.fillStyle = fg;
+  c.fillRect(0, VH * .42, VW, VH * .58);
+  c.strokeStyle = "rgba(255,255,255,.05)";
+  c.beginPath();
+  for (var i = 0; i <= 10; i++) {
+    var fx = VW * i / 10;
+    c.moveTo(VW / 2 + (fx - VW / 2) * .35, VH * .42);
+    c.lineTo(fx, VH);
+  }
+  for (var j = 1; j < 6; j++) {
+    var fy = VH * (.42 + j * .096);
+    c.moveTo(0, fy); c.lineTo(VW, fy);
+  }
+  c.stroke();
+  // door arch bottom-center
+  c.fillStyle = "#0d1322";
+  c.beginPath();
+  c.moveTo(VW / 2 - 34, VH); c.lineTo(VW / 2 - 34, VH - 74);
+  c.quadraticCurveTo(VW / 2, VH - 104, VW / 2 + 34, VH - 74);
+  c.lineTo(VW / 2 + 34, VH);
+  c.closePath(); c.fill();
+  c.strokeStyle = "rgba(220,185,110,.35)";
+  c.lineWidth = 2; c.stroke();
+  // plain side pillars (foreground decor of the patch will frame them)
+  c.fillStyle = "rgba(14,18,30,.85)";
+  c.fillRect(54, 0, 26, VH);
+  c.fillRect(VW - 80, 0, 26, VH);
+  // actors sorted by y
+  var actors = [{ y: player.y, k: 0 }];
+  enemies.forEach(function (e) { actors.push({ y: e.y, k: 1, e: e }); });
+  actors.sort(function (a, b) { return a.y - b.y; });
+  for (var a = 0; a < actors.length; a++) {
+    if (actors[a].k === 0) drawStubKnight(player.x, player.y, t);
+    else drawStubBoss(actors[a].e, t);
+  }
+}
+
+function cinematicStub() {
+  var tr = transforming011;
+  if (!tr) return;
+  var f = Math.min(1, tr.time / tr.duration);
+  var p = project(player.x, player.y, 0);
+  c.fillStyle = "rgba(6,3,16," + (.72 * Math.min(1, f * 3)) + ")";
+  c.fillRect(0, 0, VW, VH);
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  var r = 30 + f * 90;
+  var g = c.createRadialGradient(p.x, p.y - 24, 4, p.x, p.y - 24, r);
+  g.addColorStop(0, "rgba(255,120,150,.75)");
+  g.addColorStop(1, "rgba(255,120,150,0)");
+  c.fillStyle = g;
+  c.beginPath(); c.arc(p.x, p.y - 24, r, 0, Math.PI * 2); c.fill();
+  c.fillStyle = "#ffd76a";
+  for (var i = 0; i < 22; i++) {
+    var a = i / 22 * Math.PI * 2 + tr.time * 1.8;
+    var rr2 = 16 + f * 40;
+    c.fillRect(p.x + Math.cos(a) * rr2 - 1, p.y - 26 + Math.sin(a) * rr2 * .73 - 1, 2, 3);
+  }
+  c.restore();
+  c.fillStyle = "rgba(240,220,190,.9)";
+  c.font = "700 17px Georgia,serif";
+  c.textAlign = "center";
+  c.fillText("ТРАНСФОРМАЦИЯ · Esc — пропустить", VW / 2, VH - 42);
+}
+
+window.realmFrame07 = function (dt) {
+  if (transforming011) {
+    transforming011.time += dt;
+    drawWorld();
+    cinematicStub();
+    if (transforming011.time >= transforming011.duration) finishTransformation011();
+    return;
+  }
+  update(dt);
+  drawWorld();
+};
+
+function initialize07() { resetFight(); }
+function loadMap07() { clearFxStub(); }
+function clearFxStub() {}
+</script>
+
+<script>
+//__EPIC_PAYLOAD__
+</script>
+
+<script>
+/* ================= PREVIEW LOOP & CONTROLS ================= */
+var lastTs = performance.now();
+function loop(ts) {
+  var dt = Math.min(.05, (ts - lastTs) / 1000 || 0);
+  lastTs = ts;
+  visualTime += dt;
+  window.realmFrame07(dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+window.addEventListener("keydown", function (e) {
+  keysDown[e.code] = true;
+  if (e.code === "Space" && !e.repeat) { e.preventDefault(); sword(); }
+});
+window.addEventListener("keyup", function (e) { keysDown[e.code] = false; });
+canvasEl.addEventListener("pointerdown", function () { sword(); });
+
+function regionLabel() {
+  var name = "";
+  try { name = window.abEpic174().castleName || ""; } catch (e) {}
+  document.getElementById("regionName").textContent = region07 + (name ? " · " + name : "") + (hall08 === bossHall08() && region07 === 4 ? " (зал босса)" : "");
+}
+document.getElementById("btnFinale").addEventListener("click", function () {
+  region07 = 4; hall08 = 4; mapID07 = "preview-boss";
+  resetFight();
+  player.x = 540; player.y = 355; player.angle = 0; player.facing = 1;
+  regionLabel();
+  setTimeout(function () { hit(enemies[0], 99999, 0, 1, 0); }, 350);
+});
+document.getElementById("btnTransform").addEventListener("click", function () {
+  home07 = false; overlayShow(false);
+  form011 = null;
+  transforming011 = { type: 0, time: 0, duration: 2.8 };
+  mode = "menu"; panel = "transformation011";
+});
+document.getElementById("btnRegion").addEventListener("click", function () {
+  region07 = (region07 + 1) % 5;
+  hall08 = region07 === 4 ? 4 : 2;
+  mapID07 = "preview-" + region07;
+  previewCastle = true;
+  document.getElementById("btnCastle").textContent = "🏠 Замок: вкл";
+  regionLabel();
+});
+document.getElementById("btnCastle").addEventListener("click", function () {
+  previewCastle = !previewCastle;
+  this.textContent = previewCastle ? "🏠 Замок: вкл" : "🏠 Замок: выкл";
+});
+document.getElementById("btnPause").addEventListener("click", function () {
+  if (mode === "play") pauseMenu();
+});
+document.getElementById("btnFight").addEventListener("click", function () {
+  home07 = false;
+  resetFight();
+  resume();
+});
+regionLabel();
+setInterval(function () {
+  var el = document.getElementById("status");
+  try { el.textContent = "abEpic174() → " + JSON.stringify(window.abEpic174(), null, 1); }
+  catch (e) { el.textContent = "ошибка статуса: " + e.message; }
+}, 300);
+</script>
+</body>
+</html>
