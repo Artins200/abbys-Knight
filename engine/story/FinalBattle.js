@@ -1444,7 +1444,11 @@
 
         if(down && !repeat && S.stage === "qte")qtePress(code);
 
-        /* Все клавиши остаются в сцене; Escape не пропускает финал. */
+        /* Escape возвращаем неперехваченным: Theatre сам пропустит сцену
+           (skippable:true) и вызовет end() → road(). Остальные клавиши
+           остаются внутри сцены, включая QTE. */
+        if(code === "Escape")return false;
+
         return true;
     }
 
@@ -1491,7 +1495,8 @@
         T.music = "final";
 
         T.start({
-            skippable:false,
+            /* после победы в небесном бою это уже катсцена: ESC пропускает её к дороге домой */
+            skippable:true,
             script:function*(){ yield T.until(() => S && S.done); },
             update, draw, key,
             blur(){ if(S)S.paused = true; },

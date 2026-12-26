@@ -1754,7 +1754,8 @@
         T.battle = true;
         T.music = "final";
         T.start({
-            skippable:false,
+            /* чистая катсцена после уже выигранного боя: ESC пропускает её в ending chain */
+            skippable:true,
             script:function*(){ yield T.until(() => D.done); },
             update, draw,
             end(){

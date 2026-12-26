@@ -8,7 +8,8 @@
 
    Порядок: зал → замок снаружи → прощание со скелетиком, если он был
    (Farewell) → бой (SkyBattle) → последняя схватка (Duel) → дорога домой → кузница.
-   ESC пропускает сцены, но не сам бой.
+   ESC пропускает катсцены, но не сам бой: в бою ESC — пауза, а M в паузе
+   честно выводит в меню (босс остаётся жив с 1 HP, финал можно начать заново).
    ============================================================ */
 ;(function finale024(){
 
@@ -130,7 +131,7 @@
 
         T.battle = true;
         T.start({
-            skippable:false, script,
+            skippable:true, script,
             update(dt){
                 S.t += dt;
                 S.shake = Math.max(0, S.shake - dt * 2.4);
@@ -266,7 +267,7 @@
         }
 
         T.start({
-            skippable:false, script,
+            skippable:true, script,
             update(dt){
                 const slow = S.near > .1 ? 1 - S.near * .82 : 1, d = dt * slow;
 
@@ -443,28 +444,39 @@
     function battle(){
         T.battle = true;
 
+        /* выход в меню из паузы — не пропуск победы, а честный отказ от финала:
+           leave() вернёт боссу 1 HP и обычную смерть, концовка не засчитывается */
+        let aborted = false;
+
         const b = Sky.create({
             max:boss ? boss.max : 1000,
             hearts:Math.max(3, Math.min(20, Math.round(player.max || 6))),
             sword:blade(),
             quit(){
-                /* Финальный бой и концовка не пропускаются выходом в меню. */
+                aborted = true;
+                T.stop(false);
             }
         });
         let next = duel;
 
         T.start({
+            /* сам бой не пропускается: ESC здесь — пауза SkyBattle (см. её key) */
             skippable:false,
             script:function*(){ yield T.until(() => b.done); },
             update:Sky.update,
             draw:Sky.draw,
             key(code, down, repeat){
-                if(code === "KeyM" && down)return true;
+                /* раньше KeyM глотался здесь глухо, и «M — выйти в меню» из паузы
+                   не работало никогда; теперь клавиша уходит в SkyBattle */
                 return Sky.key(code, down, repeat);
             },
             blur(){ if(b.over !== "last")b.pause = true; },
             end(){
                 T.battle = false;
+                if(aborted){
+                    leave();
+                    return;
+                }
                 next();
             }
         });
@@ -543,7 +555,7 @@
 
         T.music = "final";
         T.start({
-            skippable:false, script,
+            skippable:true, script,
             update(dt){
                 S.t += dt;
                 if(S.title)S.title += dt;

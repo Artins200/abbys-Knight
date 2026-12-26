@@ -260,6 +260,10 @@
         held.clear();
         hint = 0;
         show.time = 0;
+        show.ff = false;
+        /* по умолчанию сцена пропускается; непропускаемость — явно заданная
+           skippable:false (бой, сцена с обязательным выбором), а не забытый флаг */
+        if(show.skippable === undefined && !show.fastForward)show.skippable = true;
         show.run = next.script ? next.script() : null;
         show.wait = null;
         mode = "story";
@@ -272,14 +276,67 @@
         }catch(error){}
     }
 
+    /* ---------- пропуск и ускорение ----------
+       Чистые катсцены (skippable не false) пропускаются клавишей ESC сразу:
+       игрок не должен угадывать, сработает ли кнопка в этой сцене.
+       Сцены с обязательным взаимодействием (выбор концовки) помечены
+       skippable:false + fastForward:true — ESC не вырезает выбор, а гоняет
+       сценарий в ×4 до интерактивного момента (show.interactive()), где
+       ускорение само выключается. Сама драка не пропускается никогда:
+       её сцена — skippable:false без fastForward, ESC там уходит в паузу. */
+
+    function hardSkippable(s){
+        return Boolean(s) && s.skippable !== false;
+    }
+
+    function ffable(s){
+        return Boolean(s) && Boolean(s.fastForward) && !hardSkippable(s);
+    }
+
+    function interactiveNow(s){
+        try{
+            return Boolean(s && s.interactive && s.interactive());
+        }catch(error){
+            return false;
+        }
+    }
+
+    function trySkip(){
+        const s = show;
+
+        if(!s || s.time <= .6)return false;
+
+        if(hardSkippable(s))return stop(true);
+
+        if(ffable(s) && interactiveNow(s)){
+            /* выбор уже на экране: ускорение гасим сразу, а не следующим кадром */
+            s.ff = false;
+            return false;
+        }
+
+        if(ffable(s)){
+            s.ff = !s.ff;
+
+            try{
+                sound(s.ff ? 660 : 440, .08, "square", .012, 660);
+            }catch(error){}
+
+            return true;
+        }
+
+        return false;
+    }
+
     function stop(skipped){
         const old = show;
 
         if(!old)return false;
 
-        /* Наружный skip не может обойти непропускаемую финальную сцену.
+        /* Наружный skip не может обойти непропускаемую сцену (бой, выбор).
            stop(false) остаётся доступен для естественного завершения и ошибок. */
-        if(skipped && old.skippable === false)return false;
+        if(skipped && !hardSkippable(old))return false;
+
+        old.ff = false;
 
         show = null;
         line = null;
@@ -295,6 +352,36 @@
         curtain = {color:color || "#05060f", t:0, max:time || .9};
     }
 
+    function drawSkipHint(q, s){
+        const hard = hardSkippable(s);
+        const ff = ffable(s);
+
+        if(!hard && !ff)return;
+        if(ff && interactiveNow(s))return;
+        if(hint <= 1 && !s.ff)return;
+
+        const label = s.ff ? "×4 · ESC — ОБЫЧНАЯ СКОРОСТЬ" : hard ? "ESC — ПРОПУСТИТЬ" : "ESC — УСКОРИТЬ";
+
+        q.save();
+        q.font = "bold 8px monospace";
+        q.textAlign = "left";
+        q.textBaseline = "top";
+
+        const tw = q.measureText(label).width;
+        const x = Math.round(VW - tw - 18), y = 24;
+        const a = s.ff ? 1 : .62 * clamp(hint - 1, 0, 1);
+
+        q.globalAlpha = a;
+        px(q, x - 6, y - 4, tw + 12, 15, "#05060f");
+        px(q, x - 5, y - 3, tw + 10, 13, s.ff ? "#8a4a10" : "#3a2a5c");
+        px(q, x - 5, y - 3, tw + 10, 2, s.ff ? "#ffb84a" : "#8a6ad0");
+        q.fillStyle = "#05060f";
+        q.fillText(label, x + 1, y);
+        q.fillStyle = s.ff ? "#ffe9b0" : "#e6dcff";
+        q.fillText(label, x, y - 1);
+        q.restore();
+    }
+
     function frame(dt){
         const s = show;
 
@@ -303,6 +390,14 @@
         visualTime += dt;
         if(window.ArtsBackKnightBody)window.ArtsBackKnightBody.clock += dt;
         hint += dt;
+
+        /* ускорение: сценарий и update идут быстрее, счётчики сцены — как обычно.
+           В интерактивный момент (выбор) ускорение гаснет само. */
+        if(s.ff){
+            if(interactiveNow(s))s.ff = false;
+            else dt *= s.ffSpeed || 4;
+        }
+
         tickLine(dt);
 
         /* несколько шагов сценария могут закончиться в одном кадре */
@@ -334,16 +429,7 @@
         s.draw(c, dt);
         drawLine(c);
 
-        if(s.skippable && hint > 1){
-            c.font = "bold 7px monospace";
-            c.textAlign = "right";
-            c.textBaseline = "top";
-            c.globalAlpha = .55 * clamp(hint - 1, 0, 1);
-            c.fillStyle = "#05060f";
-            c.fillText("ESC · ПРОПУСТИТЬ", VW - 9, 9);
-            c.fillStyle = "#e6dcff";
-            c.fillText("ESC · ПРОПУСТИТЬ", VW - 10, 8);
-        }
+        drawSkipHint(c, s);
 
         c.restore();
     }
@@ -390,7 +476,9 @@
         if(show.key && show.key(e.code, down, e.repeat))return true;
 
         if(down && !e.repeat){
-            if(e.code === "Escape" && show.skippable)stop(true);
+            /* сцены, которым ESC нужен самим (пауза боя, меню гибели), отвечают
+               из show.key раньше; все остальные получают здесь пропуск/ускорение */
+            if(e.code === "Escape")trySkip();
             else if(["Space", "Enter", "KeyF", "KeyE", "NumpadEnter"].includes(e.code))press();
         }
 
@@ -426,6 +514,20 @@
 
         held.add("Mouse" + e.button);
 
+        /* клик по плашке пропуска в правом верхнем углу — тот же skip, что ESC */
+        if(e.button === 0 && hardSkippable(show) && show.time > .6 && hint > 1){
+            try{
+                const r = canvas.getBoundingClientRect();
+                const mx = (e.clientX - r.left) / Math.max(1, r.width) * VW;
+                const my = (e.clientY - r.top) / Math.max(1, r.height) * VH;
+
+                if(mx > VW - 190 && my > 18 && my < 46){
+                    stop(true);
+                    return;
+                }
+            }catch(error){}
+        }
+
         if(show.key && show.key("Mouse" + e.button, true))return;
         if(e.button === 0)press();
     });
@@ -451,7 +553,7 @@
     window.ArtsBackTheatre = {
         version:"0.24",
         px, layer, base, film, grab, blit, glow, soft, clamp, say,
-        start, stop, drop,
+        start, stop, drop, trySkip,
         held,
         /* музыка боя вместо музыки меню (audio019) */
         battle:false,

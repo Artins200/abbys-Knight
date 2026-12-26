@@ -854,25 +854,63 @@
         if(boom)shakeBy(2);
     }
 
-    /* смена фазы: череп трескается, Солнце лечит рыцаря */
+    /* леттербокс перехода фазы: шаг генератора, который можно промотать */
+    function cineTo(to, time){
+        let t = 0;
+        const from = B.cine || 0;
+
+        return dt => {
+            t += dt;
+            B.cine = mix(from, to, soft(clamp(t / Math.max(.01, time), 0, 1)));
+
+            return t >= time;
+        };
+    }
+
+    function crackBurst(x, y, big){
+        if(big){
+            B.white = 1;
+            B.stop = Math.max(B.stop, .18);
+            shakeBy(2.4);
+            ring(x, y, 190, "#ffffff", .8);
+            ring(x, y, 130, "#ffb0c8", .65);
+            ring(x, y, 90, "#ffd060", .5);
+            snd("shatter", {vol:.95, gap:0});
+            snd("boom", {vol:.9, gap:0});
+
+            for(let i = 0; i < 26; i++)shootDebris(x + (Math.random() - .5) * 90, y + (Math.random() - .5) * 60);
+        }else{
+            shakeBy(.8);
+            ring(x, y, 60, "#f4eaff", .4);
+
+            for(let i = 0; i < 6; i++)shootDebris(x + (Math.random() - .5) * 50, y + (Math.random() - .5) * 30);
+        }
+
+        spark(x, y, big ? 50 : 14, "#f4eaff", big ? 2 : 1);
+    }
+
+    /* СМЕНА ФАЗЫ — короткая катсцена (~5 секунд, ESC/[пробел] пропускает):
+       удар и слоу-мо → руки хватаются за голову → трещины бегут по черепу →
+       ГЛАВНЫЙ ТРЕСК с белой вспышкой и титулом фазы → Солнце лечит рыцаря →
+       рёв, леттербокс уходит, бой начинается снова. */
     function* breakdown(){
         const c0 = B.c, p = B.p;
+        const toPhase = B.phase + 1;
 
         B.calm = true;
+        B.trans = {t:0, skip:false, kind:"break"};
         clear(true);
         B.phase++;
         B.cageTo = B.phase > 1 ? .62 : 0;
-        B.stop = .16;
-        c0.damage = B.phase;
-        c0.flash = 1;
-        B.white = .8;
-        ring(c0.x, c0.y, 190, "#ffffff", .8);
-        spark(c0.x + 20, c0.y - 30, 60, "#f4eaff", 2);
-
-        for(let i = 0; i < 14; i++)shootDebris(c0.x + (Math.random() - .5) * 80, c0.y - 20 + (Math.random() - .5) * 50);
-
+        B.stop = .22;
+        B.slow = 1;
+        B.cine = 0;
+        c0.flash = .7;
+        B.white = .65;
+        ring(c0.x, c0.y, 170, "#ffffff", .8);
+        spark(c0.x + 20, c0.y - 30, 40, "#f4eaff", 1.8);
         snd("boom");
-        snd("roar4", {wait:.35, vol:1});
+        snd("roar4", {wait:.3, vol:1});
         fx(70, 1.4, "sawtooth", .05, 28);
 
         /* хватается за голову и кричит */
@@ -883,29 +921,64 @@
             h.want = -h.side * 2.5;
         }
 
-        B.also = move(b, c0.x + 62, c0.y + 46, .35);
-        yield move(a, c0.x - 62, c0.y + 46, .35);
+        B.also = move(b, c0.x + 62, c0.y + 46, .5);
+        yield move(a, c0.x - 62, c0.y + 46, .5);
         B.jawTo = 1;
+        yield cineTo(1, .7);
 
+        /* трещины бегут раньше, чем череп сдастся */
         for(let i = 0; i < 3; i++){
-            ring(c0.x, c0.y + 40, 150 + i * 40, i % 2 ? "#ffb0c8" : "#d8a0ff", .6);
-            fx(180 - i * 20, .5, "sawtooth", .055, 70);
-            shakeBy(1.3);
-
-            /* искры Солнца летят к рыцарю */
-            for(let j = 0; j < 8; j++)B.motes.push({x:c0.core[0], y:c0.core[1], vx:(Math.random() - .5) * 160, vy:(Math.random() - .5) * 160, t:0});
-
-            yield wait(.38);
+            crackBurst(c0.x + (i - 1) * 22, c0.y - 18 + i * 10, false);
+            snd("crunch", {vol:.7, rate:1 + i * .2});
+            fx(230 - i * 45, .2, "square", .04, 90);
+            yield wait(.26);
         }
 
+        /* ГЛАВНЫЙ ТРЕСК: новый облик черепа появляется в этой вспышке */
+        c0.damage = B.phase;
+        c0.flash = 1.3;
+        crackBurst(c0.x, c0.y - 6, true);
+
+        for(let i = 0; i < 3; i++){
+            ring(c0.x, c0.y + 36, 150 + i * 55, i % 2 ? "#ffb0c8" : "#ffd060", .7);
+            fx(160 - i * 24, .5, "sawtooth", .05, 60);
+            shakeBy(1.5);
+            yield wait(.2);
+        }
+
+        snd("roar4", {vol:1.1, rate:.8});
+        B.title = {
+            t:0, max:3.4,
+            a:toPhase === 1 ? "ЧЕРЕП ТРЕСНУЛ" : "СЕРДЦЕ ОТКРЫТО",
+            b:toPhase === 1 ? "вторая фаза · он ещё дышит" : "третья фаза · бей в Солнце"
+        };
+
+        /* Солнце отсыпает искры рыцарю — лечение видно, а не просто цифра */
+        for(let w = 0; w < 3; w++){
+            for(let j = 0; j < 8; j++)B.motes.push({x:c0.core[0], y:c0.core[1], vx:(Math.random() - .5) * 160, vy:(Math.random() - .5) * 160, t:0});
+            yield wait(.3);
+        }
+
+        /* ударная волна отбрасывает рыцаря и даёт вдохнуть перед новой фазой */
+        const ang = Math.atan2(p.y - (c0.y + 40), p.x - c0.x);
+
+        p.vx += Math.cos(ang) * 170;
+        p.vy += Math.sin(ang) * 170;
+        p.push = .25;
+        p.inv = Math.max(p.inv, 1.2);
         p.hp = Math.min(p.max, p.hp + 2);
+        spark(p.x, p.y - 12, 26, "#ffe08a", 1.4);
+        ring(p.x, p.y - 12, 70, "#ffd060", .5);
+        snd("heart", {vol:.8});
+        snd("choice", {vol:.5, gap:.1});
+
         B.jawTo = 0;
-        B.title = {t:0, max:2.4, a:B.phase === 1 ? "ЧЕРЕП ТРЕСНУЛ" : "СЕРДЦЕ ОТКРЫТО", b:B.phase === 1 ? "второе дыхание" : "бей в Солнце"};
-        yield wait(.5);
+        yield cineTo(0, .55);
         give(a);
         give(b);
         B.checkpoint = {phase:B.phase, hp:LIMIT[B.phase]};
         B.calm = false;
+        B.trans = null;
         B.move = 0;
     }
 
@@ -945,20 +1018,29 @@
         B.title = {t:0, max:2.4, a:"СОЛНЦЕ РАЗГОРАЕТСЯ", b:B.falls > 3 ? "оно держит тебя изо всех сил" : "меч бьёт сильнее"};
     }
 
-    /* сил у него не осталось, но упасть он отказывается: дальше — сцена Duel */
+    /* ФИНАЛ ТРЕТЬЕЙ ФАЗЫ — отдельная катсцена перед FinalBattle (~6 секунд, ESC пропускает):
+       хит-стоп и слоу-мо → руки вцепились в голову → три треск-вспышки →
+       челюсть раскрыта в рёве → череп оседает, клетка Солнца вспыхивает →
+       титул «ОН УПАЛ» → белый уход в следующую сцену. */
     function* finish(){
         const c0 = B.c, p = B.p;
 
         B.calm = true;
         B.over = "last";
+        B.lock = true;
+        B.trans = {t:0, skip:false, kind:"finish"};
         clear(true);
         B.white = 1;
-        B.stop = .2;
+        B.stop = .28;
+        B.slow = 1;
+        B.cine = 0;
         c0.damage = 2;
+        c0.flash = 1;
         snd("boom");
+        snd("shatter", {vol:.9, gap:0});
         snd("pain4", {wait:.2});
 
-        for(let i = 0; i < 20; i++)shootDebris(c0.x + (Math.random() - .5) * 90, c0.y + (Math.random() - .5) * 70);
+        for(let i = 0; i < 26; i++)shootDebris(c0.x + (Math.random() - .5) * 90, c0.y + (Math.random() - .5) * 70);
 
         for(const h of c0.hands){
             take(h, "claw");
@@ -968,19 +1050,44 @@
         B.cageTo = 1;
         B.track = 60;
         p.body.eyes("");
-        B.also = move(c0.hands[1], W() / 2 + 62, c0.y + 46, .5);
-        yield move(c0.hands[0], W() / 2 - 62, c0.y + 46, .5);
-        yield wait(.5);
-        snd("roar4", {vol:1.1});
-        c0.jaw = 1;
+        B.also = move(c0.hands[1], W() / 2 + 62, c0.y + 46, .55);
+        yield move(c0.hands[0], W() / 2 - 62, c0.y + 46, .55);
+        yield cineTo(1, .7);
 
-        for(let i = 0; i < 4; i++){
-            ring(c0.x, c0.y + 40, 170 + i * 46, i % 2 ? "#ffb0c8" : "#ffd060", .7);
-            shakeBy(1.8);
-            yield wait(.22);
+        /* три трещины — каждый раз с лучом Солнца изнутри */
+        for(let i = 0; i < 3; i++){
+            crackBurst(c0.x + (i - 1) * 26, c0.y - 10 + i * 12, i === 2);
+            snd(i === 2 ? "shatter" : "crunch", {vol:.85, rate:.9 + i * .2});
+            yield wait(.32);
         }
 
-        yield T.tween(.5, k => { B.white = k * 1.4; });
+        snd("roar4", {vol:1.2, rate:.65});
+        c0.jaw = 1;
+        B.jawTo = 1;
+        yield wait(.5);
+
+        /* череп оседает; руки, вцепившиеся в него, оседают вместе с ним */
+        const y0 = c0.y, tilt0 = c0.tilt || 0;
+        const handY = c0.hands.map(h => h.y);
+
+        yield T.tween(.9, k => {
+            const e = soft(k);
+
+            c0.y = y0 + 30 * e;
+            c0.tilt = tilt0 + .16 * e;
+            c0.hands.forEach((h, i) => { h.y = handY[i] + 30 * e; });
+        });
+
+        B.jawTo = 0;
+        B.title = {t:0, max:3.6, a:"ОН УПАЛ", b:"но Солнце всё ещё бьётся в нём"};
+        snd("choir", {vol:.9});
+        snd("heart", {vol:1, gap:0});
+        snd("boom", {vol:.7, gap:.05});
+        ring(c0.core[0], c0.core[1], 210, "#ffd060", .9);
+        ring(c0.core[0], c0.core[1], 140, "#ffffff", .7);
+        spark(c0.core[0], c0.core[1], 60, "#ffe08a", 2.2);
+        yield wait(1.1);
+        yield T.tween(.8, k => { B.white = k * 1.5; });
     }
 
     /* ---------- кадр ---------- */
@@ -1133,8 +1240,11 @@
             return;
         }
 
+        const rawDt = dt;
+
         dt *= 1 - (B.slow || 0) * .55;
         B.t += dt;
+        if(B.trans)B.trans.t += rawDt;
 
         const c0 = B.c, p = B.p;
 
@@ -1162,16 +1272,23 @@
             B.big = true;
         }
 
-        if(B.also && B.also(dt))B.also = null;
-        if(B.second && B.second(dt))B.second = null;
+        /* пропуск перехода фазы: генератор честно доигрывает все шаги,
+           но с dt×8 — титулы, лечение и чекпоинт не теряются */
+        const tdt = B.trans && B.trans.skip ? dt * 8 : dt;
 
-        if(B.think && B.think(dt)){
+        if(B.also && B.also(tdt))B.also = null;
+        if(B.second && B.second(tdt))B.second = null;
+
+        if(B.think && B.think(tdt)){
             if(B.over === "last" || B.lock){
                 B.done = true;
                 return;
             }
 
             B.big = false;
+            B.trans = null;
+            B.cine = 0;
+            B.slow = 0;
             B.think = run(brain());
         }
 
@@ -1247,6 +1364,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         if(B.lag <= 0)B.shown += (B.hp - B.shown) * (1 - Math.exp(-dt * 5));
         B.tone += (clamp(B.phase, 0, 2) - B.tone) * dt * 1.4;
         B.dawn += (B.dawnTo - B.dawn) * dt * .9;
+        B.slow = Math.max(0, (B.slow || 0) - dt * 1.4);
 
         for(const s of B.shots){
             s.t += dt;
@@ -1878,6 +1996,19 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         hud(q, w, h);
         drawTitle(q, w, h);
 
+        if(B.cine > 0){
+            const bh = Math.round(26 * B.cine);
+
+            px(q, 0, 0, w, bh, "#05040a");
+            px(q, 0, h - bh, w, bh, "#05040a");
+        }
+
+        if(B.trans && B.trans.t > .7 && !B.trans.skip){
+            q.globalAlpha = .6 * clamp(B.trans.t - .7, 0, 1);
+            text(q, "ESC — ПРОПУСТИТЬ", w / 2, h - 40, 8, "#e6dcff");
+            q.globalAlpha = 1;
+        }
+
         if(B.over === "fall"){
             const k = soft((B.fallT - .5) / .9);
 
@@ -1907,7 +2038,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             q.globalAlpha = 1;
             text(q, "ПАУЗА", w / 2, h / 2 - 22, 22, "#ffe9b0", "center", "Georgia,serif");
             text(q, "ESC — ПРОДОЛЖИТЬ БОЙ", w / 2, h / 2 + 6, 9, "#ffffff");
-            text(q, "M — ВЫЙТИ В МЕНЮ", w / 2, h / 2 + 22, 9, "#b89ad8");
+            text(q, "M — ВЫЙТИ В МЕНЮ · БОСС ОСТАНЕТСЯ ЖИВ", w / 2, h / 2 + 22, 9, "#b89ad8");
         }
     }
 
@@ -1924,6 +2055,12 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         }
 
         if(repeat)return true;
+
+        /* переход между фазами — катсцена внутри боя: пропускается, в отличие от самого боя */
+        if(B.trans && B.trans.t > .7 && ["Escape", "Space", "Enter", "NumpadEnter", "Mouse0"].includes(code)){
+            B.trans.skip = true;
+            return true;
+        }
 
         if(code === "Escape"){
             if(B.over !== "last" && !B.lock)B.pause = true;
@@ -1958,7 +2095,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             hp:1, shown:1, lag:0, phase:0, tone:0, move:0, think:null, also:null, second:null,
             shots:[], marks:[], rays:[], roots:[], waves:[], parts:[], rings:[], chunks:[], motes:[], beam:null,
             jawTo:0, fireTo:0, cageTo:0, stare:0, track:16,
-            shake:0, red:0, white:1, stop:0, slow:0, dawn:0, dawnTo:0,
+            shake:0, red:0, white:1, stop:0, slow:0, cine:0, trans:null, dawn:0, dawnTo:0,
             title:{t:0, max:3.2, a:"ПОЖИРАТЕЛЬ ЗВЁЗД", b:"истинный облик"}, hint:9,
             checkpoint:{phase:0, hp:1}, falls:0, lost:0, over:"", calm:false, turn:false
         };

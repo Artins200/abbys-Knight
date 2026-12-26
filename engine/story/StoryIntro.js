@@ -1825,15 +1825,26 @@
         if(E)E.clear();
 
         T.start({
+            /* выбор концовки вырезать нельзя, но ждать его не обязательно:
+               ESC включает ускорение ×4 до самого выбора (Theatre смотрит
+               interactive()), в момент выбора оно гаснет само */
             skippable:false,
+            fastForward:true,
+            ffSpeed:4,
+            interactive(){
+                const st = E && E.state;
+
+                return Boolean(st && st.asked && !st.done);
+            },
             script:() => homecoming(only), update, draw,
 
             key(code, down){
                 if(!S)return false;
 
-                /* Финальная сцена не пропускается: Esc не перезапускает
-                   эпилог и не переносит игрока мимо choices. */
-                if(code === "Escape" && down)return true;
+                /* Escape уходит в Theatre: там он включит/выключит ускорение.
+                   Раньше клавиша глоталась здесь, и эпилог нельзя было ни
+                   пропустить, ни ускорить вообще. */
+                if(code === "Escape")return false;
 
                 return E ? E.key(code, down) : false;
             },

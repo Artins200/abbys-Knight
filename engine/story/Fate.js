@@ -300,6 +300,12 @@ function paint(q){
         q.globalAlpha = 1;
     }
 
+    if(!S.ready && S.t > .5){
+        q.globalAlpha = .45;
+        text(q, "ЛЮБАЯ КЛАВИША — БЫСТРЕЕ", w / 2, 246, 7, "#8f88ae");
+        q.globalAlpha = 1;
+    }
+
     if(S.ready){
         q.globalAlpha = .62 + .38 * Math.sin(S.blink * 4.4);
         text(q, "ПРОБЕЛ — ВЕРНУТЬСЯ К КОСТРУ", w / 2, 212, 9, "#ffe9b0");

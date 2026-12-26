@@ -727,7 +727,7 @@
 
         T.music = "quiet";
         T.start({
-            skippable:false, script,
+            skippable:true, script,
             update(real){
                 const dt = real * S.slow;
 
