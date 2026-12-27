@@ -13,8 +13,13 @@
 
    0.27: истинный облик и дерётся как истинный. Пауз почти нет, с первой
    же фазы атаки идут парами, руки бьют сериями, из глазниц — лучи, что
-   ведут рыцаря, кулак и луч с середины боя снимают по два сердца. Последний
-   удар теперь — отдельная сцена (Duel).
+   ведут рыцаря, кулак и луч с середины боя снимают по два сердца.
+
+   0.30: фаз четыре. Когда кончаются три, он забирает души павших боссов
+   (Omega.transform) и меняется телом — дальше игрок дерётся с Омегой:
+   шесть рук, радужная душа в рёбрах, своя колода и никаких пауз. Сердце
+   у него не вынимают: когда силы кончаются, кости падают вниз, тело
+   снова прежнее (Omega.fall) — и начинается сцена Duel.
    ============================================================ */
 ;(function skyBattle024(){
 
@@ -33,7 +38,8 @@
     const {disc, tentacle, sky, clouds} = F;
     const {hash, mix, TAU} = R;
 
-    const LIMIT = [1, .66, .33, 0];
+    /* четырежды по четверти: три основные фазы и омега */
+    const LIMIT = [1, .73, .46, .22, 0];
     const fx = (...a) => { try{ sound(...a); }catch(error){} };
     const snd = (name, o) => { try{ window.ArtsBackSound.play(name, o); }catch(error){} };
 
@@ -118,7 +124,9 @@
         B.shake = Math.max(B.shake, v);
     }
 
-    const pace = () => [.84, .7, .58][B.phase];
+    /* в финале фаз четыре: четвёртая — омега; массивы читаем с запасом */
+    const P = a => a[Math.min(a.length - 1, B.phase)];
+    const pace = () => P([.84, .7, .58, .44]);
     const angleTo = (x, y) => Math.atan2(B.p.y - 13 - y, B.p.x - x);
 
     /* прижаться к черепу и рубить без остановки нельзя: он копит вой и
@@ -135,15 +143,15 @@
 
         B.near = Math.max(0, (B.near || 0) + (d < COIL ? dt : -dt * .8));
 
-        if(B.near < [1.5, 1.15, .85][B.phase] || B.coil > 0){
+        if(B.near < P([1.5, 1.15, .85, .68]) || B.coil > 0){
             B.coil = Math.max(0, (B.coil || 0) - dt);
             return;
         }
 
         B.near = 0;
-        B.coil = [1.7, 1.3, 1][B.phase];
+        B.coil = P([1.7, 1.3, 1, .82]);
         snd("charge", {vol:.5, rate:1.5});
-        B.marks.push({type:"coil", t:0, max:[.52, .46, .4][B.phase], fire(){
+        B.marks.push({type:"coil", t:0, max:P([.52, .46, .4, .34]), fire(){
             const X = c0.x, Y = c0.y + 34, k = Math.hypot((p.x - X) / 1.1, p.y - 13 - Y), a = Math.atan2(p.y - 13 - Y, p.x - X);
 
             c0.flash = .3;
@@ -162,7 +170,7 @@
             }
 
             /* осколки воя летят дальше круга */
-            const n = [10, 14, 20][B.phase], a0 = Math.random() * TAU;
+            const n = P([10, 14, 20, 26]), a0 = Math.random() * TAU;
 
             for(let i = 0; i < n; i++)shoot(X, Y, a0 + i / n * TAU, 92 + B.phase * 14, "star", {life:4});
         }});
@@ -242,9 +250,16 @@
         return [h.x - s * 26, h.y + c0 * 26];
     }
 
+    /* у омеги сердце не трогаем: тело и есть цель */
+    const parts = () => B.phase >= 3 ? [
+        {id:"hand0", r:30, get:() => handAt(0), k:.85},
+        {id:"hand1", r:30, get:() => handAt(1), k:.85},
+        {id:"skull", r:0, get:() => [B.c.x, B.c.y + 8], k:1.15}
+    ] : PARTS;
+
     /* что задевает круг (x,y,r)? выбираем самую уязвимую часть */
     function strike(x, y, r, k){
-        for(const part of PARTS){
+        for(const part of parts()){
             const c0 = part.get();
 
             if(!c0)continue;
@@ -783,7 +798,9 @@
     const DECK = [
         [slam, lasers, flurry, rings, sweep, rain, fingers, beam, lattice],
         [flurry, beam, clap, lasers, slam, roots, sun, sweep, lattice, rings, grab, rain],
-        [lattice, flurry, sun, grab, lasers, clap, beam, flurry, roots, rings, sun, rain, slam]
+        [lattice, flurry, sun, grab, lasers, clap, beam, flurry, roots, rings, sun, rain, slam],
+        /* омега: без передышки, по две атаки сразу */
+        [flurry, grab, clap, lasers, sweep, sun, beam, fingers, roots, rings, flurry, slam, clap]
     ];
 
     const FAR = new Set([rain, rings, roots, lattice, lasers]);
@@ -804,7 +821,7 @@
             }
 
             yield* next();
-            yield wait([.36, .2, .08][B.phase]);
+            yield wait(P([.36, .2, .08, .04]));
         }
     }
 
@@ -861,6 +878,27 @@
         B.calm = true;
         clear(true);
         B.phase++;
+
+        /* три фазы кончились: он забирает души павших и меняет тело */
+        if(B.phase >= 3){
+            const O = window.ArtsBackOmega;
+
+            B.stop = .2;
+
+            if(O)yield* O.transform(B);
+            else B.white = 1;
+
+            B.hp = B.shown = LIMIT[3];
+            B.checkpoint = {phase:B.phase, hp:LIMIT[3]};
+            B.calm = false;
+            B.move = 0;
+            B.turn = false;
+            B.also = B.second = null;
+            B.think = run(brain());
+            B.big = false;
+            return;
+        }
+
         B.cageTo = B.phase > 1 ? .62 : 0;
         B.stop = .16;
         c0.damage = B.phase;
@@ -951,6 +989,18 @@
 
         B.calm = true;
         B.over = "last";
+
+        /* омега: кости падают вниз, и он снова в обычном облике */
+        if(B.phase >= 3){
+            const O = window.ArtsBackOmega;
+
+            clear(true);
+
+            if(O)yield* O.fall(B);
+            else B.white = 1.2;
+
+            return;
+        }
         clear(true);
         B.white = 1;
         B.stop = .2;
@@ -1744,15 +1794,15 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         /* босс */
         const bw = Math.min(300, w - 150), bx = Math.round((w - bw) / 2), by = h - 17;
 
-        text(q, "ПОЖИРАТЕЛЬ ЗВЁЗД", w / 2, by - 7, 8, "#e8d4ff");
+        text(q, B.phase >= 3 ? "ОМЕГА" : "ПОЖИРАТЕЛЬ ЗВЁЗД", w / 2, by - 7, 8, B.phase >= 3 ? "#d8f6ff" : "#e8d4ff");
         px(q, bx - 2, by - 1, bw + 4, 9, "#07040f");
         px(q, bx - 1, by, bw + 2, 7, "#8a6ab0");
         px(q, bx, by + 1, bw, 5, "#1c0f2e");
         px(q, bx, by + 1, bw * B.shown, 5, "#fff0d0");
-        px(q, bx, by + 1, bw * B.hp, 5, ["#a044e0", "#e0406a", "#ff8a2c"][B.phase]);
-        px(q, bx, by + 1, bw * B.hp, 1, ["#dca0ff", "#ffa0b4", "#ffe08a"][B.phase]);
+        px(q, bx, by + 1, bw * B.hp, 5, P(["#a044e0", "#e0406a", "#ff8a2c", "#9ef0ff"]));
+        px(q, bx, by + 1, bw * B.hp, 1, P(["#dca0ff", "#ffa0b4", "#ffe08a", "#ffffff"]));
 
-        for(const m of [.33, .66])px(q, bx + bw * m - 1, by, 2, 7, "#07040f");
+        for(const m of [.27, .54, .78])px(q, bx + bw * m - 1, by, 2, 7, "#07040f");
 
         if(B.hint > 0){
             q.globalAlpha = clamp(B.hint, 0, 1) * clamp((9 - B.hint) * 2, 0, 1);
