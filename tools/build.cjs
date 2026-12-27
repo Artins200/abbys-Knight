@@ -462,12 +462,19 @@
                 ["Blacksmith", "engine/story/Blacksmith.js"],
                 ["StoryIntro", "engine/story/StoryIntro.js"],
                 ["Colossus", "engine/graphics/bosses/Colossus.js"],
+
+                /* 0.29: омега-скелет финального босса */
+                ["Sovereign", "engine/graphics/bosses/Sovereign.js"],
+
                 ["BossAura", "engine/graphics/bosses/BossAura.js"],
                 ["Wings", "engine/graphics/effects/Wings.js"],
                 ["MythicArt", "engine/graphics/effects/MythicArt.js"],
                 ["FallenCastle", "engine/story/FallenCastle.js"],
                 ["SkyBattle", "engine/story/SkyBattle.js"],
                 ["Duel", "engine/story/Duel.js"],
+
+                /* 0.29: финальная фаза — омега-скелет и сцена без слов */
+                ["Omega", "engine/story/Omega.js"],
                 ["Hands", "engine/graphics/characters/Hands.js"],
                 ["ThroneHall", "engine/story/ThroneHall.js"],
                 ["Endings", "engine/story/Endings.js"],

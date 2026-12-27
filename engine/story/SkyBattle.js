@@ -1875,8 +1875,11 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             q.globalAlpha = 1;
         }
 
-        hud(q, w, h);
-        drawTitle(q, w, h);
+        /* в сцене финала (Omega) интерфейс не нужен: только кадр */
+        if(!B.cine){
+            hud(q, w, h);
+            drawTitle(q, w, h);
+        }
 
         if(B.over === "fall"){
             const k = soft((B.fallT - .5) / .9);

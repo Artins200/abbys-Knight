@@ -7,7 +7,9 @@
    рыцарю крылья, и бой уходит в небо.
 
    Порядок: зал → замок снаружи → прощание со скелетиком, если он был
-   (Farewell) → бой (SkyBattle) → последняя схватка (Duel) → дорога домой → кузница.
+   (Farewell) → бой (SkyBattle) → финальная фаза «Омега» (Omega: ультра
+   броня спадает, души павших боссов входят в рёбра, две минуты без слов)
+   → дорога домой → кузница.
    ESC пропускает сцены, но не сам бой.
    ============================================================ */
 ;(function finale024(){
@@ -471,7 +473,10 @@
     function duel(){
         Sky.end();
 
-        if(Duel)Duel.begin(road, {sword:blade(), ruins});
+        const Omega = window.ArtsBackOmega;
+
+        if(Omega)Omega.begin(road, {sword:blade(), ruins});
+        else if(Duel)Duel.begin(road, {sword:blade(), ruins});
         else road();
     }
 

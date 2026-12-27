@@ -16177,7 +16177,7 @@ if(document.readyState==="loading"){
 
 </script>
 <script>
-window.AB_BUILD={"version":"0.28.0-alpha.1","safe":false,"builtAt":"2026-12-24T18:41:58.808Z","architecture":"REBORN-1"};
+window.AB_BUILD={"version":"0.28.0-alpha.1","safe":false,"builtAt":"2026-12-27T17:13:12.224Z","architecture":"REBORN-1"};
 (function runtimeMonitor(){
 
     "use strict";
@@ -88949,6 +88949,938 @@ root.ArtsBackColossus = {Colossus, build, HANDS};
 
 
 /* ============================================================
+   ARTSBACK ENGINE II — ОМЕГА-СКЕЛЕТ (ПОЖИРАТЕЛЬ ДУШ)
+   ------------------------------------------------------------------
+   Последняя форма Пожирателя Звёзд. Он собирает души всех павших
+   боссов в пустую грудную клетку: кости становятся белыми, как у
+   первой картинки, в рёбрах загорается радужная душа, один глаз
+   горит оранжевым, второй остаётся чёрным. Рук становится шесть.
+
+   Сверху на нём ещё держится «ультра броня» — тяжёлый панцирь из
+   тёмной стали с золотом, который сцена финала снимает с него
+   пластина за пластиной.
+
+   Класс повторяет Colossus: те же поля (x, y, hands, core, cage,
+   jaw, eyes, beat) и тот же способ рисования костей, поэтому
+   SkyBattle и сцена финала работают с ним без правок.
+   ============================================================ */
+;(function sovereign029(root){
+
+"use strict";
+
+const R = root.ArtsBackPixelRig;
+const Col = root.ArtsBackColossus;
+
+if(!R || !Col){
+    console.warn("[SOVEREIGN 0.29] нет PixelRig или Колосса");
+    return;
+}
+
+const {clamp, mix, hash, TAU, ik} = R;
+
+/* белая кость: тень холодная, блик почти бумажный */
+const WHITE = [[20, 20, 32], [78, 80, 104], [156, 158, 180], [216, 218, 232], [246, 247, 255], [255, 255, 255]];
+
+const IRON = {
+    line:"#08060f",
+    dark:"#141828",
+    base:"#232a41",
+    mid:"#3c4668",
+    high:"#7888b4",
+    glowEdge:"#c8d8ff",
+    gold:"#7a4a14",
+    goldHi:"#f0b94c",
+    goldLit:"#fff6d0",
+    seam:"#ff8a2c",
+    seamLit:"#ffe9a0",
+    rune:"#7ce0ff"
+};
+
+/* ---------- перекраска костей в белые ---------- */
+
+function whitened(src){
+    const w = src.img.width, h = src.img.height;
+    const cv = document.createElement("canvas");
+
+    cv.width = w;
+    cv.height = h;
+
+    const q = cv.getContext("2d");
+
+    q.imageSmoothingEnabled = false;
+    q.drawImage(src.img, 0, 0);
+
+    let frame;
+
+    try{
+        frame = q.getImageData(0, 0, w, h);
+    }catch(error){
+        return {img:cv, lit:src.lit, ox:src.ox, oy:src.oy};
+    }
+
+    const d = frame.data, n = WHITE.length - 1;
+
+    for(let i = 0; i < d.length; i += 4){
+        if(!d[i + 3])continue;
+
+        const l = (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) / 255;
+        const k = clamp(l * 1.08 + .06, 0, 1) * n;
+        const a = Math.floor(k), b = Math.min(n, a + 1), u = k - a;
+
+        d[i] = WHITE[a][0] + (WHITE[b][0] - WHITE[a][0]) * u;
+        d[i + 1] = WHITE[a][1] + (WHITE[b][1] - WHITE[a][1]) * u;
+        d[i + 2] = WHITE[a][2] + (WHITE[b][2] - WHITE[a][2]) * u;
+    }
+
+    q.putImageData(frame, 0, 0);
+
+    return {img:cv, lit:src.lit, ox:src.ox, oy:src.oy};
+}
+
+/* ---------- радужная душа ---------- */
+
+const soulCache = new Map();
+
+/* радужная душа: ступенчатые кольца, тёмный контур, белое ядро */
+const RAINBOW = [
+    [255, 74, 90], [255, 140, 52], [255, 224, 74],
+    [120, 236, 108], [74, 196, 255], [132, 110, 255],
+    [238, 94, 220]
+];
+
+function soulFrame(size, t){
+    const key = Math.round(t * 16) + ":" + size;
+
+    if(soulCache.has(key))return soulCache.get(key);
+
+    const cv = document.createElement("canvas");
+
+    cv.width = cv.height = size;
+
+    const q = cv.getContext("2d");
+    const r0 = size * .5 - 1, cx = size * .5, cy = size * .5;
+    const bands = 7;
+
+    for(let y = 0; y < size; y++)for(let x = 0; x < size; x++){
+        const dx = x - cx + .5, dy = y - cy + .5;
+        const r = Math.hypot(dx, dy);
+
+        if(r > r0 - 1)continue;
+
+        const a = (Math.atan2(dy, dx) / TAU + .5) % 1;
+        const ring = Math.min(3, Math.floor(r / (r0 - 2) * 4));
+
+        /* цвет — ступенька палитры, без плавных переходов */
+        const hue = (a + ring * .09 + t * .12) % 1;
+        const col = RAINBOW[Math.floor(hue * bands) % RAINBOW.length];
+        const dim = [1, .94, .84, .7][ring];
+
+        let rr = col[0] * dim, gg = col[1] * dim, bb = col[2] * dim;
+
+        /* ядро выбеливается ступенями */
+        const core = r / (r0 * .42);
+
+        if(core < 1){
+            const k = core < .45 ? .85 : core < .72 ? .5 : .25;
+
+            rr = mix(rr, 255, k);
+            gg = mix(gg, 255, k);
+            bb = mix(bb, 255, k);
+        }
+
+        /* контур */
+        if(r > r0 - 2.6){
+            rr = 14;
+            gg = 10;
+            bb = 26;
+        }
+
+        q.fillStyle = "rgb(" + (rr | 0) + "," + (gg | 0) + "," + (bb | 0) + ")";
+        q.fillRect(x, y, 1, 1);
+    }
+
+    /* блик */
+    q.fillStyle = "#ffffff";
+    q.fillRect(cx - 5, cy - 6, 4, 3);
+    q.fillRect(cx - 6, cy - 5, 2, 3);
+    q.fillRect(cx + 3, cy + 4, 2, 2);
+
+    if(soulCache.size > 90)soulCache.clear();
+
+    soulCache.set(key, cv);
+
+    return cv;
+}
+
+/* ---------- ультра броня ---------- */
+
+function plateCanvas(w, h, ox, oy, fn){
+    const cv = document.createElement("canvas");
+
+    cv.width = w;
+    cv.height = h;
+
+    const q = cv.getContext("2d");
+
+    q.imageSmoothingEnabled = false;
+    fn(q);
+
+    return {img:cv, lit:cv, ox, oy, w, h};
+}
+
+function poly(q, pts, fill){
+    q.beginPath();
+    q.moveTo(pts[0], pts[1]);
+
+    for(let i = 2; i < pts.length; i += 2)q.lineTo(pts[i], pts[i + 1]);
+
+    q.closePath();
+    q.fillStyle = fill;
+    q.fill();
+}
+
+function edge(q, pts, col, w){
+    q.beginPath();
+    q.moveTo(pts[0], pts[1]);
+
+    for(let i = 2; i < pts.length; i += 2)q.lineTo(pts[i], pts[i + 1]);
+
+    q.closePath();
+    q.strokeStyle = col;
+    q.lineWidth = w || 2;
+    q.stroke();
+}
+
+/* общий вид пластины: тёмный контур, сталь, золото, заклёпки */
+function steel(q, pts, o){
+    o = o || {};
+
+    const cx = o.cx || 0, cy = o.cy || 0;
+
+    poly(q, pts, IRON.dark);
+    edge(q, pts, IRON.line, 2);
+
+    /* срез: та же форма, стянутая внутрь */
+    const inner = pts.map((v, i) => i % 2 ? v * .9 + cy * .1 : v * .9 + cx * .1);
+
+    poly(q, inner, o.base || IRON.base);
+
+    /* свет сверху, тень снизу: объём без градиентов */
+    q.save();
+    q.beginPath();
+    q.moveTo(inner[0], inner[1]);
+    for(let i = 2; i < inner.length; i += 2)q.lineTo(inner[i], inner[i + 1]);
+    q.closePath();
+    q.clip();
+
+    q.globalAlpha = .55;
+    q.fillStyle = o.high || IRON.high;
+    q.fillRect(-400, cy - 190, 800, 74);
+    q.globalAlpha = .5;
+    q.fillStyle = IRON.mid;
+    q.fillRect(-400, cy - 116, 800, 60);
+    q.globalAlpha = .42;
+    q.fillStyle = IRON.line;
+    q.fillRect(-400, cy + 42, 800, 220);
+    q.restore();
+
+    q.globalAlpha = 1;
+
+    if(o.trim !== false){
+        const trim = pts.map((v, i) => i % 2 ? v * .965 + cy * .035 : v * .965 + cx * .035);
+
+        edge(q, trim, IRON.line, 4);
+        edge(q, trim, IRON.gold, 3);
+        edge(q, trim, IRON.goldHi, 1);
+    }
+}
+
+function rivet(q, x, y, s){
+    s = s || 2;
+    q.fillStyle = IRON.line;
+    q.fillRect(x - s, y - s, s * 2 + 1, s * 2 + 1);
+    q.fillStyle = IRON.goldHi;
+    q.fillRect(x - s + 1, y - s + 1, s * 2 - 1, s * 2 - 1);
+    q.fillStyle = IRON.goldLit;
+    q.fillRect(x - s + 1, y - s + 1, 1, 1);
+}
+
+function crack(q, pts, col, w){
+    q.strokeStyle = col || IRON.seam;
+    q.lineWidth = w || 2;
+    q.beginPath();
+    q.moveTo(pts[0], pts[1]);
+
+    for(let i = 2; i < pts.length; i += 2)q.lineTo(pts[i], pts[i + 1]);
+
+    q.stroke();
+}
+
+function buildPlates(){
+    const out = {};
+
+    /* половина шлема: шов у левого края холста, вторая половина — зеркалом */
+    out.helm = plateCanvas(134, 168, 4, 84, q => {
+        const shape = [4, -76, 62, -66, 108, -30, 120, 16, 110, 54, 78, 78, 34, 82, 4, 74];
+
+        steel(q, shape, {cx:66, cy:6, base:IRON.base});
+
+        /* нащёчник */
+        poly(q, [8, 16, 82, 20, 88, 54, 46, 70, 8, 66], IRON.dark);
+        edge(q, [8, 16, 82, 20, 88, 54, 46, 70, 8, 66], IRON.gold, 1);
+        poly(q, [12, 24, 74, 28, 78, 46, 44, 58, 12, 54], IRON.base);
+        edge(q, [12, 24, 74, 28, 78, 46, 44, 58, 12, 54], IRON.goldHi, 1);
+
+        /* глазная щель */
+        poly(q, [8, -8, 114, 0, 114, 13, 8, 5], IRON.line);
+        poly(q, [12, -4, 110, 3, 110, 6, 12, -1], "#ff9a3c");
+        poly(q, [12, 1, 110, 8, 110, 10, 12, 3], "#7a2a10");
+
+        /* вертикальный шов визора */
+        poly(q, [24, -62, 32, -60, 30, 6, 22, 5], IRON.line);
+        poly(q, [25, -58, 29, -58, 28, 2, 24, 2], IRON.gold);
+
+        /* центральный гребень */
+        poly(q, [4, -70, 16, -70, 20, 66, 4, 72], IRON.dark);
+        edge(q, [4, -70, 16, -70, 20, 66, 4, 72], IRON.gold, 1);
+
+        rivet(q, 42, -44, 2);
+        rivet(q, 92, -18, 2);
+        rivet(q, 96, 34, 2);
+        rivet(q, 52, 46, 2);
+
+        crack(q, [20, -52, 40, -34, 34, -12], IRON.goldHi, 1);
+
+        q.fillStyle = IRON.rune;
+        q.fillRect(66, -56, 12, 2);
+        q.fillRect(72, -62, 2, 14);
+        q.fillRect(56, 64, 10, 2);
+    });
+
+    /* корона: один зуб */
+    out.crown = plateCanvas(56, 96, 28, 90, q => {
+        const shape = [6, 0, 14, -30, 24, -62, 28, -86, 36, -62, 44, -28, 50, 0];
+
+        steel(q, shape, {cx:28, cy:-40, base:IRON.dark});
+
+        q.fillStyle = IRON.goldHi;
+        q.fillRect(24, -72, 3, 14);
+        q.fillRect(29, -62, 2, 8);
+        rivet(q, 28, -8, 2);
+    });
+
+    /* наплечник: три слоя */
+    out.pauldron = plateCanvas(198, 156, 22, 78, q => {
+        const shape = [10, 8, 38, -30, 92, -46, 150, -34, 184, -4, 186, 34, 160, 66, 110, 78, 48, 68, 18, 40];
+
+        steel(q, shape, {cx:100, cy:20, base:IRON.base});
+
+        poly(q, [34, 18, 66, -12, 116, -24, 162, -12, 174, 14, 156, 40, 116, 48, 66, 42, 42, 32], IRON.mid);
+        edge(q, [34, 18, 66, -12, 116, -24, 162, -12, 174, 14, 156, 40, 116, 48, 66, 42, 42, 32], IRON.gold, 2);
+        poly(q, [50, 34, 80, 12, 126, 4, 160, 16, 162, 34, 128, 42, 92, 42, 62, 40], IRON.base);
+        edge(q, [50, 34, 80, 12, 126, 4, 160, 16, 162, 34, 128, 42, 92, 42, 62, 40], IRON.gold, 1);
+
+        for(const [x, y] of [[46, -8], [90, -28], [136, -24], [172, -2], [172, 32], [132, 58], [76, 54], [32, 32]])rivet(q, x, y, 2);
+
+        q.fillStyle = IRON.rune;
+        q.fillRect(96, 18, 12, 2);
+        q.fillRect(101, 12, 2, 14);
+        crack(q, [62, 6, 84, 18, 80, 34], IRON.goldHi, 1);
+    });
+
+    /* нагрудник поверх рёбер */
+    out.chest = plateCanvas(214, 196, 107, 96, q => {
+        const shape = [12, 6, 52, -32, 107, -46, 162, -32, 202, 6, 194, 72, 162, 134, 107, 164, 52, 134, 20, 72];
+
+        steel(q, shape, {cx:107, cy:60, base:IRON.base});
+
+        poly(q, [58, -24, 107, -38, 156, -24, 150, 4, 107, 14, 64, 4], IRON.mid);
+        edge(q, [58, -24, 107, -38, 156, -24, 150, 4, 107, 14, 64, 4], IRON.gold, 2);
+
+        poly(q, [98, 8, 116, 8, 124, 122, 107, 148, 90, 122], IRON.dark);
+        edge(q, [98, 8, 116, 8, 124, 122, 107, 148, 90, 122], IRON.goldHi, 2);
+
+        q.fillStyle = IRON.line;
+        q.fillRect(92, 44, 30, 30);
+        q.fillStyle = IRON.seam;
+        q.fillRect(95, 47, 24, 24);
+        q.fillStyle = IRON.seamLit;
+        q.fillRect(100, 52, 14, 12);
+
+        for(const [x, y] of [[44, 22], [172, 22], [38, 78], [178, 78], [74, 120], [142, 120], [107, 136]])rivet(q, x, y, 2);
+
+        q.fillStyle = IRON.rune;
+
+        for(let i = 0; i < 5; i++){
+            q.fillRect(48 + i * 30, 98 + (i % 2 ? 2 : 0), 16, 2);
+            q.fillRect(54 + i * 30, 94 + (i % 2 ? 2 : 0), 2, 10);
+        }
+
+        crack(q, [44, 28, 62, 46, 56, 72, 70, 90], IRON.goldHi, 2);
+        crack(q, [170, 36, 152, 56, 160, 82], IRON.goldHi, 1);
+    });
+
+    /* наручь: пластина вдоль предплечья */
+    out.vambrace = plateCanvas(156, 66, 16, 33, q => {
+        const shape = [8, 8, 26, -16, 70, -22, 118, -14, 146, 4, 148, 24, 116, 40, 66, 40, 24, 32];
+
+        steel(q, shape, {cx:76, cy:8, base:IRON.base});
+
+        for(let i = 0; i < 3; i++){
+            const x = 24 + i * 38;
+
+            poly(q, [x, -8, x + 30, -12, x + 32, 10, x + 2, 14], IRON.mid);
+            edge(q, [x, -8, x + 30, -12, x + 32, 10, x + 2, 14], IRON.gold, 1);
+            rivet(q, x + 16, 0, 2);
+        }
+
+        q.fillStyle = IRON.rune;
+        q.fillRect(120, 2, 16, 2);
+        q.fillRect(126, -4, 2, 12);
+        crack(q, [40, -14, 54, -2, 50, 12], IRON.goldHi, 1);
+    });
+
+    /* латный кулак: ставится поверх костяной кисти */
+    out.gauntlet = plateCanvas(160, 172, 78, 46, q => {
+        const shape = [16, 24, 44, -8, 98, -12, 140, 14, 152, 58, 132, 110, 98, 134, 54, 126, 22, 92, 10, 56];
+
+        steel(q, shape, {cx:80, cy:54, base:IRON.dark});
+
+        for(let i = 0; i < 4; i++){
+            const x = 42 + i * 20;
+
+            poly(q, [x, 36, x + 16, 32, x + 18, 54, x + 2, 58], IRON.mid);
+            edge(q, [x, 36, x + 16, 32, x + 18, 54, x + 2, 58], IRON.gold, 1);
+            rivet(q, x + 9, 46, 2);
+        }
+
+        poly(q, [38, 68, 116, 64, 122, 94, 48, 98], IRON.base);
+        edge(q, [38, 68, 116, 64, 122, 94, 48, 98], IRON.gold, 2);
+
+        poly(q, [24, 66, 46, 60, 52, 94, 28, 98], IRON.dark);
+        edge(q, [24, 66, 46, 60, 52, 94, 28, 98], IRON.goldHi, 1);
+
+        q.fillStyle = IRON.rune;
+        q.fillRect(76, 72, 14, 2);
+        q.fillRect(82, 66, 2, 14);
+        crack(q, [62, 12, 76, 28, 72, 46], IRON.goldHi, 1);
+    });
+
+    return out;
+}
+
+/* ---------- сборка белых костей ---------- */
+
+let art = null;
+
+function build(){
+    if(art)return art;
+
+    const a = Col.build();
+
+    art = {
+        skull:a.skull.map(whitened),
+        jaw:a.jaw.map(whitened),
+        spike:a.spike.map(whitened),
+        upper:whitened(a.upper),
+        fore:whitened(a.fore),
+        rib:a.rib.map(whitened),
+        hand:{},
+        plate:buildPlates()
+    };
+
+    for(const name in a.hand)art.hand[name] = whitened(a.hand[name]);
+
+    return art;
+}
+
+/* ---------- омега ---------- */
+
+class Sovereign{
+
+    constructor(width, height){
+        build();
+
+        this.w = width;
+        this.h = height;
+        this.t = 0;
+        this.x = width / 2;
+        this.y = 70;
+        this.tilt = 0;
+        this.jaw = 0;
+        this.cage = 0;
+        this.damage = 0;
+        this.flash = 0;
+        this.eyes = 1;
+        this.fire = 0;
+        this.look = [0, 0];
+        this.beat = 0;
+        this.heart = 0;          /* душа загорается, когда входят души */
+        this.soul = 0;           /* 0..1 — яркость радужной души */
+        this.soulHue = 0;
+        this.spread = 1;
+        this.dead = 0;
+        this.scale = 1;
+        this.armor = 1;
+        this.crack = 0;
+        this.hurry = 1;
+        this.rise = 0;           /* 0..1 — распрямился */
+        this.wake = 0;           /* 0..1 — лишние руки раскрылись */
+        this.hold = 0;           /* сколько держит душу в рёбрах */
+
+        this.hands = [-1, 1].map(s => ({
+            side:s, x:this.x + s * width * .37, y:this.h * .62, rot:0, pose:"open", want:0, flash:0, free:true, weak:0
+        }));
+
+        /* четыре малые руки: выходят из-под рёбер, раскрываются */
+        this.arms = [
+            {side:-1, x:this.x - 168, y:this.y + 66, rot:-.5, pose:"claw", out:0},
+            {side:-1, x:this.x - 118, y:this.y + 16, rot:-.9, pose:"claw", out:0},
+            {side:1, x:this.x + 168, y:this.y + 66, rot:.5, pose:"claw", out:0},
+            {side:1, x:this.x + 118, y:this.y + 16, rot:.9, pose:"claw", out:0}
+        ];
+
+        this.plates = [
+            {id:"helm-1", art:"helm", x:0, y:-2, rot:-.03, sx:-1, k:.74, side:-1, t:-1, gone:false},
+            {id:"helm1", art:"helm", x:0, y:-2, rot:.03, sx:1, k:.74, side:1, t:-1, gone:false},
+            {id:"crown0", art:"crown", x:-58, y:-52, rot:-.44, sx:-1, k:.8, side:-1, t:-1, gone:false},
+            {id:"crown1", art:"crown", x:0, y:-72, rot:0, sx:1, k:.8, side:1, t:-1, gone:false},
+            {id:"crown2", art:"crown", x:58, y:-52, rot:.44, sx:1, k:.8, side:1, t:-1, gone:false},
+            {id:"pauldron-1", art:"pauldron", x:-66, y:22, rot:-.24, sx:-1, k:.74, side:-1, t:-1, gone:false},
+            {id:"pauldron1", art:"pauldron", x:66, y:22, rot:.24, sx:1, k:.74, side:1, t:-1, gone:false},
+            {id:"vambrace-1", art:"vambrace", arm:0, x:0, y:0, rot:0, sx:-1, k:.72, side:-1, t:-1, gone:false},
+            {id:"vambrace1", art:"vambrace", arm:1, x:0, y:0, rot:0, sx:1, k:.72, side:1, t:-1, gone:false},
+            {id:"gauntlet-1", art:"gauntlet", hand:0, x:0, y:0, rot:0, sx:-1, k:.7, side:-1, t:-1, gone:false},
+            {id:"gauntlet1", art:"gauntlet", hand:1, x:0, y:0, rot:0, sx:1, k:.7, side:1, t:-1, gone:false},
+            {id:"chest", art:"chest", x:0, y:96, rot:0, sx:1, k:.8, side:1, t:-1, gone:false}
+        ];
+
+        this.debris = {};
+        this.core = [this.x, this.y + 88];
+        this.soulK = 0;
+    }
+
+    home(side){
+        const up = this.rise * 10;
+
+        return [this.x + side * this.w * .375, this.h * .62 + Math.sin(this.t * 1.15 + side) * 5 - up];
+    }
+
+    shatter(){
+        this.dead = .0001;
+    }
+
+    /* пластина отрывается: своя скорость и вращение */
+    launch(id, k){
+        const p = this.plates.find(v => v.id === id);
+
+        if(!p || p.t >= 0)return null;
+
+        p.t = 0;
+        p.x0 = p.wx === undefined ? this.x + p.x : p.wx;
+        p.y0 = p.wy === undefined ? this.y + p.y : p.wy;
+        p.vx = (p.side || 1) * (26 + hash(id.length, 3) * 34) * (k || 1);
+        p.vy = -10 - hash(id.length, 7) * 22;
+        p.vr = (p.x < 0 ? -.6 : .6) * (1 + hash(id.length, 11)) * (k || 1);
+        p.wr = p.rot;
+        p.wx = p.x0;
+        p.wy = p.y0;
+
+        return p;
+    }
+
+    /* последняя пластина: панцирь сдувает целиком */
+    blow(){
+        for(const p of this.plates)if(p.t < 0)this.launch(p.id, 1.7);
+    }
+
+    update(dt){
+        this.t += dt;
+        this.flash = Math.max(0, this.flash - dt * 5);
+        this.soulHue += dt * .35;
+        this.core = [this.x, this.y + 88 - this.rise * 6];
+
+        for(const h of this.hands)h.flash = Math.max(0, h.flash - dt * 5);
+
+        /* пробуждение: руки и рёбра */
+        this.wake += clamp((this.wakeTo || 0) - this.wake, -dt * .9, dt * 1.6);
+        this.rise += clamp((this.riseTo || 0) - this.rise, -dt * .7, dt * 1.1);
+
+        const spread = this.wake;
+
+        for(let i = 0; i < this.arms.length; i++){
+            const a = this.arms[i], s = a.side;
+            if(a.target){
+                a.x += (a.target[0] - a.x) * Math.min(1, dt * 7);
+                a.y += (a.target[1] - a.y) * Math.min(1, dt * 7);
+            }else{
+                const open = spread;
+                const up = i % 2 ? 0 : 1;
+                const wx = this.x + s * mix(44, up ? 122 : 172, open) + Math.sin(this.t * .9 + i * 1.7) * 8 * open;
+                const wy = this.y + mix(104, up ? 14 : 68, open) + Math.cos(this.t * 1.1 + i) * 7 * open;
+
+                a.x += (wx - a.x) * Math.min(1, dt * 4.5);
+                a.y += (wy - a.y) * Math.min(1, dt * 4.5);
+            }
+
+            a.rot = Math.atan2(a.y - (this.y + 24), a.x - this.x) + Math.PI / 2;
+        }
+
+        /* пластины падают */
+        for(const p of this.plates){
+            if(p.t < 0 || p.gone)continue;
+
+            p.t += dt;
+            p.wy += p.vy * dt;
+            p.wx += p.vx * dt;
+            p.vy += 150 * dt;
+            p.wr += p.vr * dt;
+
+            if(p.t > 2.4 || p.wy > this.h + 120)p.gone = true;
+        }
+
+        if(this.dead > 0){
+            this.dead += dt;
+
+            for(const k in this.debris){
+                const d = this.debris[k];
+
+                d.wait -= dt;
+                if(d.wait > 0)continue;
+
+                d.x += d.vx * dt;
+                d.y += d.vy * dt;
+                d.vy += 150 * dt;
+                d.r += d.vr * dt;
+            }
+        }
+    }
+
+    /* кость/пластина: смещение, если скелет рассыпается */
+    part(q, key, s, x, y, rot, sx, sy, flash){
+        let dx = 0, dy = 0, dr = 0;
+
+        if(!s)return;
+
+        if(this.dead > 0){
+            let d = this.debris[key];
+
+            if(!d){
+                const a = hash(key.length * 7 + key.charCodeAt(key.length - 1), key.charCodeAt(0));
+
+                d = this.debris[key] = {
+                    x:0, y:0, r:0, wait:a * (this.hurry || 1.5),
+                    vx:(x - this.x) * .5 + (a - .5) * 40, vy:-30 - a * 50, vr:(a - .5) * 2.4
+                };
+            }
+
+            dx = d.x;
+            dy = d.y;
+            dr = d.r;
+            if(y + dy > this.h + 140)return;
+        }
+
+        q.save();
+        q.translate(Math.round(x + dx), Math.round(y + dy));
+        if(rot || dr)q.rotate((rot || 0) + dr);
+        if(sx !== undefined && (sx !== 1 || sy !== 1))q.scale(sx, sy === undefined ? 1 : sy);
+        q.drawImage(s.img, -s.ox, -s.oy);
+
+        if(flash > 0){
+            q.globalAlpha *= Math.min(.85, flash);
+            q.drawImage(s.lit, -s.ox, -s.oy);
+        }
+
+        q.restore();
+    }
+
+    /* одна пластина ультра брони */
+    plate(q, p){
+        const a = art.plate[p.art];
+
+        if(!a)return;
+
+        let x, y, rot, alpha = 1, sx = p.sx, k = p.k || 1;
+
+        if(p.t < 0){
+            if(p.arm !== undefined && this.fore){
+                const f = this.fore[p.arm], h = this.hands[p.arm];
+
+                x = (f.ex + h.x) * .5;
+                y = (f.ey + h.y) * .5;
+                rot = Math.atan2(h.y - f.ey, h.x - f.ex) + p.rot;
+            }else if(p.hand !== undefined){
+                const h = this.hands[p.hand];
+
+                x = h.x + Math.sin(h.rot) * 32;
+                y = h.y - Math.cos(h.rot) * 24;
+                rot = h.rot + p.rot;
+            }else{
+                x = this.x + p.x;
+                y = this.y + p.y;
+                rot = p.rot + Math.sin(this.t * 1.2 + p.x * .02) * .008;
+            }
+
+            p.wx = x;
+            p.wy = y;
+        }else{
+            x = p.wx;
+            y = p.wy;
+            rot = p.wr;
+            alpha = clamp((2.4 - p.t) * 1.4, 0, 1);
+            k *= 1 + p.t * .04;
+            sx *= 1 + p.t * .02;
+        }
+
+        q.save();
+        q.globalAlpha *= alpha;
+        q.translate(Math.round(x), Math.round(y));
+        q.rotate(rot);
+        q.scale(sx * k, k);
+        q.drawImage(a.img, -a.ox, -a.oy);
+        q.restore();
+
+        /* трещины перед отрывом светятся поверх стали */
+        if(p.t < 0 && this.crack > 0){
+            q.save();
+            q.globalAlpha = this.crack * (.55 + Math.sin(this.t * 9) * .2);
+            q.translate(Math.round(x), Math.round(y));
+            q.rotate(rot);
+            q.scale(sx * k, k);
+
+            q.fillStyle = IRON.seamLit;
+
+            for(let i = 0; i < 9; i++){
+                const u = hash(i + p.art.length * 3, 5), v = hash(i + 31, p.art.length);
+                const px = (u - .5) * a.w * .7, py = (v - .5) * a.h * .7;
+
+                q.fillRect(px, py, 2 + (i % 3) * 2, 1);
+                q.fillRect(px + (i % 2 ? 2 : -2), py + 1, 1, 2 + (i % 4));
+            }
+
+            q.restore();
+        }
+    }
+
+    /* глаз: правый горит оранжевым, левый — чёрная дыра */
+    gaze(q, glow, d){
+        if(this.eyes <= 0)return;
+
+        const t = this.t;
+        const cols = d > 1 ? ["#ff5a24", "#ffc04a", "#fffbe0"] : d > 0 ? ["#e0487a", "#ff9a5c", "#fff0c8"] : ["#ff7a1c", "#ffc04a", "#fff6d0"];
+
+        for(const s of [-1, 1]){
+            const cx = this.x + s * 21 + this.look[0] * 5 + Math.sin(this.tilt) * -8, cy = this.y + 8 + this.look[1] * 4 + s * this.tilt * 20;
+
+            if(s < 0){
+                /* пустая глазница: глубокая тень и холодный блик по краю */
+                for(let yy = -9; yy <= 9; yy++){
+                    const w = Math.sqrt(Math.max(0, 1 - (yy / 9.6) ** 2)) * 11;
+
+                    q.fillStyle = "#04030a";
+                    q.fillRect(Math.round(cx - w), Math.round(cy + yy), Math.max(1, Math.round(w * 2)), 1);
+                }
+
+                q.globalAlpha = .55;
+                q.fillStyle = "#3c2c5a";
+
+                for(let xx = -8; xx <= 8; xx++)if(Math.abs(xx) > 5 || xx % 2)q.fillRect(Math.round(cx + xx), Math.round(cy - 9), 1, 1);
+
+                q.globalAlpha = 1;
+                continue;
+            }
+
+            const r = (4.6 + Math.sin(t * 7 + s) * .5 + d * .8) * this.eyes;
+
+            if(glow)glow(q, cx, cy, r * 7, cols[0], .8 * this.eyes);
+
+            for(let i = -4; i <= 4; i++){
+                const h = (Math.sin(i * .8 + t * 6) * .5 + .5) * (9 + d * 6) + 2;
+
+                q.fillStyle = cols[0];
+                q.fillRect(Math.round(cx + i), Math.round(cy - h), 1, Math.round(h + r * .7));
+            }
+
+            for(const [k, col] of [[1, cols[0]], [.72, cols[1]], [.4, cols[2]]]){
+                q.fillStyle = col;
+
+                for(let y = -Math.ceil(r); y <= r; y++){
+                    const w = Math.sqrt(Math.max(0, r * r * k * k - y * y));
+
+                    if(w > .3)q.fillRect(Math.round(cx - w), Math.round(cy + y), Math.max(1, Math.round(w * 2)), 1);
+                }
+            }
+        }
+    }
+
+    draw(q, glow){
+        const a = art, t = this.t, X = this.x, Y = this.y;
+        const d = Math.max(0, Math.min(2, Math.floor(this.damage)));
+        const breath = Math.sin(t * 1.3);
+        const W = this.w;
+
+        q.save();
+        q.imageSmoothingEnabled = false;
+
+        /* ---------- малые руки — за телом ---------- */
+
+        if(this.wake > .01)for(const arm of this.arms){
+            const s = arm.side;
+            const sx = X + s * mix(40, 54, this.wake), sy = Y + mix(96, 104, this.wake);
+            const dist = Math.hypot(arm.x - sx, arm.y - sy);
+            const k = Math.max(.7, dist / 150) * mix(.6, .95, this.wake);
+            const e = ik(sx, sy, arm.x, arm.y, 44 * k, 70 * k, s > 0 ? -1 : 1);
+
+            q.globalAlpha = mix(.2, 1, this.wake);
+
+            const cut = arm.cut ? .55 : 1;
+
+            this.part(q, "armU" + s + arm.out, a.upper, sx, sy, Math.atan2(e[1] - sy, e[0] - sx), Math.hypot(e[0] - sx, e[1] - sy) / 52 * .72, s * .72, 0);
+            this.part(q, "armF" + s + arm.out, a.fore, e[0], e[1], Math.atan2(arm.y - e[1], arm.x - e[0]), Math.hypot(arm.x - e[0], arm.y - e[1]) / 94 * .62 * cut, s * .62, 0);
+
+            if(arm.cut){
+                const x = mix(e[0], arm.x, cut), y = mix(e[1], arm.y, cut);
+
+                q.fillStyle = "#fff0b0";
+                q.fillRect(Math.round(x) - 3, Math.round(y) - 2, 6, 3);
+                q.fillStyle = "#ff7a3c";
+                q.fillRect(Math.round(x) - 2, Math.round(y) + 1, 4, 2);
+            }else this.part(q, "hand" + s + arm.out, a.hand[arm.pose] || a.hand.claw, arm.x, arm.y, arm.rot, s * .6, .6, 0);
+
+            q.globalAlpha = 1;
+        }
+
+        /* ---------- плечи ---------- */
+
+        const span = W * .365 * this.spread;
+        const arch = u => [span * u, -4 + Math.sin(u * 2.1) * -20 + u * u * u * 46 + breath * 2.4 * u];
+
+        for(const s of [-1, 1])for(let i = 6; i >= 0; i--){
+            const u = .2 + i * .125;
+            const [px, py] = arch(u);
+            const sway = Math.sin(t * 1.6 - i * .55) * .055;
+            const k = 1 - Math.abs(i - 2.4) * .045;
+
+            this.part(q, "spike" + i + (s > 0 ? "R" : "L"), a.spike[i > 4 ? 2 : i > 1 ? 0 : 1], X + s * px, Y + py, s * (-.42 + i * .13 + sway), s * k, k, this.flash * .7);
+        }
+
+        /* ---------- главные руки ---------- */
+
+        for(const h of this.hands){
+            const s = h.side;
+            const [px, py] = arch(1.02);
+            const sx = X + s * px, sy = Y + py + 4;
+            const dist = Math.hypot(h.x - sx, h.y - sy);
+            const k = Math.max(1, dist / 136);
+            const e = ik(sx, sy, h.x, h.y, 50 * k, 90 * k, s > 0 ? -1 : 1);
+
+            this.part(q, "upper" + s, a.upper, sx, sy, Math.atan2(e[1] - sy, e[0] - sx), Math.hypot(e[0] - sx, e[1] - sy) / 52, s, this.flash * .5);
+            this.part(q, "fore" + s, a.fore, e[0], e[1], Math.atan2(h.y - e[1], h.x - e[0]), Math.hypot(h.x - e[0], h.y - e[1]) / 94, s, h.flash);
+
+            (this.fore || (this.fore = []))[(s + 1) / 2] = {sx, sy, ex:e[0], ey:e[1]};
+        }
+
+        /* ---------- рёбра и радужная душа ---------- */
+
+        const hx = X, hy = Y + 88 - this.rise * 6;
+
+        this.core = [hx, hy];
+
+        for(const s of [-1, 1])for(let i = 2; i >= 0; i--){
+            const o = this.cage;
+
+            this.part(q, "rib" + i + s, a.rib[i], hx + s * (3 + o * (18 - i * 3)), hy - 30 + i * 14 - o * i * 3, s * (-o * (.62 - i * .12) + Math.sin(t * 1.4 + i) * .03), s * 1.22, 1.22, this.flash * .4);
+        }
+
+        for(let i = 0; i < 4; i++)this.part(q, "spine" + i, a.rib[2], hx, hy - 34 - i * 7, Math.PI / 2, .22, .5, 0);
+
+        if(this.soul > .01){
+            const beat = 1 + this.beat * .2 + Math.sin(t * 3) * .04;
+            const k = this.soul;
+
+            if(glow){
+                glow(q, hx, hy, (34 + this.beat * 30 + this.cage * 20) * k, "#ffd0ff", .34 * k);
+                glow(q, hx, hy, (52 + this.beat * 44) * k, "#7ce0ff", .22 * k);
+                glow(q, hx, hy, 20 * k, "#ffffff", .5 * k);
+            }
+
+            q.save();
+            q.translate(Math.round(hx), Math.round(hy));
+            q.scale(beat * k * 1.05, beat * k * 1.05);
+            q.drawImage(soulFrame(40, this.soulHue + Math.sin(t * .6) * .05), -20, -20);
+            q.restore();
+
+            /* свет души лежит на белых костях */
+            q.globalAlpha = .16 * k;
+
+            for(let i = 0; i < 3; i++){
+                const rr = 26 + i * 9 + Math.sin(t * 2 + i) * 2;
+
+                q.strokeStyle = ["#ff7a90", "#7ce0ff", "#ffe08a"][i];
+                q.lineWidth = 1;
+                q.beginPath();
+                q.arc(hx, hy, rr, 0, TAU);
+                q.stroke();
+            }
+
+            q.globalAlpha = 1;
+        }
+
+        /* ---------- череп ---------- */
+
+        const J = this.jaw * 27;
+
+        this.part(q, "jaw", a.jaw[d], X - this.tilt * 20, Y + 39 + J, this.tilt * .8, 1, 1, this.flash);
+
+        if(this.dead <= 0 && J > 2){
+            const w = 30;
+
+            for(let i = -w; i <= w; i++){
+                const top = 5 - i * i * .0118, bottom = 35 - i * i * .009 + J;
+
+                if(bottom <= top)continue;
+
+                q.fillStyle = "#0c0716";
+                q.fillRect(Math.round(X + i - this.tilt * 14), Math.round(Y + top), 1, Math.round(bottom - top));
+
+                const f = (Math.sin(i * .5 + t * 5) * .5 + .5) * (bottom - top) * (.2 + this.fire * .8);
+
+                q.fillStyle = this.soul > .3 ? "#ff7a9a" : "#6a2aa8";
+                q.fillRect(Math.round(X + i - this.tilt * 14), Math.round(Y + bottom - f), 1, Math.round(f));
+                q.fillStyle = this.soul > .3 ? "#ffe0a0" : "#b45aff";
+                q.fillRect(Math.round(X + i - this.tilt * 14), Math.round(Y + bottom - f * .45), 1, Math.round(f * .45));
+            }
+
+            if(glow)glow(q, X, Y + 40 + J * .5, 26 + J + this.fire * 26, this.soul > .3 ? "#ff9a9c" : "#a04aff", .32 + this.fire * .5);
+        }
+
+        this.part(q, "skull", a.skull[d], X, Y, this.tilt, 1, 1, this.flash);
+
+        if(this.dead <= 0)this.gaze(q, glow, d);
+
+        /* ---------- кисти ---------- */
+
+        for(const h of this.hands)this.part(q, "hand" + h.side, a.hand[h.pose] || a.hand.claw, h.x, h.y, h.rot, h.side > 0 ? 1 : -1, 1, h.flash);
+
+        /* ---------- ультра броня ---------- */
+
+        for(const p of this.plates){
+            if(p.gone)continue;
+            if(p.t < 0 && this.armor <= 0)continue;
+
+            this.plate(q, p);
+        }
+
+        q.restore();
+    }
+}
+
+root.ArtsBackSovereign = {Sovereign, build, whitened, soulFrame, IRON};
+console.info("[SOVEREIGN 0.29] омега-скелет собран");
+})(typeof window !== "undefined" ? window : globalThis);
+
+
+/* ============================================================
    АУРА БОССОВ — всё, что происходит вокруг тела
    ------------------------------------------------------------------
    · стихия зала: лучи, споры, пепел, метель, звёздная пыль;
@@ -92568,8 +93500,11 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             q.globalAlpha = 1;
         }
 
-        hud(q, w, h);
-        drawTitle(q, w, h);
+        /* в сцене финала (Omega) интерфейс не нужен: только кадр */
+        if(!B.cine){
+            hud(q, w, h);
+            drawTitle(q, w, h);
+        }
 
         if(B.over === "fall"){
             const k = soft((B.fallT - .5) / .9);
@@ -94453,6 +95388,1515 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
     window.ArtsBackDuel = {version:"0.27", begin, heartAt, get state(){ return D; }};
     console.info("[DUEL 0.27] последняя схватка готова");
+})();
+
+
+/* ============================================================
+   ФИНАЛ, ЧАСТЬ 3 — «ОМЕГА» (финальная фаза и сцена без слов)
+   ------------------------------------------------------------------
+   Три фазы боя в небе кончились: Колосс висит в облаках, но не
+   падает. На нём ещё держится ультра броня — тяжёлый панцирь,
+   собранный из обломков замка и чужой воли.
+
+   · БРОНЯ. Панцирь трещит и сходит с него пластина за пластиной.
+     Под сталью — белая кость, какой её ещё никто не видел.
+   · ДУШИ. Четыре души павших боссов — Слепой Регент, Матерь Гнили,
+     Палач Пепла и Королева Инея — поднимаются из облаков и входят в
+     пустые рёбра. В груди загорается радужная душа.
+   · ОМЕГА. Кости распрямляются, из-под рёбер выходят ещё четыре
+     руки. Один глаз горит оранжевым, второй — пустая глазница.
+     Сил у него мало: он еле держит собственный вес.
+   · ФИНАЛЬНАЯ ФАЗА. Рыцарь рубит руки, вскрывает клетку рёбер и
+     достаёт душу. Потом скелет оседает в облака, а четыре огонька
+     возвращаются туда, откуда пришли.
+
+   Слов нет. Две минуты. ESC пропускает.
+
+       ArtsBackOmega.begin(next, {sword, ruins})
+   ============================================================ */
+;(function omega029(){
+
+"use strict";
+
+const T = window.ArtsBackTheatre;
+const F = window.ArtsBackFallenCastle;
+const Sky = window.ArtsBackSkyBattle;
+const Col = window.ArtsBackColossus;
+const Sov = window.ArtsBackSovereign;
+const Wings = window.ArtsBackWings;
+const mood = window.ArtsBackKnightMood;
+const R = window.ArtsBackPixelRig;
+
+if(!T || !F || !Sky || !Col || !Sov || !Wings || !mood || !R){
+    console.warn("[OMEGA 0.29] финальная фаза недоступна");
+    return;
+}
+
+const {px, glow, soft, clamp, layer} = T;
+const {disc, sky, clouds} = F;
+const {hash, mix, TAU} = R;
+const wait = T.wait, tween = T.tween, snd = Sky.snd;
+
+/* исполнитель шагов: как Sky.run, но не падает на пустом шаге */
+function run(gen){
+    let step = null, done = false;
+
+    return dt => {
+        for(let i = 0; i < 9 && !done; i++){
+            if(!step){
+                const n = gen.next();
+
+                if(n.done){
+                    done = true;
+                    break;
+                }
+
+                step = n.value;
+
+                if(typeof step !== "function"){
+                    /* вложенный генератор: играем его как шаг */
+                    if(step && typeof step.next === "function")step = run(step);
+                    else{
+                        console.error("[OMEGA 0.29] пустой шаг в", gen.name || "?", step);
+                        step = () => true;
+                    }
+                }
+            }
+
+            if(!step(i ? 0 : dt))break;
+
+            step = null;
+        }
+
+        return done;
+    };
+}
+
+const W = () => VW, H = () => VH;
+
+const out3 = k => 1 - (1 - k) ** 3, in2 = k => k * k, line = k => k;
+
+let b = null;            /* небо и омега-скелет */
+let D = null;            /* сцена */
+let film = null;
+
+/* души павших боссов: цвет, имя голоса, знак */
+const SOULS = [
+    {col:"#ffb45a", lit:"#fff0b0", roar:"roar0", name:"regent", glyph:"crown"},
+    {col:"#8bff69", lit:"#e1ff9d", roar:"roar1", name:"mother", glyph:"thorn"},
+    {col:"#ff6233", lit:"#ffdc70", roar:"roar2", name:"ash", glyph:"flame"},
+    {col:"#88eaff", lit:"#e4ffff", roar:"roar3", name:"frost", glyph:"shard"}
+];
+
+/* ============================================================
+   КАМЕРА
+   ============================================================ */
+
+function look(x, y, zoom, rate, roll){
+    if(typeof x === "function"){
+        [zoom, rate, roll] = [y, zoom, rate];
+        D.look = x;
+    }else D.look = () => [x, y];
+
+    D.zoom = zoom;
+    D.rate = rate || 6;
+    D.lean = roll || 0;
+}
+
+const wide = rate => look(W() / 2, H() * .5, .84, rate || 5);
+
+function camera(dt){
+    const k = 1 - Math.exp(-dt * D.rate), [x, y] = D.look();
+
+    D.x += (x - D.x) * k;
+    D.y += (y - D.y) * k;
+    D.z += (D.zoom - D.z) * k;
+    D.r += (D.lean - D.r) * k;
+    D.kick = Math.max(0, D.kick - dt * 4);
+}
+
+function lens(q){
+    const c0 = Math.abs(Math.cos(D.r)), s0 = Math.abs(Math.sin(D.r)), w = W(), h = H();
+    const least = Math.max(c0 + s0 * h / w, c0 + s0 * w / h);
+    const z = Math.max(D.z * (1 + D.kick * .05), least);
+    const hw = (w * c0 + h * s0) / 2 / z, hh = (w * s0 + h * c0) / 2 / z;
+
+    q.save();
+    q.imageSmoothingEnabled = false;
+    q.translate(w / 2, h / 2);
+    q.rotate(D.r);
+    q.scale(z, z);
+    q.translate(-clamp(D.x, hw, w - hw), -clamp(D.y, hh, h - hh));
+    q.drawImage(film.canvas, 0, 0, w, h);
+    q.restore();
+}
+
+/* несколько дел сразу; закончено, когда закончены все */
+function both(...jobs){
+    const list = jobs.map(j => typeof j === "function" ? j : run(j)), fin = list.map(() => false);
+
+    return dt => {
+        let all = true;
+
+        list.forEach((j, i) => {
+            if(!fin[i])fin[i] = Boolean(j(dt));
+            all = all && fin[i];
+        });
+
+        return all;
+    };
+}
+
+const side = job => { D.jobs.push(typeof job === "function" ? job : run(job)); };
+
+/* ============================================================
+   УДАРЫ
+   ============================================================ */
+
+function impact(x, y, k, col){
+    D.stars.push({x, y, t:0, max:.1 + k * .09, k, a:Math.random() * 3});
+    Sky.ring(x, y, 34 + k * 74, col || "#fff0b0", .34);
+    if(k > .9)Sky.ring(x, y, 60 + k * 120, "#ffffff", .5);
+    Sky.spark(x, y, Math.round(10 + k * 22), "#ffe9a0", .9 + k);
+    Sky.spark(x, y, Math.round(4 + k * 10), "#ffffff", 1.3 + k);
+    Sky.shakeBy(.5 + k);
+    D.stop = Math.max(D.stop, .025 + k * .04);
+    D.kick = 1;
+}
+
+function slash(x, y, k){
+    const p = b.p;
+
+    p.body.slash();
+    p.swing = .2;
+    p.swingA = p.aim = Math.atan2(y - p.y + 13, x - p.x);
+    p.count++;
+    impact(x, y, k);
+    snd("heavy", {vol:.7, gap:0});
+    snd(k > .9 ? "boom" : "slash", {vol:.8, gap:0});
+}
+
+function wound(x, y, k, vx, vy){
+    slash(x, y, k);
+    b.c.flash = Math.max(b.c.flash, .35 + k * .4);
+    D.rec.vx += vx || 0;
+    D.rec.vy += vy || 0;
+    if(k > .8){
+        snd("pain4", {vol:.9, gap:.5});
+        for(let i = 0; i < 6; i++)Sky.debris(x + (Math.random() - .5) * 26, y + (Math.random() - .5) * 26);
+    }
+}
+
+/* полёт рыцаря по дуге */
+function fly(to, time, o){
+    o = o || {};
+
+    const at = typeof to === "function" ? to : () => to;
+    const ease = o.ease || soft;
+
+    let x0, y0, t = 0;
+
+    return dt => {
+        const p = b.p, [x, y] = at();
+
+        if(x0 === undefined){
+            x0 = p.x;
+            y0 = p.y;
+            if(!o.quiet)snd("wing", {vol:.45, rate:1.2, gap:.08});
+        }
+
+        t = Math.min(time, t + dt);
+
+        const k = ease(t / time), u = 1 - k, n = o.bend || 0;
+        const cx = (x0 + x) / 2 - (y - y0) * n, cy = (y0 + y) / 2 + (x - x0) * n;
+        const nx = u * u * x0 + 2 * u * k * cx + k * k * x, ny = u * u * y0 + 2 * u * k * cy + k * k * y;
+        const d = Math.hypot(nx - p.x, ny - p.y);
+
+        if(d > .5 && !o.keep)p.aim = Math.atan2(ny - p.y, nx - p.x);
+        if(!o.keep && dt > 0 && d / dt > 260)p.body.dash = .07;
+        if(o.roll)p.roll = t >= time ? 0 : k * TAU * o.roll;
+
+        p.x = nx;
+        p.y = ny;
+
+        return t >= time;
+    };
+}
+
+/* кулак омеги */
+function* punch(i, to, o){
+    o = o || {};
+
+    const h = b.c.hands[i], at = typeof to === "function" ? to : () => to;
+    let [x, y] = at(), a = Math.atan2(y - h.y, x - h.x);
+
+    Sky.take(h, o.pose || "fist");
+    h.want = a - Math.PI / 2;
+    yield Sky.move(h, h.x - Math.cos(a) * (o.back || 26), h.y - Math.sin(a) * (o.back || 26), o.wind === undefined ? .13 : o.wind);
+    [x, y] = at();
+    a = Math.atan2(y - h.y, x - h.x);
+    h.rot = h.want = a - Math.PI / 2;
+    snd("wing", {vol:.6, rate:.7, gap:.03});
+    h.fast = 1;
+    yield Sky.move(h, x - Math.cos(a) * 30, y - Math.sin(a) * 30, o.time || .11, in2);
+    h.fast = 0;
+}
+
+/* малое щупальце-рука бьёт сверху */
+function* swat(i, to, o){
+    o = o || {};
+
+    const arm = b.c.arms[i], at = typeof to === "function" ? to : () => to;
+    const [x, y] = at(), from = [arm.x, arm.y], t = o.time || .16, back = o.back || 46;
+
+    arm.target = [from[0] - (x - from[0]) * .22, from[1] - back];
+    snd("wing", {vol:.4, rate:1.6, gap:.05});
+
+    yield wait(t * .55);
+
+    arm.target = [x, y];
+    snd("slash", {vol:.5, rate:1.2, gap:.03});
+
+    yield wait(t * .45);
+
+    arm.target = null;
+
+    return [x, y];
+}
+
+/* меч и кулак встречаются */
+function* clash(i, x, y, k, bend, quick){
+    const s = i ? 1 : -1, q = quick || 1;
+
+    look(x, y, 1.2 + k * .2, 11, s * -.07);
+    yield both(
+        fly([x - s * 24, y + 15], .17 * q, {bend:bend === undefined ? s * .35 : bend, ease:in2}),
+        punch(i, [x + s * 5, y - 3], {wind:.07 * q, time:.1 * q})
+    );
+    b.c.hands[i].flash = .9;
+    slash(x, y, k);
+    snd("clang", {vol:.7, gap:0});
+    snd("punch", {vol:.6, gap:0});
+    D.rec.vx += s * 60;
+
+    const h = b.c.hands[i];
+
+    side(Sky.move(h, h.x + s * 34, h.y - 16, .15, out3));
+    yield fly([x - s * 46, y + 24], .1 * q, {keep:true, quiet:true, ease:out3});
+}
+
+/* рыцаря отбросило */
+function* thrown(x, y, o){
+    o = o || {};
+
+    const p = b.p, dir = x < p.x ? -1 : 1;
+
+    p.body.hurt = .3;
+    p.body.eyes("shock", "");
+    D.wings = .12;
+    snd("crunch", {vol:.9});
+    snd("hurt", {vol:.8});
+    impact(p.x, p.y - 12, 1, "#ff9ab0");
+    yield fly([x, y], .4, {keep:true, quiet:true, ease:out3, roll:dir * 1.75});
+
+    p.roll = dir * .5;
+    yield wait(.13);
+    p.roll = 0;
+    rise();
+}
+
+function rise(){
+    const p = b.p;
+
+    p.body.eyes("");
+    D.wings = 1;
+    Sky.ring(p.x, p.y - 13, 74, "#ffd060", .34);
+    Sky.ring(p.x, p.y - 13, 42, "#ffffff", .26);
+    Sky.spark(p.x, p.y - 13, 24, "#ffd060", 1.7);
+    snd("wing", {vol:.9, rate:.9, gap:0});
+}
+
+function burst(){
+    const p = b.p;
+
+    Sky.ring(p.x, p.y - 13, 56, "#ffe9a0", .3);
+    Sky.spark(p.x, p.y - 13, 16, "#ffd060", 1.4);
+    snd("wing", {vol:.8, rate:1.4, gap:0});
+}
+
+const skull = (dx, dy) => () => [b.c.x + dx, b.c.y + dy];
+const core = () => b.c.core;
+
+/* обломок: пыль и искры в точке */
+function dust(x, y, n, col){
+    for(let i = 0; i < (n || 8); i++)D.dust.push({
+        x:x + (Math.random() - .5) * 30, y:y + (Math.random() - .5) * 24,
+        vx:(Math.random() - .5) * 50, vy:-10 - Math.random() * 40,
+        t:0, max:.6 + Math.random() * .9, r:2 + Math.random() * 4, col:col || "#c8b8d8"
+    });
+}
+
+/* ============================================================
+   1. БРОНЯ
+   ============================================================ */
+
+function* armor(){
+    const w = W(), h = H(), c0 = b.c, p = b.p;
+
+    D.act = "armor";
+    D.white = 1;
+    D.bars = 0;
+    D.x = c0.x;
+    D.y = c0.y + 30;
+    D.z = 1.55;
+    D.r = 0;
+    look(() => [c0.x, c0.y + 24], 1.9, 1.6, -.02);
+
+    /* после вспышки прошлого боя — тишина */
+    snd("wing", {vol:.3, rate:.5});
+    yield tween(1.4, k => { D.white = 1 - soft(k); });
+    yield wait(.5);
+
+    /* камера отходит: видно, что на нём ещё держится панцирь */
+    snd("heart", {vol:.7, rate:.7});
+    look(() => [c0.x, c0.y + 26], 1.25, 1.5, .01);
+    yield tween(3.4, k => {
+        c0.y = 70 + soft(k) * 6;
+        c0.beat = Math.max(c0.beat, Math.pow(Math.max(0, Math.sin(k * 12)), 8) * .6);
+    });
+    D.bars = .6;
+    yield wait(.6);
+
+    /* рыцарь подлетает снизу и видит его целиком */
+    Object.assign(p, {x:w * .18, y:h * .92});
+    p.body.eyes("wide", "?");
+    yield both(
+        fly([w * .24, h * .74], .9, {bend:.3}),
+        tween(.9, k => { D.bars = .6 + soft(k) * .4; })
+    );
+    p.body.eyes("");
+    wide(2.2);
+    yield wait(1.1);
+
+    /* панцирь трещит */
+    look(() => [c0.x, c0.y + 80], 1.55, 4);
+    snd("crunch", {vol:.9});
+    snd("charge", {vol:.7, rate:.6});
+    yield tween(1.8, k => {
+        c0.crack = soft(k);
+        c0.flash = Math.max(c0.flash, k > .9 ? .2 : 0);
+    });
+    c0.crack = 1;
+    D.shake = 1;
+    yield wait(.35);
+
+    /* ---------- пластина за пластиной ---------- */
+
+    const pz = id => c0.plates.find(v => v.id === id);
+
+    function* fall(id, o){
+        o = o || {};
+
+        const plate = pz(id);
+
+        if(!plate)return;
+
+        c0.launch(id, o.k || 1);
+        D.shake = Math.max(D.shake, o.shake || 1.1);
+        D.kick = Math.max(D.kick, .7);
+        snd(o.sound || "slam", {vol:.9, gap:0});
+        snd("crunch", {vol:.5, gap:0});
+        dust(c0.x + (plate.x || 0), c0.y + (plate.y || 0) - 6, 10, "#a898c0");
+
+        if(o.zoom)look(() => [c0.x + (plate.x || 0) * .4, c0.y + (plate.y || 0) + 20], o.zoom, 7);
+
+        yield wait(o.wait || .42);
+    }
+
+    look(() => [c0.x, c0.y + 10], 1.2, 3.4, -.03);
+
+    /* корона */
+    yield* fall("crown1", {zoom:1.75, shake:.9});
+    yield wait(.2);
+    yield* fall("crown0", {shake:.8});
+    yield* fall("crown2", {shake:.8, wait:.5});
+
+    /* шлем расходится на две половины */
+    look(() => [c0.x, c0.y + 2], 1.5, 3.2, .02);
+    snd("shatter", {vol:.8});
+    yield* fall("helm-1", {zoom:1.85, shake:1.4});
+    yield* fall("helm1", {zoom:1.85, shake:1.4, wait:.4});
+
+    /* под шлемом — белый череп и один живой глаз */
+    c0.flash = 1;
+    c0.eyes = 1;
+    Sky.ring(c0.x, c0.y + 8, 90, "#ff9a3c", .45);
+    snd("roar4", {vol:.8, gap:0});
+    D.white = .45;
+    look(() => [c0.x, c0.y + 14], 1.95, 4);
+    yield wait(1.2);
+    D.white = 0;
+
+    /* наплечники */
+    wide(2.4);
+    yield* fall("pauldron-1", {zoom:1.05, shake:1.3, sound:"quake"});
+    yield* fall("pauldron1", {zoom:1.05, shake:1.3, sound:"quake", wait:.5});
+
+    /* рыцарь уходит от падающей пластины */
+    look(w * .5, h * .58, 1.02, 7);
+    const drop = pz("pauldron-1");
+
+    if(drop){
+        snd("slam", {vol:1});
+        Sky.ring(w * .2, h * .8, 130, "#c8b8d8", .6);
+        D.shake = 1.6;
+        dust(w * .2, h * .8, 18, "#b8a8c8");
+        p.body.hurt = .2;
+        side(fly([w * .34, h * .9], .3, {bend:.5}));
+        yield wait(.3);
+        side(fly([w * .44, h * .7], .3, {bend:-.4}));
+        yield wait(.4);
+    }
+
+    /* наручи и кулаки */
+    wide(2.6);
+    yield* fall("vambrace-1", {shake:.9});
+    yield* fall("vambrace1", {shake:.9});
+    yield* fall("gauntlet-1", {shake:1.2, sound:"slam"});
+    yield* fall("gauntlet1", {shake:1.2, sound:"slam", wait:.5});
+
+    /* последний — нагрудник: рыцарь встаёт на него и отталкивается */
+    look(() => [c0.x, c0.y + 66], 1.4, 3.6, 0);
+    snd("heart", {vol:1, rate:.6});
+    yield tween(.5, k => { c0.beat = Math.max(c0.beat, k); });
+    yield wait(.4);
+
+    const chest = pz("chest");
+
+    if(chest){
+        chest.crackK = 1;
+        snd("shatter", {vol:.9});
+        yield wait(.25);
+        c0.flash = .8;
+        c0.launch("chest", 1.2);
+        snd("quake", {vol:1.1, gap:0});
+        snd("crunch", {vol:.9, gap:0});
+        D.shake = 1.8;
+        D.kick = 1;
+        dust(c0.x, c0.y + 96, 20, "#b8a8c8");
+
+        /* рыцарь спрыгивает вниз, панцирь летит за ним */
+        side(fly([w * .3, h * .86], .34, {bend:.4}));
+        yield wait(.55);
+        side(fly([w * .46, h * .8], .26, {bend:-.3}));
+    }
+
+    /* ветер уносит обломки; на костях не осталось стали */
+    c0.armor = 0;
+    D.shake = 1.4;
+    snd("wing", {vol:1, rate:.6, gap:0});
+    snd("choir", {vol:.5});
+    Sky.ring(c0.x, c0.y + 80, 200, "#fff0d0", .8);
+    Sky.spark(c0.x, c0.y + 80, 40, "#e8d8ff", 1.6);
+
+    look(() => [c0.x, c0.y + 12], .92, 1.6, .01);
+    p.body.eyes("stars");
+    yield wait(1.3);
+    p.body.eyes("");
+
+    /* камера обходит его: кости, рёбра, пустая клетка */
+    look(() => [c0.x - 16, c0.y + 26], .96, .9, .015);
+    snd("wing", {vol:.5, rate:.7});
+    yield wait(1.6);
+    look(() => [c0.x + 14, c0.y + 30], .98, .9, -.012);
+    dust(c0.x - 40, c0.y + 92, 8, "#b8a8c8");
+    yield wait(1.5);
+
+    /* тишина перед душами */
+    look(() => [c0.x, c0.y + 60], 1.12, 1.4);
+    snd("heart", {vol:.8, rate:.7});
+    yield wait(1.5);
+}
+
+/* ============================================================
+   2. ДУШИ
+   ============================================================ */
+
+function* souls(){
+    const w = W(), h = H(), c0 = b.c, p = b.p;
+
+    D.act = "souls";
+    c0.soul = 0.001;
+    c0.cageTo = .95;
+    c0.riseTo = 0;
+    c0.wakeTo = 0;
+    look(() => [c0.x, c0.y + 60], 1.4, 2.4, 0);
+    yield wait(.8);
+
+    /* облака внизу шевелятся: души уже рядом */
+    look(() => [c0.x, c0.y + 92], 1.2, 2);
+    snd("wing", {vol:.35, rate:.7});
+    snd("choir", {vol:.25, rate:.7});
+    yield wait(1.4);
+
+    /* четыре огонька поднимаются из облаков */
+    const spawn = [
+        [w * .12, h + 24], [w * .34, h + 40], [w * .66, h + 34], [w * .88, h + 20]
+    ];
+
+    D.souls = SOULS.map((s, i) => ({
+        ...s, i, x:spawn[i][0], y:spawn[i][1], vx:0, vy:0,
+        t:0, phase:"rise", a:0, r:60 + i * 12, spin:i % 2 ? 1 : -1
+    }));
+
+    for(let i = 0; i < 4; i++){
+        snd("choir", {vol:.35, rate:.8 + i * .1, gap:.2});
+        snd("heart", {vol:.5, rate:.8, gap:.3});
+        yield wait(.42);
+    }
+
+    /* они кружат вокруг пустой клетки */
+    yield tween(2.6, k => {
+        for(const s of D.souls){
+            const e = soft(k);
+            const g = s.t * .9 + s.i * 1.7;
+            const tx = c0.x + Math.cos(g) * s.r * 1.5;
+            const ty = c0.y + 96 + Math.sin(g) * s.r * .8;
+
+            s.x = mix(spawn[s.i][0], tx, e);
+            s.y = mix(spawn[s.i][1], ty, e);
+            s.t += .016;
+        }
+    });
+
+    /* они медлят перед тем, как войти */
+    look(() => [c0.x, c0.y + 88], 1.45, 2.6);
+    for(const s of D.souls)Sky.ring(s.x, s.y, 44, s.col, .5);
+    snd("choir", {vol:.4, rate:.9});
+    yield wait(1.7);
+
+    /* первый огонёк входит в рёбра */
+    const enter = (i, o) => (function*(){
+        const s = D.souls[i], [cx, cy] = c0.core;
+
+        s.phase = "dive";
+        snd(s.roar, {vol:.75, rate:1.25, gap:0});
+        snd("charge", {vol:.5, rate:1.4, gap:0});
+
+        yield tween(o.time || .85, k => {
+            const e = in2(k);
+            const g = k * 5.2;
+
+            s.x = mix(c0.x + Math.cos(s.i * 1.7) * s.r * 1.5, cx, e) + Math.cos(g) * (1 - e) * 22;
+            s.y = mix(c0.y + 96 + Math.sin(s.i * 1.7) * s.r * .8, cy, e) + Math.sin(g) * (1 - e) * 18;
+        });
+
+        s.phase = "in";
+        c0.soul = clamp(c0.soul + .25, 0, 1);
+        c0.flash = Math.max(c0.flash, .6);
+        c0.heart = 1;
+        D.shake = Math.max(D.shake, .8);
+        D.kick = 1;
+        Sky.ring(cx, cy, 90, s.col, .55);
+        Sky.spark(cx, cy, 26, s.lit, 1.5);
+        snd("heart", {vol:1, gap:0});
+        snd("shatter", {vol:.4, gap:0});
+        dust(cx, cy, 10, s.col);
+        yield wait(o.wait || .5);
+    })(o || {});
+
+    yield* enter(0, {wait:.55});
+    yield* enter(2, {wait:.35});
+    yield* enter(1, {wait:.5});
+    yield* enter(3, {wait:.4});
+
+    /* все четыре внутри: клетка светится изнутри */
+    look(() => [c0.core[0], c0.core[1]], 1.6, 2.2);
+    snd("heart", {vol:.7, rate:.8});
+    yield wait(1.4);
+
+    /* радужная душа разгорается */
+    c0.soul = 1;
+    c0.heart = 1;
+    D.white = .55;
+    D.shake = 2;
+    snd("choir", {vol:1});
+    snd("titan", {vol:.9});
+    snd("heart", {vol:1, gap:0});
+
+    for(let i = 0; i < 3; i++){
+        Sky.ring(c0.core[0], c0.core[1], 120 + i * 60, ["#ff8a9a", "#7ce0ff", "#ffe08a"][i], .7);
+        Sky.shakeBy(1.4);
+        yield wait(.22);
+    }
+
+    look(() => [c0.core[0], c0.core[1] + 4], 1.8, 3.4);
+    yield tween(.9, k => {
+        c0.cageTo = .78;
+        D.white = .55 * (1 - soft(k));
+    });
+
+    /* глаз загорается окончательно */
+    c0.eyes = 1;
+    c0.stare = 1;
+    yield wait(.6);
+
+    yield tween(1.1, k => { c0.jaw = soft(k) * .55; });
+    yield wait(.5);
+    yield tween(.7, k => { c0.jaw = .55 * (1 - soft(k)); });
+
+    /* рыцарь отлетает назад: перед ним уже не тот враг */
+    p.body.eyes("wide");
+    side(fly([w * .16, h * .7], 1.1, {bend:-.3}));
+    look(() => [c0.x, c0.y + 24], .95, 1.8);
+    yield wait(1.8);
+    look(() => [c0.x, c0.y + 8], .86, .9, .01);
+    yield wait(1.6);
+}
+
+/* ============================================================
+   3. ОМЕГА
+   ============================================================ */
+
+function* wake(){
+    const w = W(), h = H(), c0 = b.c, p = b.p;
+
+    D.act = "wake";
+
+    /* скелет распрямляется: рёбра выше, череп поднимается */
+    snd("crunch", {vol:.9});
+    snd("crunch", {vol:.6, rate:.8, wait:.4});
+    c0.riseTo = 1;
+    c0.jaw = .25;
+    look(() => [c0.x, c0.y + 20], 1, 1.4, .01);
+
+    yield tween(2.2, k => {
+        c0.y = 76 - soft(k) * 8;
+        c0.beat = Math.max(c0.beat, .3 + Math.sin(k * 6) * .2);
+    });
+
+    /* четыре малые руки выходят из-под рёбер */
+    snd("crunch", {vol:.8, rate:1.1});
+    yield tween(.35, k => { c0.wake = soft(k) * .15; });
+    snd("roar4", {vol:.7, gap:0});
+    yield tween(1.5, k => { c0.wake = .15 + soft(k) * .85; });
+
+    for(let i = 0; i < 4; i++){
+        const arm = c0.arms[i];
+
+        Sky.ring(arm.x, arm.y, 30, "#e8d8ff", .3);
+        snd("wing", {vol:.35, rate:1.5, gap:.08});
+        yield wait(.13);
+    }
+
+    /* главные руки поднимаются */
+    for(const hand of c0.hands){
+        Sky.take(hand, "claw");
+        hand.want = -hand.side * .3;
+        side(Sky.move(hand, c0.x + hand.side * w * .44, h * .42, 1.2, out3));
+    }
+
+    snd("charge", {vol:.7, rate:.7});
+    yield wait(.6);
+
+    /* лучший кадр: он целиком, как на картинке */
+    wide(1.6);
+    D.bars = 0;
+    c0.stare = 1;
+    c0.flash = .4;
+    snd("titan", {vol:.9});
+    snd("heart", {vol:.9, rate:.85});
+    yield wait(1.2);
+
+    look(() => [c0.x, c0.y + 8], .9, .8, -.008);
+    yield wait(1.5);
+
+    Sky.ring(c0.core[0], c0.core[1], 170, "#ffd0ff", .6);
+    snd("choir", {vol:.45, rate:.85});
+    yield wait(1.1);
+
+    /* рука поднимается — и падает: бой начался */
+    for(const hand of c0.hands)Sky.give(hand);
+    c0.stare = 0;
+
+    look(() => [c0.x, c0.y + 34], .98, 5);
+    yield both(
+        punch(1, () => [p.x + 14, p.y - 18], {wind:.2, time:.13, pose:"flat", back:50}),
+        fly([w * .26, h * .84], .24, {bend:-.4})
+    );
+    snd("slam", {vol:1, gap:0});
+    D.shake = 1.6;
+    dust(p.x, p.y - 20, 12, "#c8b8d8");
+    yield wait(.12);
+    D.bars = 1;
+}
+
+/* ============================================================
+   4. ФИНАЛЬНАЯ ФАЗА
+   ============================================================ */
+
+function* fight(){
+    const w = W(), h = H(), c0 = b.c, p = b.p;
+
+    D.act = "fight";
+
+    /* ---------- 0. он поднимает голову: бой начался ---------- */
+
+    look(() => [mix(c0.x, p.x, .55), h * .44], .9, 3.2);
+    c0.jaw = .5;
+    c0.look = [-.5, .2];
+    snd("growl4", {vol:.9, rate:.72});
+    snd("titan", {vol:.6, rate:1.1, gap:.5});
+    yield wait(1.1);
+    c0.jaw = .2;
+    yield wait(1);
+
+    /* ---------- 1. рыцарь идёт на него ---------- */
+
+    look(() => [p.x + 30, p.y - 26], 1.14, 3.6, .03);
+    snd("charge", {vol:.5, rate:1.3});
+    yield fly([c0.x - w * .18, h * .52], 1.3, {bend:.3});
+    yield wait(.5);
+
+    /* ---------- 2. первый удар: кулак сверху, рыцарь уходит ---------- */
+
+    yield both(
+        punch(1, () => [p.x + 4, p.y - 4], {wind:.2, time:.12, pose:"fist", back:52}),
+        fly([p.x - 46, p.y + 42], .24, {bend:-.45, roll:-.5})
+    );
+    snd("slam", {vol:1, gap:0});
+    D.shake = 1.7;
+    D.kick = 1;
+    Sky.ring(c0.hands[1].x, c0.hands[1].y + 24, 130, "#c8b8d8", .55);
+    dust(c0.hands[1].x, c0.hands[1].y + 28, 14, "#b8a8c8");
+    look(() => [c0.hands[1].x, c0.hands[1].y + 10], 1.18, 7);
+    yield wait(.9);
+
+    /* ---------- 4. хлопок двумя кистями, рыцарь между пальцами ---------- */
+
+    look(() => [c0.x, c0.y + 70], .98, 4);
+    snd("charge", {vol:.6, rate:.8});
+    yield wait(.5);
+
+    yield both(
+        fly([c0.x, c0.y + 122], .3, {keep:true, quiet:true}),
+        punch(0, [c0.x - 16, c0.y + 120], {wind:.26, time:.13, pose:"flat", back:58}),
+        punch(1, [c0.x + 16, c0.y + 120], {wind:.26, time:.13, pose:"flat", back:58})
+    );
+    impact(c0.x, c0.y + 120, 1.4, "#ffd0ff");
+    snd("boom", {vol:1, gap:0});
+    D.shake = 1.9;
+    D.white = .4;
+    yield wait(.14);
+    D.white = 0;
+    yield wait(.5);
+
+    /* рыцарь выскальзывает из ладоней */
+    yield fly([w * .54, h * .5], .35, {bend:-.4, quiet:true});
+    yield wait(.3);
+
+    /* ---------- 4б. ладони смыкаются над ним ---------- */
+
+    Sky.take(c0.hands[0], "grab");
+    Sky.take(c0.hands[1], "grab");
+    snd("crunch", {vol:.85});
+    yield both(
+        Sky.move(c0.hands[0], c0.x - 22, c0.y + 118, .5, out3),
+        Sky.move(c0.hands[1], c0.x + 22, c0.y + 118, .5, out3)
+    );
+    look(() => [c0.x, c0.y + 116], 1.45, 8);
+    D.shake = 1.2;
+    snd("heart", {vol:.7, rate:1.35});
+    yield wait(1.1);
+
+    /* свет между пальцами: рыцарь вырывается */
+    p.body.eyes("shock", "");
+    D.white = .7;
+    snd("boom", {vol:1, gap:0});
+    snd("shatter", {vol:.7, gap:0});
+    Sky.spark(c0.x, c0.y + 118, 44, "#ffe9a0", 2);
+    D.shake = 1.9;
+    c0.flash = .7;
+    yield wait(.15);
+    D.white = 0;
+    yield fly([c0.x + 8, c0.y + 36], .45, {bend:.5, roll:-1});
+    p.body.eyes("");
+    Sky.give(c0.hands[0]);
+    Sky.give(c0.hands[1]);
+    yield wait(.6);
+
+    /* ---------- 3. рыцарь бежит по руке и рубит кисть ---------- */
+
+    yield fly([c0.hands[1].x - 42, c0.hands[1].y - 22], .45, {bend:-.2, quiet:true});
+    yield wait(.2);
+    yield fly([c0.hands[1].x - 10, c0.hands[1].y + 4], .3, {ease:in2, quiet:true});
+    wound(c0.hands[1].x - 6, c0.hands[1].y + 4, .95, 130, -20);
+    snd("chop", {vol:.9, gap:0});
+    yield wait(.6);
+
+    /* кисть обвисает */
+    const h1 = c0.hands[1];
+
+    h1.pose = "open";
+    h1.want = Math.PI * .5;
+    side(Sky.move(h1, c0.x + w * .32, h * .84, 1.4, out3));
+    snd("growl4", {vol:.75, rate:.92});
+    yield fly([w * .6, h * .72], .3, {bend:.45});
+    yield wait(.6);
+
+    /* ---------- 5. левая кисть: он рубит и её ---------- */
+
+    look(() => [c0.hands[0].x, c0.hands[0].y], 1.2, 8);
+    side(punch(0, [c0.x - 4, c0.y + 118], {wind:.08, time:.1, pose:"flat", back:30}));
+    yield fly([c0.hands[0].x - 22, c0.hands[0].y + 28], .25, {ease:in2, bend:.4});
+    wound(c0.hands[0].x - 4, c0.hands[0].y + 10, 1, -170, -40);
+    snd("chop", {vol:.9, gap:0});
+    c0.hands[0].pose = "open";
+    c0.hands[0].want = -Math.PI * .5;
+    side(Sky.move(c0.hands[0], c0.x - w * .32, h * .86, 1.4, out3));
+    snd("growl4", {vol:.8, rate:.85});
+    Sky.give(c0.hands[1]);
+    yield wait(.7);
+
+    /* он остался без кистей: только малые руки */
+    c0.damage = 1;
+    c0.jaw = .35;
+    c0.look = [.3, -.2];
+    look(() => [c0.x, c0.y + 10], 1.12, 3, -.02);
+    yield fly([w * .46, h * .66], .35, {bend:.5});
+    snd("crunch", {vol:.7, rate:.8});
+    yield wait(.9);
+
+    /* ---------- 6. малые руки бьют по одной ---------- */
+
+    for(let i = 0; i < 4; i++){
+        const arm = c0.arms[i], s = i % 2 ? 1 : -1;
+
+        look(() => [mix(arm.x, c0.x, .28), mix(arm.y, c0.y, .28)], 1.12, 7, s * -.03);
+        snd("growl4", {vol:.5 + i * .06, rate:1.15, gap:.15});
+        yield wait(.3);
+        yield swat(i, [p.x + s * 22, p.y - 14], {time:.3, back:42});
+        yield wait(.12);
+        arm.cut = true;
+        wound(arm.x, arm.y, .55, arm.side * 90, 40);
+        snd("chop", {vol:.6, gap:0, rate:1 + i * .07});
+        dust(arm.x, arm.y, 8, "#d8c8e8");
+        yield fly([p.x + s * 36, p.y + 12], .16, {bend:s * .3, roll:s * .8});
+        yield wait(.45);
+    }
+
+    /* ---------- 7. рыцарь на секунду замирает ---------- */
+
+    wide(2.2);
+    c0.damage = 1.6;
+    c0.jaw = .3;
+    c0.hurry = 1.4;
+    p.body.eyes("closed");
+    Sky.ring(p.x, p.y - 13, 60, "#ffd060", .4);
+    snd("choir", {vol:.35, rate:1.2});
+    yield wait(1.6);
+    p.body.eyes("");
+
+    /* ---------- 7б. ещё одна встреча ---------- */
+
+    look(() => [c0.hands[1].x, c0.hands[1].y], 1.2, 6);
+    yield wait(.3);
+    yield clash(1, c0.hands[1].x - 12, c0.hands[1].y + 22, .85, -.35);
+    Sky.give(c0.hands[1]);
+    yield wait(.5);
+
+    /* он проседает: держаться больше нечем */
+    c0.damage = 1;
+    c0.jaw = .45;
+    look(() => [c0.x, c0.y + 20], 1.02, 2.4, .01);
+    yield tween(1.8, k => {
+        c0.y += 5 * (1 - soft(k)) * .05;
+        c0.tilt = Math.sin(k * 4) * .04;
+    });
+    snd("crunch", {vol:.6, rate:.75});
+    Sky.give(c0.hands[0]);
+    yield wait(1.2);
+
+    /* ---------- 8. последний замах ---------- */
+
+    c0.damage = 2;
+    c0.flash = .4;
+    c0.jaw = .5;
+    snd("growl4", {vol:.85, rate:.78});
+    look(() => [c0.x, c0.y + 22], 1.02, 3);
+    yield tween(.6, k => { c0.tilt = Math.sin(k * 9) * .07; });
+    c0.tilt = 0;
+
+    yield both(
+        punch(0, () => [p.x - 8, p.y - 12], {wind:.28, time:.22, pose:"open", back:44}),
+        fly([p.x - 44, p.y + 8], .24, {ease:line, quiet:true})
+    );
+    slash(p.x - 6, p.y - 8, .8);
+    snd("parry", {vol:.8, gap:0});
+    snd("clang", {vol:.6, gap:0});
+    D.rec.vx += 150;
+    D.slow = .55;
+    yield fly([w * .3, h * .64], .3, {bend:.5, roll:1});
+    D.slow = 1;
+    c0.hands[0].pose = "fist";
+    yield wait(.5);
+
+    /* ---------- 9. вскрыть клетку ---------- */
+
+    look(() => [c0.core[0], c0.core[1]], 1.45, 5);
+    snd("heart", {vol:1, rate:.7});
+    yield wait(.4);
+    yield tween(1.5, k => {
+        c0.cage = .6 + k * .4;
+        c0.jaw = .5 + k * .4;
+        Sky.shakeBy(.22);
+    });
+    yield wait(.6);
+
+    /* он закрывает душу ладонью — но рука уже не слушается */
+    Sky.take(c0.hands[0], "open");
+    yield Sky.move(c0.hands[0], c0.core[0] - 34, c0.core[1] - 12, .7, out3);
+    c0.hands[0].rot = .9;
+    snd("crunch", {vol:.6});
+    yield wait(1);
+
+    /* ---------- 10. рыцарь входит в рёбра ---------- */
+
+    const [cx, cy] = c0.core;
+
+    D.blaze = 1;
+    p.body.eyes("");
+    p.body.mood.whirl = 1;
+    snd("spin", {vol:1});
+    snd("charge", {vol:.9});
+    look(() => [cx, cy], 1.8, 5);
+    yield wait(.5);
+    yield fly([cx * .5, cy + 58], .3, {bend:.3, quiet:true});
+    yield fly([cx + 6, cy - 2], .22, {ease:line, quiet:true});
+    p.body.mood.whirl = 0;
+
+    snd("chop", {vol:1.2, gap:0});
+    snd("shatter", {vol:1, gap:0});
+    snd("heart", {vol:1, gap:0});
+
+    impact(cx, cy, 1.8, "#ffd0ff");
+    Sky.ring(cx, cy, 260, "#ffffff", .7);
+    Sky.spark(cx, cy, 70, "#ffe08a", 2.4);
+    D.split = {t:0, x:W() / 2, y:H() / 2};
+    D.slow = .35;
+    D.shake = 2.4;
+    D.white = .9;
+    D.stop = .18;
+
+    c0.flash = 1;
+
+    yield wait(1.4);
+
+    D.split = null;
+    D.slow = 1;
+    D.white = 1.4;
+    D.blaze = 0;
+    snd("death", {vol:1});
+    snd("quake", {vol:1});
+    yield wait(.5);
+}
+
+/* ============================================================
+   5. ПЕПЕЛ
+   ============================================================ */
+
+function* ash(){
+    const w = W(), h = H(), c0 = b.c, p = b.p;
+
+    D.act = "ash";
+
+    /* ---------- 1. он гаснет ---------- */
+
+    c0.eyes = 0;
+    c0.hurry = .8;
+    c0.damage = 2;
+    c0.jaw = .55;
+    look(() => [c0.x, c0.y + 12], .92, 1.6, .01);
+    p.body.act("slump");
+    D.wings = .5;
+
+    yield tween(1.8, k => { D.white = 1.4 * (1 - soft(k)); });
+    snd("wing", {vol:.4, rate:.6});
+    yield wait(.8);
+
+    /* душа выходит из рёбер и поднимается к рыцарю */
+    const soul = {x:c0.core[0], y:c0.core[1], vx:0, vy:-30, col:"#ffd0ff", lit:"#ffffff", glyph:"flame", t:0};
+
+    D.escape = [soul];
+    c0.soul = 0;
+
+    snd("heart", {vol:.9, rate:.55});
+    Sky.ring(c0.core[0], c0.core[1], 150, "#ffd0ff", .8);
+    yield wait(1.1);
+
+    /* ---------- 2. кости начинают оседать ---------- */
+
+    look(() => [c0.x, c0.y + 40], 1.02, 2.2);
+    snd("crunch", {vol:.8, rate:.7});
+    yield wait(.7);
+
+    c0.shatter();
+    snd("shatter", {vol:1, gap:0});
+    snd("quake", {vol:.9, gap:0});
+    Sky.ring(c0.x, c0.y + 40, 300, "#fff0b0", 1);
+    Sky.spark(c0.x, c0.y + 40, 90, "#ffe08a", 2.6);
+    dust(c0.x, c0.y + 40, 26, "#b8a8c8");
+    D.shake = 1.8;
+    D.kick = 1;
+    D.slow = .7;
+
+    for(let i = 0; i < 30; i++){
+        if(i % 3 === 0)snd("pop", {vol:.25, rate:.6 + Math.random() * .5, gap:.03});
+        if(i % 5 === 0)dust(c0.x + (Math.random() - .5) * 180, c0.y + 20 + Math.random() * 120, 5, "#c8b8d8");
+        yield wait(.1);
+    }
+
+    D.slow = 1;
+
+    /* ---------- 3. четыре души уходят в небо ---------- */
+
+    D.escape = SOULS.map((s, i) => ({
+        ...s, x:c0.x + (hash(i, 31) - .5) * 70, y:c0.y + 30 + hash(i, 32) * 60,
+        vx:(hash(i, 33) - .5) * 40, vy:-30 - i * 6, t:0
+    }));
+
+    look(() => [c0.x, c0.y + 20], .9, 1.4);
+    snd("choir", {vol:.6, rate:.9});
+
+    for(const s of D.escape){
+        snd("choir", {vol:.25, rate:.9 + Math.random() * .4, gap:.2});
+        Sky.ring(s.x, s.y, 60, s.col, .4);
+        yield wait(.55);
+    }
+
+    yield wait(2);
+
+    /* рыцарь один среди пепла */
+    look(() => [c0.x, c0.y + 6], .82, .8, .01);
+    p.body.eyes("closed");
+    snd("choir", {vol:.3, rate:.8});
+    yield wait(2.2);
+
+    /* ---------- 4. небо светлеет ---------- */
+
+    b.dawnTo = 1;
+    snd("choir", {vol:.8, gap:0});
+    snd("wing", {vol:.6, rate:.8});
+    D.wings = .2;
+
+    p.body.act("");
+    p.body.eyes("closed");
+
+    yield tween(2.8, k => { D.white = soft(k) * .8; });
+    yield wait(2);
+    yield tween(1.4, k => { D.white = .8 + soft(k) * .8; });
+    yield wait(.9);
+    snd("choir", {vol:.3, rate:.6});
+    yield tween(1.2, k => { D.black = .2 + soft(k) * .8; });
+    yield wait(1.2);
+}
+
+/* ============================================================
+   КАДР
+   ============================================================ */
+
+function ribbon(q, tail, wide0){
+    const n = tail.length;
+
+    for(const [k, col] of [[1, "#c8501c"], [.7, "#ffa03c"], [.38, "#ffe9a0"], [.16, "#ffffff"]]){
+        q.fillStyle = col;
+
+        for(let i = 1; i < n; i++){
+            const a = tail[i - 1], z = tail[i], d = Math.hypot(z[0] - a[0], z[1] - a[1]);
+
+            if(d > 190)continue;
+
+            const m = Math.max(1, Math.ceil(d / 3));
+
+            for(let j = 0; j < m; j++){
+                const u = (i - 1 + j / m) / n, s = Math.round(wide0 * k * u * (d > 2 ? 1 : .4));
+
+                if(s < 1)continue;
+                q.fillRect(Math.round(mix(a[0], z[0], j / m) - s / 2), Math.round(mix(a[1], z[1], j / m) - s / 2), s, s);
+            }
+        }
+    }
+}
+
+function glyph(q, kind, x, y, col, lit, s){
+    s = s || 1;
+
+    q.save();
+    q.translate(Math.round(x), Math.round(y));
+    q.scale(s, s);
+
+    if(kind === "crown"){
+        for(let i = -2; i <= 2; i++){
+            const hgt = i === 0 ? 7 : i === 2 || i === -2 ? 3 : 5;
+
+            px(q, i * 3 - 1, -hgt, 2, hgt, col);
+            px(q, i * 3 - 1, -hgt, 2, 1, lit);
+        }
+
+        px(q, -7, 0, 15, 2, col);
+    }else if(kind === "thorn"){
+        for(let i = 0; i < 3; i++){
+            const a = -1.6 + i * 1.1;
+
+            px(q, Math.cos(a) * 5 - 1, Math.sin(a) * 5 - 1, 2, 2, lit);
+            px(q, Math.cos(a) * 8 - 1, Math.sin(a) * 8 - 1, 2, 2, col);
+        }
+    }else if(kind === "flame"){
+        for(let i = 0; i < 6; i++){
+            const w0 = Math.max(1, 3 - Math.abs(i - 2));
+
+            px(q, -w0, 2 - i * 2, w0 * 2, 2, i < 2 ? lit : col);
+        }
+    }else{
+        for(let i = 0; i < 3; i++){
+            const a = i * TAU / 3;
+
+            px(q, Math.cos(a) * 5 - 1, Math.sin(a) * 5 - 2, 2, 4, i ? col : lit);
+        }
+    }
+
+    q.restore();
+}
+
+function soulOrb(q, s, t){
+    const k = clamp(s.k || 1, 0, 1);
+    const flick = .8 + Math.sin(t * 9 + s.i * 2) * .2;
+
+    glow(q, s.x, s.y, 26 * k * flick, s.col, .55 * k);
+    glow(q, s.x, s.y, 10 * k, s.lit, .8 * k);
+
+    /* хвост */
+    for(let i = 0; i < 7; i++){
+        const u = i / 7;
+
+        q.globalAlpha = (1 - u) * .5 * k;
+        disc(q, s.x - s.vx * .012 * i * 3, s.y - s.vy * .012 * i * 3, 3.4 - u * 2.4, i % 2 ? s.col : s.lit);
+    }
+
+    q.globalAlpha = k;
+    disc(q, s.x, s.y, 2.6, s.lit);
+
+    glyph(q, s.glyph, s.x, s.y - 8, s.col, s.lit, .8 + flick * .3);
+    q.globalAlpha = 1;
+}
+
+function under(q){
+    const p = b.p;
+
+    for(const d of D.dust){
+        const k = d.t / d.max;
+
+        q.globalAlpha = (1 - k) * .5;
+        disc(q, d.x, d.y, d.r * (.7 + k), d.col);
+    }
+
+    q.globalAlpha = 1;
+
+    if(!p.hide)ribbon(q, D.tail, D.blaze ? 13 : 8);
+}
+
+function above(q){
+    const t = D.t;
+
+    /* души */
+    for(const s of D.souls || [])if(s.phase !== "in")soulOrb(q, s, t);
+    for(const s of D.escape || [])soulOrb(q, { ...s, k:clamp(1 - s.t / 2.4, 0, 1) }, t);
+
+    /* трещины по панцирю */
+    if(b.c.crack > .05 && b.c.armor > 0){
+        const c0 = b.c;
+
+        q.save();
+        q.globalAlpha = b.c.crack * (.4 + Math.sin(t * 11) * .18);
+
+        for(const p of c0.plates){
+            if(p.t >= 0 || p.gone)continue;
+
+            const a = ART_PLATE_W(p.art);
+
+            if(!a)continue;
+
+            for(let i = 0; i < 4; i++){
+                const x = p.wx + (hash(i, p.art.length) - .5) * a.w * .5;
+                const y = p.wy + (hash(i + 9, p.art.length) - .5) * a.h * .5;
+
+                px(q, x, y, 2, 1, "#fff6d0");
+                px(q, x, y + 1, 1, 2, "#ffb04a");
+            }
+        }
+
+        q.restore();
+    }
+
+    for(const s of D.stars)star(q, s);
+}
+
+function ART_PLATE_W(key){
+    try{
+        return window.ArtsBackSovereign && window.ArtsBackSovereign.build && window.ArtsBackSovereign.build().plate[key];
+    }catch(error){
+        return null;
+    }
+}
+
+function star(q, s){
+    const k = s.t / s.max, f = 1 - k;
+
+    for(let i = 0; i < 8; i++){
+        const a = s.a + i * TAU / 8, l = (i % 2 ? 16 : 40) * (.5 + s.k * .8) * (.5 + k * .7);
+
+        for(let j = 0; j < l; j += 2){
+            const z = Math.max(1, (1 - j / l) * (i % 2 ? 4 : 7) * f * (.6 + s.k * .5));
+
+            px(q, s.x + Math.cos(a) * j - z / 2, s.y + Math.sin(a) * j - z / 2, z, z, j < l * .5 ? "#ffffff" : "#ffe08a");
+        }
+    }
+
+    glow(q, s.x, s.y, 50 * (.6 + s.k), "#ffd060", f);
+}
+
+function bars(q, k){
+    const h = Math.round(20 * k);
+
+    px(q, 0, 0, W(), h, "#05040a");
+    px(q, 0, H() - h, W(), h, "#05040a");
+}
+
+/* разрез радужной души: белая вспышка, потом цвета расходятся */
+function splitFrame(q){
+    const w = W(), h = H(), s0 = D.split, t = s0.t, x = s0.x, y = s0.y;
+
+    px(q, 0, 0, w, h, "#07040f");
+
+    const e = clamp((.9 - t) / .6, 0, 1);
+
+    glow(q, x, y, 140 * (1 + Math.sin(t * 30) * .05), "#ffb0d0", .7 * e);
+
+    const cols = ["#ff5a6a", "#ffb04a", "#ffe87a", "#7ce87a", "#5ec8ff", "#b07aff"];
+
+    for(let i = 0; i < cols.length; i++)for(const s of [-1, 1]){
+        const a = (i - 2.5) * .34 + (s < 0 ? Math.PI : 0) - Math.PI / 2;
+
+        q.strokeStyle = cols[i];
+        q.lineWidth = 2;
+        q.beginPath();
+        q.moveTo(x, y);
+        q.lineTo(x + Math.cos(a) * 300 * clamp(t / .4, 0, 1), y + Math.sin(a) * 300 * clamp(t / .4, 0, 1));
+        q.stroke();
+    }
+
+    /* осколки света */
+    if(t > .2)for(let i = 0; i < 70; i++){
+        const g = hash(i, 71) * TAU, v = (60 + hash(i, 72) * 260) * (t - .2);
+
+        px(q, x + Math.cos(g) * v, y + Math.sin(g) * v, 2, 2, i % 3 ? cols[i % cols.length] : "#ffffff");
+    }
+}
+
+function skyFrame(q){
+    const w = W(), h = H(), t = D.t;
+
+    film = T.film(film, w, h);
+    Sky.draw(film);
+
+    lens(q);
+
+    if(D.split)splitFrame(q);
+
+    for(const s of D.cuts){
+        const k = s.t / .32, l = s.l * Math.min(1, s.t / .05), wide0 = 5 * (1 - k);
+
+        for(let i = -l; i < l; i += 2){
+            const u = 1 - (i / s.l) ** 2, x = s.x + Math.cos(s.a) * i, y = s.y + Math.sin(s.a) * i;
+
+            px(q, x, y - wide0 * u * .5 - 1, 2, wide0 * u + 2, "#d8203c");
+            px(q, x, y - wide0 * u * .3, 2, Math.max(1, wide0 * u * .6), "#ffffff");
+        }
+    }
+
+    bars(q, D.bars);
+
+    if(D.white > 0){
+        q.globalAlpha = Math.min(1, D.white);
+        px(q, 0, 0, w, h, "#fff6e6");
+        q.globalAlpha = 1;
+    }
+
+    if(D.black > 0){
+        q.globalAlpha = Math.min(1, D.black);
+        px(q, 0, 0, w, h, "#05040a");
+        q.globalAlpha = 1;
+    }
+}
+
+/* ============================================================
+   ШАГ
+   ============================================================ */
+
+function update(dt){
+    if(D.stop > 0){
+        D.stop -= dt;
+
+        return;
+    }
+
+    dt *= D.slow;
+    D.t += dt;
+
+    if(D.main && D.main(dt)){
+        D.main = null;
+        D.done = true;
+    }
+
+    D.jobs = D.jobs.filter(j => !j(dt));
+
+    for(const s of D.stars)s.t += dt;
+    D.stars = D.stars.filter(s => s.t < s.max);
+
+    for(const d of D.dust){
+        d.t += dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.vy += 40 * dt;
+        d.vx *= 1 - dt * 1.2;
+    }
+
+    D.dust = D.dust.filter(d => d.t < d.max);
+
+    for(const s of D.escape || []){
+        s.t += dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy -= 26 * dt;
+    }
+
+    for(const s of D.souls || [])if(s.phase === "rise")s.t += dt;
+
+    if(D.split)D.split.t += dt;
+    D.white = Math.max(0, D.white - dt * (D.act === "armor" ? 1.2 : 0));
+    D.flash = Math.max(0, D.flash - dt * 4);
+    D.shake = Math.max(0, D.shake - dt * 2.4);
+
+    const p = b.p, c0 = b.c, r = D.rec;
+
+    /* Колосса отбрасывает и возвращает пружиной */
+    r.vx += (-r.x * 30 - r.vx * 5.4) * dt;
+    r.vy += (-r.y * 30 - r.vy * 5.4) * dt;
+    r.x += r.vx * dt;
+    r.y += r.vy * dt;
+
+    if(!c0.dead){
+        c0.x = W() / 2 + r.x;
+        c0.y = (D.act === "wake" || D.act === "fight" ? 68 : 70) + r.y + Math.sin(D.t * .9) * 3;
+    }
+
+    Sky.update(dt);
+
+    p.wings = D.wingNow += (D.wings - D.wingNow) * Math.min(1, dt * (D.wings > D.wingNow ? 18 : 12));
+
+    const v = dt > 0 ? Math.hypot(p.x - D.px, p.y - D.py) / dt : 0;
+
+    D.speed += (v - D.speed) * Math.min(1, dt * 20);
+    if(v > 60)D.course = Math.atan2(p.y - D.py, p.x - D.px);
+    D.px = p.x;
+    D.py = p.y;
+    D.tail.push([p.x, p.y - 13]);
+    if(D.tail.length > 15)D.tail.shift();
+
+    camera(dt);
+
+    /* тряска камеры — через kick */
+    if(D.shake > 0)D.kick = Math.max(D.kick, D.shake * .3);
+}
+
+function draw(q){
+    skyFrame(q);
+}
+
+
+/* ============================================================
+   ВХОД
+   ============================================================ */
+
+function begin(next, o){
+    o = o || {};
+
+    b = Sky.create({max:1, hearts:6, sword:o.sword});
+    b.lock = b.calm = true;
+    b.title = null;
+    b.hint = 0;
+    b.phase = b.tone = 2;
+    b.think = null;
+    b.also = null;
+    b.second = null;
+    b.white = 0;
+    b.track = 0;
+    b.cine = true;
+    b.c = new Sov.Sovereign(W(), H());
+    b.c.cageTo = .3;
+    b.c.cage = .3;
+    b.c.armor = 1;
+    b.c.eyes = 1;
+    b.c.soul = 0;
+    b.c.riseTo = 0;
+    b.c.wakeTo = 0;
+
+    Object.assign(b.p, {x:W() * .18, y:H() * .92, inv:0, aim:-1.2, wings:1});
+    for(const h of b.c.hands)Sky.give(h);
+
+    b.under = under;
+    b.above = above;
+
+    D = {
+        act:"armor", t:0, sword:o.sword || 0, ruins:o.ruins, done:false, main:null, jobs:[],
+        x:W() / 2, y:b.p.y - 40, z:2.05, r:0, look:() => [W() / 2, H() / 2], zoom:2.05, rate:5, lean:0, kick:0,
+        stop:0, slow:1, blaze:0, bars:0, white:1, black:0, flash:0, shake:0,
+        rec:{x:0, y:0, vx:0, vy:0}, wings:1, wingNow:1, speed:0, course:0, px:b.p.x, py:b.p.y,
+        tail:[], stars:[], cuts:[], dust:[], souls:null, escape:null, split:null
+    };
+
+    D.main = run(function*(){
+        yield* armor();
+        yield* souls();
+        yield* wake();
+        yield* fight();
+        yield* ash();
+    }());
+
+    T.battle = true;
+    T.music = "final";
+
+    T.start({
+        skippable:true,
+        script:function*(){ yield T.until(() => D.done); },
+        update, draw,
+        end(){
+            Sky.end();
+            T.battle = false;
+            b = D = film = null;
+            if(next)next();
+        }
+    });
+}
+
+window.ArtsBackOmega = {
+    version:"0.29",
+    begin,
+    get state(){ return D; },
+    get foe(){ return b && b.c; }
+};
+
+console.info("[OMEGA 0.29] финальная фаза готова");
 })();
 
 
@@ -97798,7 +100242,9 @@ if(typeof module === "object" && module && module.exports)module.exports = root.
    рыцарю крылья, и бой уходит в небо.
 
    Порядок: зал → замок снаружи → прощание со скелетиком, если он был
-   (Farewell) → бой (SkyBattle) → последняя схватка (Duel) → дорога домой → кузница.
+   (Farewell) → бой (SkyBattle) → финальная фаза «Омега» (Omega: ультра
+   броня спадает, души павших боссов входят в рёбра, две минуты без слов)
+   → дорога домой → кузница.
    ESC пропускает сцены, но не сам бой.
    ============================================================ */
 ;(function finale024(){
@@ -98262,7 +100708,10 @@ if(typeof module === "object" && module && module.exports)module.exports = root.
     function duel(){
         Sky.end();
 
-        if(Duel)Duel.begin(road, {sword:blade(), ruins});
+        const Omega = window.ArtsBackOmega;
+
+        if(Omega)Omega.begin(road, {sword:blade(), ruins});
+        else if(Duel)Duel.begin(road, {sword:blade(), ruins});
         else road();
     }
 
@@ -99012,7 +101461,7 @@ const LANDS = [
 const FINALE = [
     ["castle", "Гибель замка", "сцена: крылья и прощание со спутником"],
     ["battle", "Бой на крыльях", "истинный облик Пожирателя"],
-    ["duel", "Последняя схватка", "сцена на минуту, без слов"],
+    ["duel", "Омега-скелет", "финальная фаза: две минуты, без слов"],
     ["home", "Возвращение", "кузнец, выбор и две концовки"]
 ];
 
