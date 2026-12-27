@@ -472,7 +472,6 @@
                 ["ThroneHall", "engine/story/ThroneHall.js"],
                 ["Endings", "engine/story/Endings.js"],
                 ["Farewell", "engine/story/Farewell.js"],
-                ["FinalBattle", "engine/story/FinalBattle.js"],
                 ["Finale", "engine/story/Finale.js"],
                 ["Fate", "engine/story/Fate.js"],
                 ["LevelSelect", "engine/story/LevelSelect.js"]

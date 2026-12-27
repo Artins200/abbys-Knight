@@ -1357,8 +1357,7 @@
             t += dt;
             plate0.t += dt;
 
-            /* Титры финала нельзя ускорить или пропустить вводом. */
-            return t > 6.5;
+            return t > 6.5 || t > 1.6 && plate0.press;
         };
         yield tween(1, k => { plate0.black = soft(k); });
         plate0 = null;
