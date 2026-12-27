@@ -16177,7 +16177,7 @@ if(document.readyState==="loading"){
 
 </script>
 <script>
-window.AB_BUILD={"version":"0.28.0-alpha.1","safe":false,"builtAt":"2026-12-27T17:13:12.224Z","architecture":"REBORN-1"};
+window.AB_BUILD={"version":"0.28.0-alpha.1","safe":false,"builtAt":"2026-12-27T17:23:54.454Z","architecture":"REBORN-1"};
 (function runtimeMonitor(){
 
     "use strict";
@@ -96420,25 +96420,28 @@ function* ash(){
     p.body.act("slump");
     D.wings = .5;
 
-    yield tween(1.8, k => { D.white = 1.4 * (1 - soft(k)); });
+    yield tween(2.2, k => { D.white = 1.4 * (1 - soft(k)); });
     snd("wing", {vol:.4, rate:.6});
-    yield wait(.8);
+    yield wait(1.6);
 
-    /* душа выходит из рёбер и поднимается к рыцарю */
-    const soul = {x:c0.core[0], y:c0.core[1], vx:0, vy:-30, col:"#ffd0ff", lit:"#ffffff", glyph:"flame", t:0};
+    /* ---------- 2. душа выходит из рёбер ---------- */
+
+    const soul = {x:c0.core[0], y:c0.core[1], vx:0, vy:-26, col:"#ffd0ff", lit:"#ffffff", glyph:"flame", t:0};
 
     D.escape = [soul];
     c0.soul = 0;
-
     snd("heart", {vol:.9, rate:.55});
-    Sky.ring(c0.core[0], c0.core[1], 150, "#ffd0ff", .8);
-    yield wait(1.1);
+    Sky.ring(c0.core[0], c0.core[1], 160, "#ffd0ff", .8);
+    Sky.ring(c0.core[0], c0.core[1], 90, "#ffffff", .5);
+    look(() => [c0.x, c0.y + 46], 1.06, 2);
+    yield wait(1.6);
+    snd("choir", {vol:.4, rate:.75});
+    yield wait(1.4);
 
-    /* ---------- 2. кости начинают оседать ---------- */
+    /* ---------- 3. кости оседают ---------- */
 
-    look(() => [c0.x, c0.y + 40], 1.02, 2.2);
     snd("crunch", {vol:.8, rate:.7});
-    yield wait(.7);
+    yield wait(.9);
 
     c0.shatter();
     snd("shatter", {vol:1, gap:0});
@@ -96449,55 +96452,190 @@ function* ash(){
     D.shake = 1.8;
     D.kick = 1;
     D.slow = .7;
+    look(() => [c0.x, c0.y + 34], .96, 1.4);
 
-    for(let i = 0; i < 30; i++){
+    for(let i = 0; i < 40; i++){
         if(i % 3 === 0)snd("pop", {vol:.25, rate:.6 + Math.random() * .5, gap:.03});
-        if(i % 5 === 0)dust(c0.x + (Math.random() - .5) * 180, c0.y + 20 + Math.random() * 120, 5, "#c8b8d8");
-        yield wait(.1);
+        if(i % 6 === 0){
+            dust(c0.x + (Math.random() - .5) * 200, c0.y + 10 + Math.random() * 130, 6, "#c8b8d8");
+            Sky.shakeBy(.18);
+        }
+
+        yield wait(.13);
     }
 
     D.slow = 1;
+    yield wait(.8);
 
-    /* ---------- 3. четыре души уходят в небо ---------- */
+    /* ---------- 4. четыре души уходят в небо ---------- */
 
     D.escape = SOULS.map((s, i) => ({
-        ...s, x:c0.x + (hash(i, 31) - .5) * 70, y:c0.y + 30 + hash(i, 32) * 60,
-        vx:(hash(i, 33) - .5) * 40, vy:-30 - i * 6, t:0
+        ...s, x:c0.x + (hash(i, 31) - .5) * 90, y:c0.y + 20 + hash(i, 32) * 70,
+        vx:(hash(i, 33) - .5) * 40, vy:-26 - i * 5, t:0
     }));
 
-    look(() => [c0.x, c0.y + 20], .9, 1.4);
+    look(() => [c0.x, c0.y + 16], .9, 1.4);
     snd("choir", {vol:.6, rate:.9});
 
     for(const s of D.escape){
         snd("choir", {vol:.25, rate:.9 + Math.random() * .4, gap:.2});
-        Sky.ring(s.x, s.y, 60, s.col, .4);
-        yield wait(.55);
+        Sky.ring(s.x, s.y, 70, s.col, .45);
+        Sky.spark(s.x, s.y, 10, s.lit, .8);
+        yield wait(.7);
     }
 
-    yield wait(2);
+    yield wait(1.4);
 
-    /* рыцарь один среди пепла */
-    look(() => [c0.x, c0.y + 6], .82, .8, .01);
+    /* ---------- 5. эхо четырёх боссов ---------- */
+
+    D.act = "echo";
+
+    look(() => [c0.x, c0.y + 30], .84, 1.2);
+    D.ghosts = SOULS.map((s, i) => ({
+        ...s, i, x:c0.x + (i - 1.5) * 74, y:c0.y + 150 + (i % 2) * 16, k:0
+    }));
+
+    snd("choir", {vol:.5, rate:.7});
+    snd("titan", {vol:.35, rate:.8, gap:.6});
+
+    yield tween(3.2, k => {
+        const e = soft(k);
+
+        for(const g of D.ghosts){
+            g.k = e * .95;
+            g.y -= .06;
+        }
+    });
+
+    yield wait(2.4);
+
+    /* они кланяются и растворяются */
+    for(const g of D.ghosts){
+        Sky.ring(g.x, g.y, 56, g.col, .4);
+        snd("choir", {vol:.3, rate:1.1 + Math.random() * .3, gap:.3});
+        yield wait(.45);
+    }
+
+    yield tween(5.4, k => {
+        const e = soft(k);
+
+        for(const g of D.ghosts){
+            g.k = .95 * (1 - e);
+            g.y -= .5 * (1 + e * 2);
+        }
+    });
+
+    D.ghosts = [];
+
+    /* ---------- 6. пепел оседает ---------- */
+
+    D.act = "dawn";
+    look(() => [c0.x, c0.y + 20], .9, 1, .008);
     p.body.eyes("closed");
     snd("choir", {vol:.3, rate:.8});
+    yield wait(1.2);
+
+    yield* dawn();
+
+    /* последний кадр: рыцарь один */
+    D.black = 1;
+    yield tween(1.2, k => { D.black = 1; });
+    yield wait(.8);
+}
+
+/* ============================================================
+   6. РАССВЕТ
+   ============================================================ */
+
+function* dawn(){
+    const w = W(), h = H(), c0 = b.c, p = b.p;
+
+    /* ---------- 1. в пустоте трескается свет ---------- */
+
+    look(() => [c0.x, c0.y - 6], .8, 1.2, .01);
+    snd("charge", {vol:.7, rate:.55});
+    snd("heart", {vol:.5, rate:.5, gap:.4});
+
+    for(let i = 0; i < 3; i++){
+        Sky.ring(c0.core[0], c0.core[1] - 60, 90 + i * 90, ["#ffd0ff", "#ffe08a", "#ffffff"][i], .6);
+        Sky.shakeBy(.5);
+        yield wait(.5);
+    }
+
+    /* щель в небе */
+    D.white = .5;
+    snd("shatter", {vol:.6, gap:0});
+    yield wait(.16);
+    D.white = 0;
+    yield wait(1.2);
+
+    /* ---------- 2. рассвет ---------- */
+
+    snd("choir", {vol:.8, rate:.7});
+    snd("wing", {vol:.6, rate:.6});
+    D.wings = .85;
+
+    yield tween(9, k => {
+        b.dawnTo = soft(k);
+        D.white = soft(k) * .18;
+    });
+
+    yield wait(.8);
+
+    /* ---------- 3. камера отходит: небо целиком ---------- */
+
+    wide(1.2);
+    look(() => [W() / 2, H() * .52], .74, .9, 0);
+    yield wait(3.4);
+
+    Sky.spark(p.x, p.y - 13, 18, "#ffe9a0", 1.2);
+    snd("wing", {vol:.5, rate:1.1});
+    yield wait(1.6);
+
+    /* ---------- 4. рыцарь один ---------- */
+
+    look(() => [p.x, p.y - 16], 1.24, 1.6, .01);
+    yield wait(1.4);
+    p.body.eyes("closed");
+    snd("choir", {vol:.35, rate:.95});
     yield wait(2.2);
 
-    /* ---------- 4. небо светлеет ---------- */
+    /* он смотрит на меч */
+    p.body.eyes("");
+    look(() => [p.x + 8, p.y - 8], 1.6, 1.2, -.012);
+    yield wait(2.6);
+
+    /* ---------- 5. круг вокруг него ---------- */
+
+    look(() => [p.x, p.y - 12], 1.2, .8, .014);
+    yield wait(2.4);
+    look(() => [p.x, p.y - 12], 1.06, .7, -.014);
+    yield wait(2.4);
 
     b.dawnTo = 1;
-    snd("choir", {vol:.8, gap:0});
-    snd("wing", {vol:.6, rate:.8});
-    D.wings = .2;
+    D.wings = .5;
+    yield wait(1.6);
 
-    p.body.act("");
+    /* ---------- 6. последний широкий кадр ---------- */
+
+    wide(1);
+    snd("wing", {vol:.7, rate:.75});
+    yield wait(2.6);
+
+    side(fly([p.x + 18, p.y - 26], 2.4, {bend:.2, quiet:true}));
+    yield wait(3.2);
+
+    Sky.spark(p.x, p.y - 13, 24, "#ffffff", 1.6);
+    Sky.ring(p.x, p.y - 13, 90, "#ffd060", .5);
     p.body.eyes("closed");
+    yield wait(2.4);
 
-    yield tween(2.8, k => { D.white = soft(k) * .8; });
-    yield wait(2);
-    yield tween(1.4, k => { D.white = .8 + soft(k) * .8; });
-    yield wait(.9);
-    snd("choir", {vol:.3, rate:.6});
-    yield tween(1.2, k => { D.black = .2 + soft(k) * .8; });
+    /* ---------- 7. белый свет ---------- */
+
+    snd("choir", {vol:.9, rate:.6, gap:0});
+    yield tween(3.4, k => { D.white = .25 + soft(k) * .9; });
+    yield wait(1.4);
+    yield tween(1.6, k => { D.white = 1.15 + soft(k) * .6; });
     yield wait(1.2);
 }
 
@@ -96610,7 +96748,8 @@ function above(q){
 
     /* души */
     for(const s of D.souls || [])if(s.phase !== "in")soulOrb(q, s, t);
-    for(const s of D.escape || [])soulOrb(q, { ...s, k:clamp(1 - s.t / 2.4, 0, 1) }, t);
+    for(const s of D.escape || [])soulOrb(q, { ...s, k:clamp(1 - s.t / 4.2, 0, 1) }, t);
+    for(const g of D.ghosts || [])if(g.k > .01)soulOrb(q, g, t);
 
     /* трещины по панцирю */
     if(b.c.crack > .05 && b.c.armor > 0){
