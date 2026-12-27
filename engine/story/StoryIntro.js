@@ -1825,15 +1825,18 @@
         if(E)E.clear();
 
         T.start({
-            skippable:false,
+            skippable:true,
             script:() => homecoming(only), update, draw,
 
             key(code, down){
                 if(!S)return false;
 
-                /* Финальная сцена не пропускается: Esc не перезапускает
-                   эпилог и не переносит игрока мимо choices. */
-                if(code === "Escape" && down)return true;
+                /* до решения Esc ведёт сразу к выбору, а не мимо него */
+                if(code === "Escape" && down && !S.chosen && E){
+                    if(!S.choosing || !E.state?.asked)setTimeout(() => { if(S && !S.chosen && !E.state?.asked)epilogue(done, true); }, 0);
+
+                    return true;
+                }
 
                 return E ? E.key(code, down) : false;
             },
