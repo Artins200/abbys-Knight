@@ -22,7 +22,7 @@
     const X = window.ArtsBackChibi;
     const Smith = window.ArtsBackBlacksmith;
     const mood = window.ArtsBackKnightMood;
-    const Col = window.ArtsBackColossus;
+    const Col = window.ArtsBackOmegaColossus;
     const Hall = window.ArtsBackThroneHall;
     const Souls = window.ArtsBackBossSouls;
 

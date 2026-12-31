@@ -463,6 +463,7 @@
                 ["StoryIntro", "engine/story/StoryIntro.js"],
                 ["BossSouls", "engine/graphics/effects/BossSouls.js"],
                 ["Colossus", "engine/graphics/bosses/Colossus.js"],
+                ["OmegaColossus", "engine/graphics/bosses/OmegaColossus.js"],
                 ["BossAura", "engine/graphics/bosses/BossAura.js"],
                 ["Wings", "engine/graphics/effects/Wings.js"],
                 ["MythicArt", "engine/graphics/effects/MythicArt.js"],

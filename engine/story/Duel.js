@@ -23,6 +23,7 @@
     const mood = window.ArtsBackKnightMood;
     const R = window.ArtsBackPixelRig;
     const Bosses = window.ArtsBackBosses;
+    const Omega = window.ArtsBackOmegaColossus;
     const Souls = window.ArtsBackBossSouls;
 
     if(!T || !F || !Sky || !Col || !Wings || !mood || !R || !Bosses)return;
@@ -39,6 +40,7 @@
     let b = null;                /* небо и Колосс (состояние SkyBattle) */
     let D = null;                /* сцена */
     let film = null;
+    let omegaHeart = false;       /* радужное сердце остаётся на дороге и в концовках */
 
     /* ============================================================
        КАМЕРА И ВРЕМЯ
@@ -307,7 +309,7 @@
         snd("wing", {vol:.8, rate:1.4, gap:0});
     }
 
-    const skull = (dx, dy) => () => [b.c.x + dx * b.c.omegaScale, b.c.y + dy * b.c.omegaScale];
+    const skull = (dx, dy) => () => [b.c.x + dx, b.c.y + dy];
 
     /* ============================================================
        СЦЕНАРИЙ: НЕБО
@@ -322,12 +324,12 @@
         look(() => [p.x + 8, p.y - 14], 2.7, 60);
         yield tween(.45, k => { b.white = 1 - k; });
         yield wait(.35);
-        look(() => [c0.x, c0.y + 14 * c0.omegaScale], 1.9, 9);
+        look(() => [c0.x, c0.y + 14], 1.9, 9);
         b.jawTo = 1;
         snd("roar4", {vol:1.1});
 
         for(let i = 0; i < 3; i++){
-            Sky.ring(c0.x, c0.y + 42 * c0.omegaScale, 120 + i * 50, i % 2 ? "#ffb0c8" : "#ffd060", .55);
+            Sky.ring(c0.x, c0.y + 42, 120 + i * 50, i % 2 ? "#ffb0c8" : "#ffd060", .55);
             Sky.shakeBy(1.5);
             yield wait(.2);
         }
@@ -351,16 +353,16 @@
             if(Math.random() < .3)snd("clang", {vol:.35, rate:1.5, gap:.07});
             hands[1].flash = .5;
         }));
-        yield fly(() => [c0.x + w * .3, c0.y + 30 * c0.omegaScale], .24, {ease:line, bend:-.2});
+        yield fly(() => [c0.x + w * .3, c0.y + 30], .24, {ease:line, bend:-.2});
         yield fly(skull(48, 30), .18, {ease:in2, bend:-.25});
-        wound(c0.x + 32 * c0.omegaScale, c0.y + 14 * c0.omegaScale, 1.1, -240, -30);
+        wound(c0.x + 32, c0.y + 14, 1.1, -240, -30);
         yield fly(skull(-52, 6), .13, {bend:-.6});
-        wound(c0.x - 30 * c0.omegaScale, c0.y - 4 * c0.omegaScale, .7, 60, 0);
+        wound(c0.x - 30, c0.y - 4, .7, 60, 0);
         yield fly(skull(34, -22), .12, {bend:.7});
-        wound(c0.x + 14 * c0.omegaScale, c0.y - 24 * c0.omegaScale, 1.2, -260, 60);
+        wound(c0.x + 14, c0.y - 24, 1.2, -260, 60);
         b.jawTo = .8;
-        yield fly([c0.x + 86 * c0.omegaScale, c0.y + 34 * c0.omegaScale], .16, {keep:true, quiet:true, ease:out3});
-        look(() => [c0.x + 20 * c0.omegaScale, c0.y + 40 * c0.omegaScale], 1.3, 7);
+        yield fly([c0.x + 86, c0.y + 34], .16, {keep:true, quiet:true, ease:out3});
+        look(() => [c0.x + 20, c0.y + 40], 1.3, 7);
 
         /* …и ровно через .53 с в ответ прилетает ладонь */
         yield wait(BACK - .32);
@@ -441,7 +443,7 @@
         snd("beam", {vol:1});
         p.body.eyes("");
 
-        const lane = () => [c0.x, c0.y + 54 * c0.omegaScale];
+        const lane = () => [c0.x, c0.y + 54];
 
         yield tween(.75, k => {
             D.push.k = Math.min(1, k * 6);
@@ -461,7 +463,7 @@
         });
         D.push = null;
         b.fireTo = 0;
-        wound(c0.x, c0.y + 40 * c0.omegaScale, 1.5, 0, -330);
+        wound(c0.x, c0.y + 40, 1.5, 0, -330);
         snd("shatter", {vol:.8});
         b.white = .5;
         wide(9);
@@ -487,12 +489,12 @@
         burst();
         Sky.shakeBy(.8);
         snd("land", {vol:.8});
-        look(() => [c0.x, c0.y + 34 * c0.omegaScale], 1.6, 9);
+        look(() => [c0.x, c0.y + 34], 1.6, 9);
         yield fly(skull(-30, 20), .15, {ease:in2, bend:.25});
-        wound(c0.x - 14 * c0.omegaScale, c0.y + 6 * c0.omegaScale, 1.5, 620, -120);
+        wound(c0.x - 14, c0.y + 6, 1.5, 620, -120);
         snd("shatter", {vol:.8});
         b.jawTo = .9;
-        yield fly([c0.x - 70 * c0.omegaScale, c0.y + 70 * c0.omegaScale], .2, {keep:true, quiet:true, ease:out3});
+        yield fly([c0.x - 70, c0.y + 70], .2, {keep:true, quiet:true, ease:out3});
 
         /* его унесло — и через .53 с он уже здесь, обоими кулаками */
         yield wait(BACK - .28);
@@ -519,7 +521,7 @@
         b.cageTo = 1;
         b.stare = 1;
         for(const v of hands)Sky.give(v);
-        look(() => [c0.x, c0.y + 92 * c0.omegaScale], 1.3, 6);
+        look(() => [c0.x, c0.y + 92], 1.3, 6);
         snd("choice", {vol:.8});
         Sky.ring(c0.core[0], c0.core[1], 120, "#ffd060", .5);
         p.body.mood.whirl = 1;
@@ -573,7 +575,7 @@
         Sky.shakeBy(1.2);
         look(() => Sky.handAt(0), 1.7, 8);
         hands[0].want = -.3;
-        yield Sky.move(hands[0], c0.x - 50 * c0.omegaScale, h * .52, .34);
+        yield Sky.move(hands[0], c0.x - 50, h * .52, .34);
         b.jawTo = .7;
         snd("growl4", {vol:.9});
         yield tween(.95, k => {
@@ -612,7 +614,7 @@
         p.body.mood.whirl = 1;
         snd("spin", {vol:.9});
         D.rush = {n:0};
-        look(() => [mix(p.x, c0.x, .35), mix(p.y, c0.y + 60 * c0.omegaScale, .35)], 1.4, 5);
+        look(() => [mix(p.x, c0.x, .35), mix(p.y, c0.y + 60, .35)], 1.4, 5);
 
         const steps = 13;
 
@@ -628,13 +630,13 @@
                 Sky.spark(p.x, p.y - 14, 8, "#ffffff", 1.6);
             }
         }());
-        yield fly(() => [c0.x - 6 * c0.omegaScale, c0.y + 128 * c0.omegaScale], 1.75, {ease:k => k * .75 + k * k * .25, keep:true, quiet:true, bend:.12});
+        yield fly(() => [c0.x - 6, c0.y + 128], 1.75, {ease:k => k * .75 + k * k * .25, keep:true, quiet:true, bend:.12});
         D.rush = null;
         p.body.mood.whirl = 0;
         for(const v of hands)Sky.give(v);
 
         /* пять разрезов по рёбрам */
-        look(() => [c0.x, c0.y + 88 * c0.omegaScale], 2.05, 10);
+        look(() => [c0.x, c0.y + 88], 2.05, 10);
 
         for(let i = 0; i < 6; i++){
             const s = i % 2 ? 1 : -1, [x, y] = c0.core, a = s * (.5 + (i % 3) * .16);
@@ -647,18 +649,18 @@
 
         b.cageTo = 1;
         c0.cage = Math.max(c0.cage, .8);
-        wound(c0.x, c0.y + 74 * c0.omegaScale, 1.2, 0, -190);
+        wound(c0.x, c0.y + 74, 1.2, 0, -190);
         snd("shatter", {vol:.9});
-        for(let i = 0; i < 16; i++)Sky.debris(c0.x + (Math.random() - .5) * 70, c0.y + 84 * c0.omegaScale + (Math.random() - .5) * 40 * c0.omegaScale);
+        for(let i = 0; i < 16; i++)Sky.debris(c0.x + (Math.random() - .5) * 70, c0.y + 84 + (Math.random() - .5) * 40);
 
         /* ---------- 6. хлопок, падение, тишина ---------- */
 
         yield both(
-            punch(0, [c0.x - 14 * c0.omegaScale, c0.y + 122 * c0.omegaScale], {wind:.22, time:.09, pose:"flat", back:60}),
-            punch(1, [c0.x + 14 * c0.omegaScale, c0.y + 122 * c0.omegaScale], {wind:.22, time:.09, pose:"flat", back:60}),
-            fly(() => [c0.x, c0.y + 134 * c0.omegaScale], .3, {keep:true, quiet:true})
+            punch(0, [c0.x - 14, c0.y + 122], {wind:.22, time:.09, pose:"flat", back:60}),
+            punch(1, [c0.x + 14, c0.y + 122], {wind:.22, time:.09, pose:"flat", back:60}),
+            fly(() => [c0.x, c0.y + 134], .3, {keep:true, quiet:true})
         );
-        impact(c0.x, c0.y + 122 * c0.omegaScale, 1.6, "#ff9ab0");
+        impact(c0.x, c0.y + 122, 1.6, "#ff9ab0");
         snd("boom", {gap:0});
         snd("crunch", {gap:0});
         b.red = .5;
@@ -670,7 +672,7 @@
         D.slow = .32;
         D.dim = 1;
         snd("heart", {vol:.9, rate:.8});
-        yield fly([c0.x + 6 * c0.omegaScale, h - 16], .4, {keep:true, quiet:true, ease:in2, roll:.36});
+        yield fly([c0.x + 6, h - 16], .4, {keep:true, quiet:true, ease:in2, roll:.36});
         p.roll = 2.2;
         snd("heart", {vol:1, rate:.8});
         yield wait(.17);
@@ -703,33 +705,33 @@
         yield fly([w * .12, h * .44], .2, {bend:.4, roll:1});
 
         /* от черепа к черепу; кулаки не успевают */
-        look(() => [c0.x, c0.y + 40 * c0.omegaScale], 1.35, 7);
+        look(() => [c0.x, c0.y + 40], 1.35, 7);
         b.jawTo = .5;
 
         for(let i = 0; i < 5; i++){
             const s = i % 2 ? 1 : -1;
 
             yield fly(skull(s * 44, 26 - i * 9), .12, {ease:in2, bend:s * .4});
-            wound(c0.x + s * 24 * c0.omegaScale, c0.y + (14 - i * 8) * c0.omegaScale, .6 + i * .08, -s * 130, 0);
+            wound(c0.x + s * 24, c0.y + 14 - i * 8, .6 + i * .08, -s * 130, 0);
             side(punch(s > 0 ? 1 : 0, () => [p.x + s * 16, p.y - 10], {wind:.05, time:.1, back:40}));
-            yield fly([c0.x + s * (96 + i * 6) * c0.omegaScale, c0.y + (66 + (i % 3) * 14) * c0.omegaScale], .13, {bend:-s * .5, roll:s});
+            yield fly([c0.x + s * (96 + i * 6), c0.y + 66 + (i % 3) * 14], .13, {bend:-s * .5, roll:s});
         }
 
         /* сел на темя — и ушёл, когда кулак уже летел: Колосс бьёт сам себя */
         yield fly(skull(6, -44), .15, {bend:.4});
         p.aim = Math.PI / 2;
         side(function*(){
-            yield* punch(1, () => [c0.x + 10 * c0.omegaScale, c0.y - 34 * c0.omegaScale], {wind:.13, time:.11, back:50});
-            impact(c0.x + 8 * c0.omegaScale, c0.y - 24 * c0.omegaScale, 1.4, "#ffd0ff");
+            yield* punch(1, () => [c0.x + 10, c0.y - 34], {wind:.13, time:.11, back:50});
+            impact(c0.x + 8, c0.y - 24, 1.4, "#ffd0ff");
             c0.flash = 1;
             D.rec.vy += 420;
             snd("boom", {vol:1, gap:0});
             snd("crunch", {gap:0});
             snd("pain4", {vol:1, gap:0});
-            for(let i = 0; i < 14; i++)Sky.debris(c0.x + (Math.random() - .5) * 60, c0.y - 30 * c0.omegaScale + (Math.random() - .5) * 20 * c0.omegaScale);
+            for(let i = 0; i < 14; i++)Sky.debris(c0.x + (Math.random() - .5) * 60, c0.y - 30 + (Math.random() - .5) * 20);
         }());
         yield wait(.2);
-        yield fly([c0.x - 104 * c0.omegaScale, c0.y + 20 * c0.omegaScale], .13, {bend:-.4, roll:-1});
+        yield fly([c0.x - 104, c0.y + 20], .13, {bend:-.4, roll:-1});
         wide(8);
         yield wait(.22);
         burst();
@@ -739,7 +741,7 @@
         b.jawTo = 0;
         b.stare = 0;
         for(const v of hands)Sky.give(v);
-        look(() => [c0.x, c0.y + 26 * c0.omegaScale], 1.75, 4);
+        look(() => [c0.x, c0.y + 26], 1.75, 4);
         c0.look[1] = -1;
         D.up = 1;
         yield wait(.42);
@@ -753,7 +755,7 @@
         p.x = w * .84;
         p.y = -40;
         snd("heavy", {vol:1, rate:.8});
-        yield fly(() => [c0.core[0] + 12 * c0.omegaScale, c0.core[1] - 4 * c0.omegaScale], .12, {ease:line});
+        yield fly(() => [c0.core[0] + 12, c0.core[1] - 4], .12, {ease:line});
         snd("chop", {vol:1, gap:0});
         snd("heart", {vol:1, gap:0});
         D.split = {t:0, x:c0.core[0], y:c0.core[1]};
@@ -762,11 +764,9 @@
         D.blaze = 0;
         b.white = 1.5;
         c0.hurry = .55;
-        /* Сердце разбито, но скелет ещё стоит. Следующие шестьдесят
-           секунд будут именно его постепенным разрушением, а не
-           мгновенным падением обычного бронированного облика. */
-        c0.eyes = .35;
-        c0.heart = .65;
+        c0.shatter();
+        c0.eyes = 0;
+        c0.heart = 0;
         snd("shatter", {vol:1, gap:0});
         snd("quake", {vol:1, gap:0});
         snd("death", {vol:.9});
@@ -774,11 +774,15 @@
         Sky.ring(c0.core[0], c0.core[1], 280, "#fff0b0", 1);
         Sky.ring(c0.core[0], c0.core[1], 190, "#ffffff", .7);
         Sky.spark(c0.core[0], c0.core[1], 90, "#ffe08a", 2.6);
-        p.x = c0.core[0] - 96 * c0.omegaScale;
-        p.y = c0.core[1] + 40 * c0.omegaScale;
+        p.x = c0.core[0] - 96;
+        p.y = c0.core[1] + 40;
         look(() => [c0.x, h * .5], 1.12, 2);
         yield wait(2.1);
         yield tween(.35, k => { b.white = k * 1.3; });
+
+        /* The legacy skeleton has now completed its original destruction.
+           Only after that does the separate fourth-phase Omega appear. */
+        yield* omegaAbsorption(c0);
     }
 
     /* ============================================================
@@ -832,374 +836,189 @@
     const feed = (a, dt, clip) => a.update(dt, {x:0, y:0, face:1, phase:2, finale:clip, skipIntro:true});
 
     /* ============================================================
-       ОМЕГА: ПОСЛЕДНЕЕ РАЗРУШЕНИЕ
+       ОМЕГА: ЧЕТВЁРТАЯ ФАЗА — ПОГЛОЩЕНИЕ ДУШ
        ------------------------------------------------------------------
-       Шестьдесят секунд без реплик. Главные руки разрываются по частям,
-       затем разлетаются рёбра, позвонки, таз и череп. Никакой падающей
-       брони: только кости, пыль и последнее биение радужного сердца.
+       Это отдельный финальный переход после трёх обычных фаз. Старый
+       скелет и старая хореография Duel остаются нетронутыми до удара
+       по сердцу; затем на короткий кадр появляется Omega со всеми
+       шестью руками. Пять сердец прежних боссов летят в его грудь,
+       после чего сердце Omega становится радужным.
        ============================================================ */
 
-    const DEFEAT_LENGTH = 60;
-
-    function defeatArm(c0, side){
-        const p = c0.arm(side), u = c0.omegaScale;
-        const upperLength = Math.hypot(p.ex - p.sx, p.ey - p.sy);
-        const foreLength = Math.hypot(p.hx - p.ex, p.hy - p.ey);
-
-        return Object.assign(p, {
-            upper:{x:p.sx, y:p.sy, rot:Math.atan2(p.ey - p.sy, p.ex - p.sx), sx:upperLength / 52 * u, sy:u * 1.15},
-            fore:{x:p.ex, y:p.ey, rot:Math.atan2(p.hy - p.ey, p.hx - p.ex), sx:foreLength / 94 * u, sy:u * 1.22},
-            handTransform:{x:p.hx, y:p.hy, rot:p.hand.rot, sx:u * 1.12, sy:u * 1.12}
-        });
+    function omegaHands(c){
+        return c.allHands ? c.allHands() : [...c.hands, ...c.raised, ...(c.outer || [])];
     }
 
-    /* Кость живёт до конца сцены. life больше не используется как
-       таймер исчезновения: после приземления она остаётся в руинах. */
-    function defeatBone(s, art, x, y, sx, sy, rot, flip, vx, vy){
-        if(!art || !art.img)return;
+    function startOmegaAbsorption(c0){
+        if(!Omega || !Souls)return null;
 
-        s.bones.push({
-            img:art.img, ox:art.ox, oy:art.oy, x, y,
-            sx:Math.abs(sx) || 1, sy:Math.abs(sy === undefined ? sx : sy) || 1,
-            vx:vx || 0, vy:vy || 0, r:rot || 0,
-            vr:(Math.random() - .5) * 5, flip:flip || 1, rest:false
-        });
-    }
+        const w = W(), h = H(), c = new Omega.Colossus(w, h), u = c.omegaScale;
 
-    function defeatSegment(s, art, p0, p1, u, base, vx, vy, flip){
-        const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+        c.x = w / 2;
+        c.y = c.homeY;
+        c.damage = 2;
+        c.eyes = 1;
+        c.heart = 1;
+        c.cage = c.cageTo = 0;
+        c.jaw = .35;
+        c.rainbow = false;
+        c.heartMix = 0;
+        c.alpha = 0;
+        c.raisedManual = c.outerManual = true;
 
-        defeatBone(s, art, p0[0], p0[1], len / base * u, u,
-            Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), flip, vx, vy);
-    }
+        const hands = omegaHands(c);
+        const homes = hands.map(hand => ({
+            x:(hand.x - c.x) / u,
+            y:(hand.y - c.y) / u,
+            rot:hand.rot,
+            pose:hand.pose || "open"
+        }));
+        const starts = [
+            {id:0, x0:w * .10, y0:h * .18, delay:0, duration:.5},
+            {id:1, x0:w * .90, y0:h * .18, delay:.1, duration:.5},
+            {id:2, x0:w * .16, y0:h * .76, delay:.2, duration:.5},
+            {id:3, x0:w * .84, y0:h * .76, delay:.3, duration:.5},
+            {id:4, x0:w * .50, y0:h * .06, delay:.4, duration:.5}
+        ];
+        const o = {
+            c, t:0, reveal:0, arms:0, absorb:0, rainbow:0, homes,
+            souls:starts.map((s, i) => Object.assign(s, {i, x:s.x0, y:s.y0, alpha:1, done:false}))
+        };
 
-    function defeatChips(s, x, y, n, power){
-        for(let i = 0; i < n; i++){
-            const a = Math.random() * TAU, v = (35 + Math.random() * 150) * (power || 1);
-
-            s.chips.push({x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v - 35, r:Math.random() * 6, vr:(Math.random() - .5) * 9, size:1 + Math.random() * 4, life:2 + Math.random() * 3, max:5, gold:i % 7 === 0});
-        }
-    }
-
-    function defeatBreakArm(s, side, stage){
-        const c0 = b.c, key = side > 0 ? "1" : "-1", p = defeatArm(c0, side), a = Col.build();
-
-        if(stage === 1){
-            c0.flash = 1;
-            c0.hands[side < 0 ? 0 : 1].flash = 1;
-            defeatChips(s, p.sx, p.sy, 22, 1.2);
-            snd("crunch", {vol:1, gap:0});
-            snd("quake", {vol:.65});
-            Sky.shakeBy(1.8);
-            return;
-        }
-
-        if(stage === 2){
-            const t = p.upper;
-
-            c0.hiddenParts["upper" + key] = true;
-            defeatBone(s, a.upper, t.x, t.y, t.sx, t.sy, t.rot, side, side * 95, -80);
-            defeatChips(s, p.sx, p.sy, 30, 1.5);
-            snd("shatter", {vol:1, gap:0});
-            Sky.shakeBy(2.4);
-            return;
-        }
-
-        const f = p.fore, h = p.handTransform;
-
-        c0.hiddenParts["fore" + key] = true;
-        c0.hiddenParts["hand" + key] = true;
-        defeatBone(s, a.fore, f.x, f.y, f.sx, f.sy, f.rot, side, side * 125, -35);
-        defeatBone(s, a.hand[p.hand.pose] || a.hand.open, h.x, h.y, h.sx, h.sy, h.rot, side, side * 155, 30);
-        defeatChips(s, p.ex, p.ey, 34, 1.7);
-        snd("crunch", {vol:1, gap:0});
-        snd("boom", {vol:.65, gap:0});
-        Sky.shakeBy(2.8);
-    }
-
-    function defeatBreakRaised(s, side){
-        const c0 = b.c, r = c0.raisedArm(side), h = r.h, key = side > 0 ? "R" : "L", u = c0.omegaScale, a = Col.build();
-
-        for(const part of ["raisedHand", "raisedWrist", "raisedJoint", "raisedFore", "raisedElbow", "outerFore", "outerHand"])c0.hiddenParts[part + key] = true;
-
-        defeatBone(s, a.hand.open, h.x, h.y, 1.45 * u, 1.45 * u, h.rot, side, side * 110, -45);
-        defeatSegment(s, a.upper, r.wrist0, r.wrist1, u, 52, side * 75, -35, side);
-        defeatBone(s, a.joint, r.wrist1[0], r.wrist1[1], 1.3 * u, 1.3 * u, 0, side, side * 90, -25);
-        defeatSegment(s, a.fore, r.wrist1, r.elbow, u, 94, side * 105, -30, side);
-        defeatBone(s, a.joint, r.elbow[0], r.elbow[1], .82 * u, .82 * u, 0, side, side * 120, -20);
-        defeatSegment(s, a.fore, r.elbow, r.outer, u, 94, side * 135, 10, side);
-        defeatBone(s, a.hand.open, r.outer[0], r.outer[1], 1.08 * u, 1.08 * u, -side * .55, side, side * 150, 35);
-        defeatChips(s, h.x, h.y, 24, 1.3);
-        snd("shatter", {vol:.75, gap:0});
-    }
-
-    function defeatOnce(s, name, at, fn){
-        if(s.t >= at && !s.done[name]){
-            s.done[name] = true;
-            fn();
-        }
-    }
-
-    function updateDefeatBones(s, dt, groundY){
-        if(!s)return;
-
-        for(const bone of s.bones){
-            if(bone.rest)continue;
-
-            bone.x += bone.vx * dt;
-            bone.y += bone.vy * dt;
-            bone.vy += 190 * dt;
-            bone.r += bone.vr * dt;
-
-            if(bone.y >= groundY && bone.vy > 0){
-                bone.y = groundY;
-                bone.vy *= -.22;
-                bone.vx *= .58;
-                bone.vr *= .3;
-                if(Math.abs(bone.vy) < 24 && Math.abs(bone.vx) < 8){
-                    bone.vy = 0;
-                    bone.vx = 0;
-                    bone.vr = 0;
-                    bone.rest = true;
-                }
-            }
-        }
-    }
-
-    function drawDefeatBones(q, bones){
-        if(!bones)return;
-
-        for(const bone of bones){
-            q.save();
-            q.imageSmoothingEnabled = false;
-            q.translate(Math.round(bone.x), Math.round(bone.y));
-            q.rotate(bone.r);
-            q.scale(bone.sx * bone.flip, bone.sy);
-            q.drawImage(bone.img, -bone.ox, -bone.oy);
-            q.restore();
-        }
-    }
-
-    function* defeat(){
-        const w = W(), h = H(), c0 = b.c;
-
-        D.act = "defeat";
-        D.white = 0;
-        D.slow = 1;
-        D.dim = 0;
-        D.bars = 1;
-        D.stop = 0;
-        D.split = null;
-        D.push = null;
-        D.blocks = [];
-        D.ghosts = [];
-        D.stars = [];
-        D.cuts = [];
-        b.title = null;
-        b.hint = 0;
-        b.calm = true;
-        b.lock = true;
+        D.omega = o;
+        /* Omega has its own render path. Do not draw the defeated legacy
+           skeleton, its HUD, or its attacks on top of the final scene. */
+        c0.hands.forEach(hand => { hand.weak = 0; });
+        b.lock = b.calm = true;
         b.over = "last";
-        b.p.hide = true;
-
-        /* Разрыв сердца не должен сразу превращать скелет в кучу
-           случайных обломков: сначала видны все части Omega. */
-        c0.dead = 0;
-        c0.debris = {};
-        c0.hiddenParts = Object.create(null);
-        c0.alpha = 1;
-        c0.raisedManual = false;
-        c0.x = w / 2;
-        c0.y = c0.homeY;
-        c0.damage = 1;
-        c0.cage = 0;
-        c0.cageTo = 0;
-        c0.heart = 1;
-        c0.eyes = 1;
-        c0.jaw = .25;
-        c0.hands.forEach((hand, i) => {
-            const side = i ? 1 : -1;
-
-            hand.free = false;
-            const home = c0.home(side);
-
-            hand.x = home[0];
-            hand.y = home[1];
-            hand.rot = -side * .25;
-            hand.pose = "open";
-        });
+        b.think = b.also = b.second = null;
+        b.shots.length = b.marks.length = b.rays.length = b.roots.length = 0;
+        b.waves.length = 0;
+        b.beam = null;
+        b.white = 0;
+        D.split = null;
+        D.dim = 0;
+        D.white = 1;
+        /* The reference contains six hands. Fit the whole rig, including
+           the raised outer pair, instead of cropping it with a combat zoom. */
+        look(w / 2, h / 2, 1, 4);
         D.x = w / 2;
         D.y = h / 2;
-        D.z = 1.25;
+        D.z = 1;
         D.r = 0;
-        D.defeat = {t:0, bones:[], chips:[], done:Object.create(null)};
-        c0.update(0);
-        look(c0.core[0], c0.core[1], 1.55, 2);
-        snd("heart", {vol:.8, rate:.7});
 
-        yield wait(DEFEAT_LENGTH);
+        return o;
     }
 
-    function defeatUpdate(dt){
-        const s = D.defeat, c0 = b.c, w = W(), h = H();
+    function updateOmega(dt){
+        const o = D.omega;
 
-        if(!s)return;
+        if(!o)return;
 
-        s.t += dt;
-        b.t += dt;
+        const c = o.c, u = c.omegaScale;
 
-        const t = s.t, u = c0.omegaScale;
+        o.t += dt;
+        c.x = W() / 2 + Math.sin(o.t * .7) * 2;
+        c.y = c.homeY + Math.sin(o.t * .9) * 2 * u;
+        c.alpha = o.reveal;
+        c.rainbow = o.rainbow > .5;
+        c.heartMix = o.rainbow;
+        c.beat = Math.pow(Math.max(0, Math.sin(o.t * 4.6)), 8);
+        c.jaw = .25 + Math.sin(o.t * 2.2) * .08;
+        c.update(dt);
 
-        c0.x = w / 2 + Math.sin(t * .37) * (t < 28 ? 5 : 1.5);
-        c0.y = c0.homeY + Math.sin(t * .51) * 3 * c0.omegaScale + Math.max(0, t - 42) * .7 * c0.omegaScale;
-        c0.damage = t > 46 ? 2 : 1;
-        c0.cage = 0;
-        c0.heart = t < 52 ? Math.max(.18, 1 - t / 70) : 0;
-        c0.eyes = t < 46 ? 1 : Math.max(0, 1 - (t - 46) / 3);
-        c0.alpha = t > 54 ? clamp(1 - (t - 54) / 6, 0, 1) : 1;
-        c0.jaw = t < 46 ? .25 + Math.sin(t * 2) * .08 : Math.max(0, 1 - (t - 46) / 4);
+        const core = c.core, arms = soft(o.arms), absorb = soft(o.absorb);
+        const hands = omegaHands(c);
 
-        c0.hands.forEach((hand, i) => {
-            const side = i ? 1 : -1, broken = side < 0 ? t >= 15 : t >= 24;
+        hands.forEach((hand, i) => {
+            const home = o.homes[i], side = hand.side;
+            const reach = soft(clamp((o.absorb - i * .07) / .72, 0, 1));
+            const baseX = c.x + home.x * u, baseY = c.y + home.y * u;
+            const lift = i < 2 ? 12 : i < 4 ? 24 : 10;
+            let x = baseX + side * (14 * arms - 18 * reach);
+            let y = baseY - lift * arms - 18 * reach;
+            let rot = home.rot + side * .18 * arms + Math.sin(o.t * 2.2 + i) * .1 * reach;
 
-            if(!broken){
-                const home = c0.home(side);
+            /* Every pair takes part in the absorption. The inner pair
+               reaches first, then the raised and lower pairs follow. */
+            x = mix(x, core[0] + side * (20 + i * 3) * u, reach * .32);
+            y = mix(y, core[1] + (i < 2 ? -24 : i < 4 ? -38 : 24) * u, reach * .32);
+            rot += Math.atan2(core[1] - y, core[0] - x) * .08 * reach;
 
-                hand.x = home[0];
-                hand.y = home[1];
-                hand.rot = -side * .25 + Math.sin(t * .7) * .04;
+            hand.x = x;
+            hand.y = y;
+            hand.rot = rot;
+            hand.pose = reach > .12 || arms > .35 ? (i % 2 ? "claw" : "open") : "open";
+        });
+
+        for(const soul of o.souls){
+            const k = clamp((o.absorb - soul.delay) / soul.duration, 0, 1), e = soft(k);
+
+            soul.x = mix(soul.x0, core[0], e);
+            soul.y = mix(soul.y0, core[1], e) - Math.sin(e * Math.PI) * (28 + soul.i * 5);
+            soul.alpha = k >= 1 ? 0 : clamp(1 - Math.max(0, k - .82) / .18, 0, 1);
+
+            if(k >= 1 && !soul.done){
+                soul.done = true;
+                Sky.ring(core[0], core[1], 34 + soul.i * 9, "#fff0ff", .42);
+                Sky.spark(core[0], core[1], 10, "#ffd0ff", 1.2);
+                snd("heart", {vol:.35, rate:.8 + soul.i * .08, gap:.08});
             }
-        });
-
-        /* c0.update computes core from the new position. Ручные кисти
-           остаются там, где их оставила хореография. */
-        c0.update(dt);
-
-        defeatOnce(s, "left-crack", 8, () => defeatBreakArm(s, -1, 1));
-        defeatOnce(s, "left-upper", 12, () => defeatBreakArm(s, -1, 2));
-        defeatOnce(s, "left-fore", 15, () => defeatBreakArm(s, -1, 3));
-        defeatOnce(s, "right-crack", 18, () => defeatBreakArm(s, 1, 1));
-        defeatOnce(s, "right-upper", 22, () => defeatBreakArm(s, 1, 2));
-        defeatOnce(s, "right-fore", 25, () => defeatBreakArm(s, 1, 3));
-        defeatOnce(s, "raised-left", 29, () => defeatBreakRaised(s, -1));
-        defeatOnce(s, "raised-right", 32, () => defeatBreakRaised(s, 1));
-
-        /* Все десять рёбер имеют свой ключ и свою точку крепления. */
-        const a = Col.build();
-        const ribOrder = [[34, -1, 2], [35, 1, 2], [36, -1, 1], [37, 1, 1], [38, -1, 0], [39, 1, 0], [40, -1, 3], [41, 1, 3], [42, -1, 4], [43, 1, 4]];
-
-        for(const [at, side, row] of ribOrder)defeatOnce(s, "rib-" + at, at, () => {
-            const r = c0.ribTransform(side, row);
-
-            c0.hiddenParts["rib" + row + side] = true;
-            defeatBone(s, a.rib[row], r.x, r.y, r.sx, r.sy, r.rot, side, side * 90, -45);
-            defeatChips(s, r.x, r.y, 18, 1.1);
-            snd("crunch", {vol:.65, gap:0});
-            Sky.shakeBy(1.2);
-        });
-
-        defeatOnce(s, "spine", 45, () => {
-            for(let i = 0; i < 19; i++){
-                const r = c0.spineTransform(i);
-
-                c0.hiddenParts["spine" + i] = true;
-                defeatBone(s, a.vertebra, r.x, r.y, r.sx, r.sy, r.rot, 1, (i % 2 ? 1 : -1) * (25 + i * 3), -35 - i * 2);
-            }
-            defeatChips(s, c0.x, c0.y + 150 * u, 45, 1.8);
-            snd("quake", {vol:1});
-            Sky.shakeBy(2.5);
-        });
-
-        defeatOnce(s, "pelvis", 47, () => {
-            const u0 = c0.omegaScale, center = c0.pelvisTransform(1).pelvis;
-
-            c0.hiddenParts.pelvis = true;
-            defeatBone(s, a.pelvis, center.x, center.y, center.sx, center.sy, center.rot, 1, 0, -25);
-
-            for(const side of [-1, 1]){
-                const r = c0.pelvisTransform(side);
-
-                for(const key of ["pelvis", "pelvisUpper" + side, "pelvisLower" + side, "knee" + side])c0.hiddenParts[key] = true;
-
-                defeatSegment(s, a.upper, [r.upper.x, r.upper.y], [r.upper.x2, r.upper.y2], u0, 52, side * 80, -20, side);
-                defeatBone(s, a.joint, r.knee.x, r.knee.y, r.knee.sx, r.knee.sy, r.knee.rot, side, side * 90, -10);
-                defeatSegment(s, a.fore, [r.lower.x, r.lower.y], [r.lower.x2, r.lower.y2], u0, 94, side * 100, 5, side);
-            }
-            defeatChips(s, c0.x, c0.y + 190 * u0, 35, 1.5);
-        });
-
-        defeatOnce(s, "skull", 50, () => {
-            const u0 = c0.omegaScale, d = Math.min(2, c0.damage);
-            const jawX = c0.x - c0.tilt * 20 * u0, jawY = c0.y + (51 + c0.jaw * 27) * u0;
-
-            c0.hiddenParts.skull = true;
-            c0.hiddenParts.jaw = true;
-            defeatBone(s, a.skull[d], c0.x, c0.y, u0 * 1.16, u0 * 1.08, c0.tilt, 1, -35, -100);
-            defeatBone(s, a.jaw[d], jawX, jawY, u0 * 1.12, u0 * 1.08, c0.tilt * .8, 1, 55, -65);
-            defeatChips(s, c0.x, c0.y + 20 * u0, 60, 2);
-            snd("shatter", {vol:1, gap:0});
-            snd("death", {vol:.65});
-            Sky.shakeBy(3);
-        });
-
-        defeatOnce(s, "last-bones", 54, () => {
-            const u0 = c0.omegaScale;
-
-            for(const side of [-1, 1]){
-                const key = side > 0 ? "R" : "L";
-
-                c0.hiddenParts["scapula" + key] = true;
-                c0.hiddenParts["clavicle" + key] = true;
-                defeatBone(s, a.scapula, c0.x + side * 117 * u0, c0.y + 61 * u0, u0, u0, side * (-.12 + Math.sin(c0.t * 1.25 + side) * .025), side, side * 65, -30);
-                defeatSegment(s, a.upper, [c0.x + side * 35 * u0, c0.y + 65 * u0], [c0.x + side * 88 * u0, c0.y + 72 * u0], u0, 52, side * 75, -25, side);
-            }
-            defeatChips(s, c0.x, c0.y + 100 * u0, 50, 1.4);
-        });
-
-        updateDefeatBones(s, dt, h - 48);
-
-        for(const chip of s.chips){
-            chip.life -= dt;
-            chip.x += chip.vx * dt;
-            chip.y += chip.vy * dt;
-            chip.vy += 220 * dt;
-            chip.r += chip.vr * dt;
         }
-        s.chips = s.chips.filter(chip => chip.life > 0);
-
-        if(t < 8)look(c0.core[0], c0.core[1], 1.55, 2);
-        else if(t < 28)look(c0.x, c0.y + 80 * u, 1.18, 2.2);
-        else if(t < 48)look(w / 2, h * .55, 1, 1.8);
-        else look(w / 2, h * .55, .92, 1.4);
     }
 
-    function defeatFrame(real){
-        const w = W(), h = H(), s = D.defeat;
+    function drawOmega(q){
+        const o = D.omega;
 
-        film = T.film(film, w, h);
-        const q = film;
+        if(!o)return;
 
-        q.save();
-        if(D.shake > 0)q.translate(Math.round(Math.sin(D.t * 73) * D.shake * 3), Math.round(Math.sin(D.t * 59) * D.shake * 2));
-        Sky.backdrop(q, w, h);
-        q.globalAlpha = .28;
-        px(q, 0, 0, w, h, "#050407");
-        q.globalAlpha = 1;
-        b.c.draw(q, glow);
+        const c = o.c, core = c.core;
 
-        if(s){
-            drawDefeatBones(q, s.bones);
+        /* Тонкие следы показывают direction каждой души, а не просто
+           пять неподвижных значков вокруг скелета. */
+        for(const soul of o.souls){
+            if(soul.alpha <= 0)continue;
 
-            for(const chip of s.chips){
-                q.globalAlpha = clamp(chip.life / 2, 0, 1);
-                px(q, chip.x, chip.y, chip.size, chip.size, chip.gold ? "#ffd84a" : chip.size > 3 ? "#c9c3cb" : "#69636d");
-            }
-            q.globalAlpha = 1;
+            q.save();
+            q.globalAlpha = .22 * soul.alpha * o.absorb;
+            q.strokeStyle = "#ffd0ff";
+            q.lineWidth = 1;
+            q.beginPath();
+            q.moveTo(soul.x, soul.y);
+            q.lineTo(core[0], core[1]);
+            q.stroke();
+            q.restore();
         }
 
-        q.restore();
-        lens(real);
-        bars(real, 1);
+        c.draw(q, glow);
+
+        for(const soul of o.souls){
+            if(soul.alpha <= 0)continue;
+            Souls.draw(q, soul.id, soul.x, soul.y, .38 + .04 * Math.sin(o.t * 3 + soul.i), soul.alpha, o.t, true);
+        }
+
+        /* Все шесть кистей светятся во время поглощения. */
+        if(o.arms > 0)for(const hand of omegaHands(c))glow(q, hand.x, hand.y, 12, "#ffb0ff", .16 * o.arms * (1 - o.rainbow * .4));
+    }
+
+    function* omegaAbsorption(c0){
+        const o = startOmegaAbsorption(c0);
+
+        if(!o)return;
+
+        yield tween(.65, k => {
+            o.reveal = soft(k);
+            D.white = 1 - soft(k);
+        });
+        yield tween(.9, k => { o.arms = soft(k); });
+        yield tween(4.6, k => { o.absorb = k; });
+        yield tween(1.0, k => { o.rainbow = soft(k); });
+        omegaHeart = true;
+        yield wait(.65);
+        yield tween(.35, k => { D.white = soft(k); });
+
+        D.omega = null;
+        D.white = 1;
     }
 
     /* ============================================================
@@ -1379,10 +1198,11 @@
     }
 
     /* ============================================================
-       СКЕЛЕТНЫЙ ФИНАЛ
+       СКЕЛЕТНЫЙ ФИНАЛ ПОСЛЕ OMEGA
        ------------------------------------------------------------------
-       После минуты разрушения не появляется ordinary BossActor с бронёй.
-       Здесь остаются только кости, а сердце переходит к рыцарю.
+       Омега поглотила пять душ и стала радужной. Теперь остаются только
+       кости: обычный BossActor с бронёй не должен подменять их. Сердце
+       переходит к рыцарю и продолжает светиться на дороге и в эпилоге.
        ============================================================ */
 
     function* skeletalRuin(){
@@ -1402,6 +1222,7 @@
         D.blood = [];
         D.smoke = [];
         D.wing2 = 0;
+        D.defeat = null;
 
         D.hero = new mood.Puppet(D.bx + 104, G, {sword:D.sword});
         Object.assign(D.hero, {x:D.bx + 104, lastX:D.bx + 104, y:G, face:-1, angle:Math.PI - .12, aloft:false});
@@ -1513,7 +1334,7 @@
 
         /* луч из пасти разбивается о клинок */
         if(D.push){
-            const x = c0.x - c0.tilt * 14 * c0.omegaScale, y = c0.y + 50 * c0.omegaScale, X = p.x, Y = p.y - 36, k = D.push.k, a = Math.atan2(Y - y, X - x), l = Math.hypot(X - x, Y - y);
+            const x = c0.x - c0.tilt * 14, y = c0.y + 50, X = p.x, Y = p.y - 36, k = D.push.k, a = Math.atan2(Y - y, X - x), l = Math.hypot(X - x, Y - y);
             const from = () => [x, y], at = () => [X, Y];
 
             for(const [g, w0, len] of [[-.5, 4, 210], [.5, 4, 210], [-.95, 3, 130], [.95, 3, 130], [-.22, 3, 250], [.22, 3, 250]])Sky.drawRay(q, {from:at, a:a + g + Math.sin(t * 47 + g * 9) * .06, len, w:w0 * k, on:1, t:1, warn:0, col:0});
@@ -1662,10 +1483,9 @@
 
         px(q, 0, 0, w, h, t < .05 ? "#ffffff" : "#07040f");
 
-        const a = Col.build().heart, k = clamp((t - .42) * 8, 0, 1), z = 2;
+        const a = Col.build().heart, k = clamp((t - .42) * 8, 0, 1), z = 2.4;
 
-        glow(q, x, y, 150 * (1 + Math.sin(t * 30) * .05), "#b84aff", .75 * (1 - k * .5));
-        glow(q, x, y, 72, "#ffd84a", .55 * (1 - k * .5));
+        glow(q, x, y, 150 * (1 + Math.sin(t * 30) * .05), "#ff7a3c", .75 * (1 - k * .5));
 
         for(const s of [-1, 1]){
             q.save();
@@ -1705,7 +1525,11 @@
         const w = W(), h = H(), t = D.t;
 
         film = T.film(film, w, h);
-        Sky.draw(film);
+        if(D.omega){
+            Sky.backdrop(film, w, h);
+            drawOmega(film);
+            Sky.front(film, w, h);
+        }else Sky.draw(film);
 
         if(D.dim > 0){
             film.globalAlpha = D.dimK * .62;
@@ -1862,32 +1686,34 @@
     /* ---------- руины ---------- */
 
     function heartAt(q, x, y, t, k, dim){
-        const beat = Math.pow(Math.max(0, Math.sin(t * 4.6)), 8), z = (.14 + beat * .02) * (k || 1);
+        const beat = Math.pow(Math.max(0, Math.sin(t * 4.6)), 8), z = (.2 + beat * .03) * (k || 1);
 
         /* dim — притушить ореол, чтобы не засветить того, кто его держит */
         const f = dim === undefined ? 1 : dim;
 
-        glow(q, x, y, 46 + beat * 30, "#b84aff", (.5 + beat * .3) * f);
-        glow(q, x, y, 18 + beat * 10, "#ffd84a", .7 * f);
-
-        if(Souls)Souls.draw(q, "omega", x, y, z, Math.max(.3, f), t, false);
-        else{
-            const s = Col.build().heart;
-
-            q.save();
-            q.imageSmoothingEnabled = false;
-            q.translate(Math.round(x * 2) / 2, Math.round(y * 2) / 2);
-            q.scale(z, z);
-            q.drawImage(s.img, -s.ox, -s.oy);
-            q.restore();
+        if(Souls && omegaHeart){
+            Souls.draw(q, "omega", x, y, z, f, t, true);
+            return;
         }
+
+        const s = Col.build().heart;
+
+        glow(q, x, y, 46 + beat * 30, "#ff9a3c", (.55 + beat * .3) * f);
+        glow(q, x, y, 18 + beat * 10, "#fff0b0", .7 * f);
+        q.save();
+        q.imageSmoothingEnabled = false;
+        q.translate(Math.round(x * 2) / 2, Math.round(y * 2) / 2);
+        q.scale(z, z);
+        q.drawImage(s.img, -s.ox, -s.oy);
+        q.restore();
     }
 
     function drawSkeletalRemains(q, x, G, t, fade){
-        const a = Col.build();
+        const a = (Omega || Col).build();
         const cx = x + 4, cy = G - 18;
 
         const put = (art, px0, py0, rot, scale, flip) => {
+            if(!art || !art.img)return;
             q.save();
             q.translate(Math.round(px0), Math.round(py0));
             q.rotate(rot);
@@ -1897,15 +1723,18 @@
         };
 
         q.save();
+        q.imageSmoothingEnabled = false;
         q.globalAlpha = 1 - clamp(fade || 0, 0, 1) * .88;
 
-        /* Разбитая грудная клетка держит последнее сердце. */
+        /* Разбитая грудная клетка держит последнее радужное сердце. */
         for(const side of [-1, 1])for(let i = 0; i < 3; i++){
             put(a.rib[i], cx + side * (20 + i * 4), cy - 12 + i * 11, side * (1.05 + i * .14) + Math.sin(t + i) * .025, .72, side);
         }
 
-        put(a.scapula, cx + 38, cy - 28, -1.1, .68, 1);
-        put(a.scapula, cx - 42, cy - 23, 1.15, .58, -1);
+        if(a.scapula){
+            put(a.scapula, cx + 38, cy - 28, -1.1, .68, 1);
+            put(a.scapula, cx - 42, cy - 23, 1.15, .58, -1);
+        }
         put(a.skull[2], cx - 58, cy - 3, 1.15, .66, -1);
         put(a.jaw[2], cx - 48, cy + 17, .8, .62, -1);
 
@@ -1957,10 +1786,13 @@
             }
         }
 
-        if(D.skeletal)drawSkeletalRemains(q, D.bx, G, t, D.foeMelt);
-        else{
-            /* Старый ordinary-облик остаётся только для legacy-вызова. */
-            if(D.foeMelt < 1){
+        if(D.skeletal){
+            /* После Omega остаются кости, а не обычный бронированный
+               BossActor. Воронка постепенно скрывает остатки. */
+            drawSkeletalRemains(q, D.bx, G, t, D.foeMelt);
+        }else{
+            /* Legacy-вызов без Omega сохраняет прежнюю хореографию. */
+            if(D.foe && D.foeMelt < 1){
                 q.save();
                 q.beginPath();
                 q.rect(0, 0, w, G + 5);
@@ -1969,13 +1801,12 @@
                 q.restore();
             }
 
+            /* отсечённая голова: в руке или на земле */
             const hx = hero.x - 14.5, hy = G - 23.5;
 
-            if(D.held)foe(q, D.foe, hx - 9, hy + 23, {part:"head", r:-.4, py:-22});
-            if(D.skull)foe(q, D.foe, D.skull.x, D.skull.y, {part:"head", r:D.skull.r, py:-6});
+            if(D.foe && D.held)foe(q, D.foe, hx - 9, hy + 23, {part:"head", r:-.4, py:-22});
+            if(D.foe && D.skull)foe(q, D.foe, D.skull.x, D.skull.y, {part:"head", r:D.skull.r, py:-6});
         }
-
-        if(D.skeletal && D.defeat)drawDefeatBones(q, D.defeat.bones);
 
         if(D.gem && hero.mood.act !== "carry"){
             const k = D.gem.k;
@@ -1995,16 +1826,9 @@
             q.save();
             q.translate(Math.round(s.x), Math.round(s.y));
             q.rotate(s.r);
-
-            if(s.bone){
-                q.scale(.42, .42);
-                q.drawImage(s.bone.img, -s.bone.ox, -s.bone.oy);
-            }else{
-                px(q, -s.s / 2 - 1, -s.s / 2 - 1, s.s + 2, s.s + 2, "#140a1a");
-                px(q, -s.s / 2, -s.s / 2, s.s, s.s, "#5a3a58");
-                px(q, -s.s / 2, -s.s / 2, s.s, 1, "#a4607a");
-            }
-
+            px(q, -s.s / 2 - 1, -s.s / 2 - 1, s.s + 2, s.s + 2, "#140a1a");
+            px(q, -s.s / 2, -s.s / 2, s.s, s.s, "#5a3a58");
+            px(q, -s.s / 2, -s.s / 2, s.s, 1, "#a4607a");
             q.restore();
         }
 
@@ -2078,10 +1902,10 @@
         D.shake = Math.max(0, D.shake - dt * 2.4);
 
         if(D.act === "sky")airborne(dt);
-        else if(D.act === "defeat")defeatUpdate(dt);
         else if(D.act === "fall")falling(dt);
         else grounded(dt);
 
+        if(D.omega)updateOmega(dt);
         camera(dt);
     }
 
@@ -2094,7 +1918,7 @@
         r.x += r.vx * dt;
         r.y += r.vy * dt;
         c0.x = W() / 2 + r.x;
-        c0.y = c0.homeY + r.y + Math.sin(D.t * .9) * 4 * c0.omegaScale;
+        c0.y = 70 + r.y + Math.sin(D.t * .9) * 4;
         b.reel = clamp(r.x / 90, -.5, .5);
 
         const x = p.x, y = p.y;
@@ -2160,7 +1984,6 @@
     function grounded(dt){
         if(D.foe)feed(D.foe, dt, "broken");
         D.hero.update(dt);
-        if(D.skeletal)updateDefeatBones(D.defeat, dt, D.G - 4);
 
         for(const s of D.smoke){
             s.t += dt;
@@ -2214,7 +2037,6 @@
 
     function draw(q){
         if(D.act === "sky")skyFrame(q);
-        else if(D.act === "defeat")defeatFrame(q);
         else if(D.act === "fall")fallFrame(q);
         else ruinFrame(q);
 
@@ -2229,6 +2051,7 @@
 
     function begin(next, o){
         o = o || {};
+        omegaHeart = false;
 
         b = Sky.create({max:1, hearts:6, sword:o.sword});
         b.lock = b.calm = true;
@@ -2250,13 +2073,20 @@
             stop:0, slow:1, dim:0, dimK:0, blaze:0, bars:1, white:0, flash:0, shake:0, lines:0, kick2:0,
             rec:{x:0, y:0, vx:0, vy:0}, wings:1, wingNow:1, speed:0, course:0, px:b.p.x, py:b.p.y,
             tail:[], stars:[], cuts:[], blocks:[], ghosts:[], smoke:[], rocks:[], blood:[],
-            push:null, grip:null, rush:null, split:null, glint:null, black:null, held:null, skull:null, gem:null, cut:false, foeMelt:0, wing2:0,
+            push:null, grip:null, rush:null, split:null, glint:null, black:null, held:null, skull:null, gem:null, cut:false, foeMelt:0, wing2:0, omega:null,
             skeletal:false, foe:null, defeat:null
         };
         D.main = run(function*(){
             yield* fight();
-            yield* defeat();
-            yield* skeletalRuin();
+            /* The ordinary three-phase fight ends with the legacy rig
+               shattering. With the fourth-phase module present, continue
+               through Omega into skeletal ruins; retain the old fall/ruin
+               path only as a fallback for older builds. */
+            if(Omega && Souls)yield* skeletalRuin();
+            else{
+                yield* plunge();
+                yield* ruin();
+            }
         }());
         T.battle = true;
         T.music = "final";

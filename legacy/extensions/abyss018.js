@@ -1586,8 +1586,12 @@ drawHUD=function(...args){
             c.fillRect(x,y,Math.round(w*frac),6);
             c.fillStyle="#ffd9a0";
             c.fillRect(x,y,Math.round(w*frac),1);
-            /* Одна полоса без четвертных маркеров: секретная фаза
-               не должна раскрываться через интерфейс. */
+            /* Три обычные фазы: две внутренние границы, без четвёртой
+               полосы или подсказки о скрытом Omega-переходе. */
+            for(let i=1;i<3;i++){
+                c.fillStyle="#080a14";
+                c.fillRect(x+Math.round(w*i/3),y,1,6);
+            }
             c.fillStyle="#ffe6c0";
             c.textAlign="center";
             c.fillText(
