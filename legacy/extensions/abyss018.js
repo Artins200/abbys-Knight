@@ -1586,10 +1586,8 @@ drawHUD=function(...args){
             c.fillRect(x,y,Math.round(w*frac),6);
             c.fillStyle="#ffd9a0";
             c.fillRect(x,y,Math.round(w*frac),1);
-            for(let i=1;i<4;i++){
-                c.fillStyle="#080a14";
-                c.fillRect(x+Math.round(w*i/4),y,1,6);
-            }
+            /* Одна полоса без четвертных маркеров: секретная фаза
+               не должна раскрываться через интерфейс. */
             c.fillStyle="#ffe6c0";
             c.textAlign="center";
             c.fillText(

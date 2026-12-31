@@ -33,6 +33,8 @@
     const {disc, tentacle, sky, clouds} = F;
     const {hash, mix, TAU} = R;
 
+    /* Внутренние границы фаз, а не четыре полосы здоровья.
+       HUD ниже рисует только одну непрерывную полосу босса. */
     const LIMIT = [1, .66, .33, 0];
     const fx = (...a) => { try{ sound(...a); }catch(error){} };
     const snd = (name, o) => { try{ window.ArtsBackSound.play(name, o); }catch(error){} };
@@ -126,7 +128,7 @@
     const COIL = 104;
 
     function crowd(dt){
-        const p = B.p, c0 = B.c, x = c0.x, y = c0.y + 34, d = Math.hypot((p.x - x) / 1.1, p.y - 13 - y);
+        const p = B.p, c0 = B.c, x = c0.x, y = c0.y + 34 * c0.omegaScale, d = Math.hypot((p.x - x) / 1.1, p.y - 13 - y);
 
         if(B.over || B.calm || B.lock || B.big){
             B.near = 0;
@@ -144,7 +146,7 @@
         B.coil = [1.7, 1.3, 1][B.phase];
         snd("charge", {vol:.5, rate:1.5});
         B.marks.push({type:"coil", t:0, max:[.52, .46, .4][B.phase], fire(){
-            const X = c0.x, Y = c0.y + 34, k = Math.hypot((p.x - X) / 1.1, p.y - 13 - Y), a = Math.atan2(p.y - 13 - Y, p.x - X);
+            const X = c0.x, Y = c0.y + 34 * c0.omegaScale, k = Math.hypot((p.x - X) / 1.1, p.y - 13 - Y), a = Math.atan2(p.y - 13 - Y, p.x - X);
 
             c0.flash = .3;
             ring(X, Y, COIL * 1.15, "#ffd0ff", .38);
@@ -231,7 +233,7 @@
         {id:"heart", r:21, get:() => B.c.cage > .5 ? B.c.core : null, k:1.8, weak:true},
         {id:"hand0", r:27, get:() => handAt(0), k:.8},
         {id:"hand1", r:27, get:() => handAt(1), k:.8},
-        {id:"skull", r:0, get:() => [B.c.x, B.c.y + 8], k:1}
+        {id:"skull", r:0, get:() => [B.c.x, B.c.y + 8 * B.c.omegaScale], k:1}
     ];
 
     function handAt(i){
@@ -239,8 +241,14 @@
         const s = Math.sin(h.rot), c0 = Math.cos(h.rot);
 
         /* центр кисти — чуть дальше запястья по направлению пальцев */
-        return [h.x - s * 26, h.y + c0 * 26];
+        const u = B.c.omegaScale;
+
+        return [h.x - s * 26 * u, h.y + c0 * 26 * u];
     }
+
+    /* Один якорь для предупреждения, луча и проверки попадания:
+       наклон челюсти должен действовать одинаково во всех трёх местах. */
+    const beamX = () => B.c.x - B.c.tilt * 20 * B.c.omegaScale;
 
     /* что задевает круг (x,y,r)? выбираем самую уязвимую часть */
     function strike(x, y, r, k){
@@ -252,17 +260,17 @@
             let near;
 
             if(part.id === "skull"){
-                const dx = (x - c0[0]) / (52 + r), dy = (y - c0[1]) / (58 + r);
+                const u = B.c.omegaScale, dx = (x - c0[0]) / (52 * u + r), dy = (y - c0[1]) / (58 * u + r);
 
                 near = dx * dx + dy * dy < 1;
-            }else near = Math.hypot(x - c0[0], y - c0[1]) < part.r + r;
+            }else near = Math.hypot(x - c0[0], y - c0[1]) < part.r * B.c.omegaScale + r;
 
             if(!near)continue;
 
             const h = part.id === "hand0" ? B.c.hands[0] : part.id === "hand1" ? B.c.hands[1] : null;
             const weak = part.weak || h && h.weak > 0;
             const a = Math.atan2(y - c0[1], x - c0[0]);
-            const reach = part.id === "skull" ? 46 : part.r * .7;
+            const reach = (part.id === "skull" ? 46 : part.r * .7) * B.c.omegaScale;
 
             wound(force(k) * part.k * (h && h.weak > 0 ? 2 : 1), c0[0] + Math.cos(a) * reach, c0[1] + Math.sin(a) * reach, h || part.id, weak);
 
@@ -484,7 +492,7 @@
 
         for(let v = 0; v < volleys; v++){
             snd("cast", {vol:.6, rate:1 + v * .08});
-            ring(c0.x, c0.y + 6, 66, "#e0a0ff", .35);
+            ring(c0.x, c0.y + 6 * c0.omegaScale, 66, "#e0a0ff", .35);
             c0.jaw = .5;
 
             /* в кольце всегда есть просвет */
@@ -494,7 +502,7 @@
                 const a = i / n * TAU + v * .21;
                 const d = Math.abs(Math.atan2(Math.sin(a - gap), Math.cos(a - gap)));
 
-                if(d > .27)shoot(c0.x + Math.cos(a) * 40, c0.y + 8 + Math.sin(a) * 40, a, 84 + v * 9, "star");
+                if(d > .27)shoot(c0.x + Math.cos(a) * 40, c0.y + 8 * c0.omegaScale + Math.sin(a) * 40 * c0.omegaScale, a, 84 + v * 9, "star");
             }
 
             yield wait(.62 * pace());
@@ -691,7 +699,14 @@
         return v;
     }
 
-    const socket = s => () => [B.c.x + s * 21 + B.c.look[0] * 5, B.c.y + 8 + s * B.c.tilt * 20];
+    const socket = s => () => {
+        const c0 = B.c, u = c0.omegaScale;
+
+        return [
+            c0.x + (s * 22 + c0.look[0] * 5 + Math.sin(c0.tilt) * -8) * u * 1.16,
+            c0.y + (7 + c0.look[1] * 4 + s * c0.tilt * 20) * u * 1.08
+        ];
+    };
 
     function* lasers(n){
         n = n || 3 + B.phase;
@@ -867,9 +882,9 @@
         c0.flash = 1;
         B.white = .8;
         ring(c0.x, c0.y, 190, "#ffffff", .8);
-        spark(c0.x + 20, c0.y - 30, 60, "#f4eaff", 2);
+        spark(c0.x + 20 * c0.omegaScale, c0.y - 30 * c0.omegaScale, 60, "#f4eaff", 2);
 
-        for(let i = 0; i < 14; i++)shootDebris(c0.x + (Math.random() - .5) * 80, c0.y - 20 + (Math.random() - .5) * 50);
+        for(let i = 0; i < 14; i++)shootDebris(c0.x + (Math.random() - .5) * 80, c0.y - 20 * c0.omegaScale + (Math.random() - .5) * 50 * c0.omegaScale);
 
         snd("boom");
         snd("roar4", {wait:.35, vol:1});
@@ -883,12 +898,12 @@
             h.want = -h.side * 2.5;
         }
 
-        B.also = move(b, c0.x + 62, c0.y + 46, .35);
-        yield move(a, c0.x - 62, c0.y + 46, .35);
+        B.also = move(b, c0.x + 62 * c0.omegaScale, c0.y + 46 * c0.omegaScale, .35);
+        yield move(a, c0.x - 62 * c0.omegaScale, c0.y + 46 * c0.omegaScale, .35);
         B.jawTo = 1;
 
         for(let i = 0; i < 3; i++){
-            ring(c0.x, c0.y + 40, 150 + i * 40, i % 2 ? "#ffb0c8" : "#d8a0ff", .6);
+            ring(c0.x, c0.y + 40 * c0.omegaScale, 150 + i * 40, i % 2 ? "#ffb0c8" : "#d8a0ff", .6);
             fx(180 - i * 20, .5, "sawtooth", .055, 70);
             shakeBy(1.3);
 
@@ -900,7 +915,7 @@
 
         p.hp = Math.min(p.max, p.hp + 2);
         B.jawTo = 0;
-        B.title = {t:0, max:2.4, a:B.phase === 1 ? "ЧЕРЕП ТРЕСНУЛ" : "СЕРДЦЕ ОТКРЫТО", b:B.phase === 1 ? "второе дыхание" : "бей в Солнце"};
+        B.title = {t:0, max:2.4, a:B.phase === 1 ? "ЧЕРЕП ТРЕСНУЛ" : "ВТОРОЕ ДЫХАНИЕ", b:B.phase === 1 ? "держись" : "не сдавайся"};
         yield wait(.5);
         give(a);
         give(b);
@@ -942,7 +957,7 @@
         ring(p.x, p.y - 12, 150, "#ffd060", .8);
         spark(p.x, p.y - 12, 40, "#ffe08a", 1.6);
         snd("rage", {vol:.8});
-        B.title = {t:0, max:2.4, a:"СОЛНЦЕ РАЗГОРАЕТСЯ", b:B.falls > 3 ? "оно держит тебя изо всех сил" : "меч бьёт сильнее"};
+        B.title = {t:0, max:2.4, a:"ВТОРОЕ ДЫХАНИЕ", b:B.falls > 3 ? "не сдавайся" : "меч бьёт сильнее"};
     }
 
     /* сил у него не осталось, но упасть он отказывается: дальше — сцена Duel */
@@ -958,7 +973,7 @@
         snd("boom");
         snd("pain4", {wait:.2});
 
-        for(let i = 0; i < 20; i++)shootDebris(c0.x + (Math.random() - .5) * 90, c0.y + (Math.random() - .5) * 70);
+        for(let i = 0; i < 20; i++)shootDebris(c0.x + (Math.random() - .5) * 90 * c0.omegaScale, c0.y + (Math.random() - .5) * 70 * c0.omegaScale);
 
         for(const h of c0.hands){
             take(h, "claw");
@@ -968,14 +983,14 @@
         B.cageTo = 1;
         B.track = 60;
         p.body.eyes("");
-        B.also = move(c0.hands[1], W() / 2 + 62, c0.y + 46, .5);
-        yield move(c0.hands[0], W() / 2 - 62, c0.y + 46, .5);
+        B.also = move(c0.hands[1], c0.x + 62 * c0.omegaScale, c0.y + 46 * c0.omegaScale, .5);
+        yield move(c0.hands[0], c0.x - 62 * c0.omegaScale, c0.y + 46 * c0.omegaScale, .5);
         yield wait(.5);
         snd("roar4", {vol:1.1});
         c0.jaw = 1;
 
         for(let i = 0; i < 4; i++){
-            ring(c0.x, c0.y + 40, 170 + i * 46, i % 2 ? "#ffb0c8" : "#ffd060", .7);
+            ring(c0.x, c0.y + 40 * c0.omegaScale, 170 + i * 46, i % 2 ? "#ffb0c8" : "#ffd060", .7);
             shakeBy(1.8);
             yield wait(.22);
         }
@@ -1088,7 +1103,7 @@
         spark(p.x, p.y - 13, 80, "#ffe08a", 2.6);
         snd("rage");
         snd("boom", {vol:.8});
-        wound(force(7), B.c.x, B.c.y + 40, "skull", true);
+        wound(force(7), B.c.x, B.c.y + 40 * B.c.omegaScale, "skull", true);
     }
 
     function hitTest(){
@@ -1109,7 +1124,7 @@
             if(Math.hypot(hx - x, hy - y) < 31)hurtKnight("Рука Колосса", true);
         });
 
-        if(B.beam && B.beam.w > .6 && Math.abs(x - B.c.x) < 24 && y > B.c.y + 44)hurtKnight("Дыхание бездны", true);
+        if(B.beam && B.beam.w > .6 && Math.abs(x - beamX()) < 24 && y > B.c.y + 44 * B.c.omegaScale)hurtKnight("Дыхание бездны", true);
 
         for(const v of B.rays){
             if(!(v.on > .5))continue;
@@ -1187,7 +1202,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             c0.x = clamp(c0.x, W() * .3, W() * .7);
         }
 
-        if(!B.lock)c0.y += ((B.over === "last" ? 82 : 70) + Math.sin(B.t * .9) * 4 - c0.y) * (1 - Math.exp(-dt * 3));
+        if(!B.lock)c0.y += (c0.homeY + Math.sin(B.t * .9) * 4 * c0.omegaScale - c0.y) * (1 - Math.exp(-dt * 3));
 
         const look = Math.atan2(p.y - c0.y, p.x - c0.x);
 
@@ -1512,7 +1527,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
                 q.restore();
             }else if(m.type === "coil"){
                 /* кольцо воя: граница видна сразу, наполнение — это время до удара */
-                const x = B.c.x, y = B.c.y + 34, n = 72;
+                const x = B.c.x, y = B.c.y + 34 * B.c.omegaScale, n = 72;
 
                 q.globalAlpha = .1 + k * .16;
                 q.fillStyle = "#ff4a9a";
@@ -1527,7 +1542,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
                     px(q, x + Math.cos(a) * COIL * 1.1, y + Math.sin(a) * COIL, 2, 2, "#ffb0d8");
                 }
             }else if(m.type === "beam"){
-                const x = B.c.x, y = B.c.y + 52;
+                const x = beamX(), y = B.c.y + 52 * B.c.omegaScale;
 
                 q.globalAlpha = .12 + k * .22;
                 px(q, x - 19, y, 38, h - y, "#ff7a3a");
@@ -1554,7 +1569,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     function drawBeam(q, w, h){
         if(!B.beam)return;
 
-        const x = B.c.x - B.c.tilt * 20, y = B.c.y + 50, k = B.beam.w, t = B.t;
+        const x = beamX(), y = B.c.y + 50 * B.c.omegaScale, k = B.beam.w, t = B.t;
 
         for(const [ww, col] of [[27, "#7a1c1c"], [23, "#e0481c"], [18, "#ff9a3c"], [12, "#ffe08a"], [6, "#ffffff"]]){
             for(let v = y; v < h; v += 3){
@@ -1752,7 +1767,8 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         px(q, bx, by + 1, bw * B.hp, 5, ["#a044e0", "#e0406a", "#ff8a2c"][B.phase]);
         px(q, bx, by + 1, bw * B.hp, 1, ["#dca0ff", "#ffa0b4", "#ffe08a"][B.phase]);
 
-        for(const m of [.33, .66])px(q, bx + bw * m - 1, by, 2, 7, "#07040f");
+        /* Не добавляем quarter-маркеры или отдельную полосу секретной
+           фазы: она останется сюрпризом до самого появления. */
 
         if(B.hint > 0){
             q.globalAlpha = clamp(B.hint, 0, 1) * clamp((9 - B.hint) * 2, 0, 1);

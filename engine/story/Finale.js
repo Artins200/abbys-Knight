@@ -209,7 +209,7 @@
             yield T.until(() => art.t > 11.4);
 
             /* искра Солнца догоняет падающего */
-            S.mote = {x:VW / 2, y:col.y + 88, t:0};
+            S.mote = {x:col.core[0], y:col.core[1], t:0};
             fx(700, 1, "sine", .04, 1500);
             yield tween(.55, k => { S.near = soft(k); });
             yield tween(.95, k => {
@@ -284,7 +284,7 @@
 
                 art.update(d);
                 S.rise = soft((art.t - 8.6) / 2.6);
-                col.y = mix(VH + 60, 92, S.rise);
+                col.y = mix(VH + 60, col.homeY, S.rise);
                 col.jaw = S.rise > .96 ? Math.min(1, col.jaw + d * 3) * (art.t < 12.4 ? 1 : .4) : 0;
                 if(S.rise > .96 && !S.roar){
                     S.roar = true;
@@ -293,9 +293,11 @@
                 }
 
                 col.hands.forEach(o => {
+                    const u = col.omegaScale;
+
                     o.pose = S.rise < .9 ? "grab" : "claw";
-                    o.x = VW / 2 + o.side * mix(66, VW * .37, S.rise);
-                    o.y = mix(VH - 96, VH - 124, S.rise);
+                    o.x = col.x + o.side * mix(66 * u, 147 * u, S.rise);
+                    o.y = mix(VH - 96, col.y + 211 * u, S.rise);
                 });
                 col.beat = Math.pow(Math.max(0, Math.sin(S.t * 4)), 8);
                 col.update(d);
@@ -332,8 +334,8 @@
                     }
 
                     if(S.mote && S.mote.k !== undefined){
-                        S.mote.x = mix(VW / 2, f.x, S.mote.k);
-                        S.mote.y = mix(col.y + 88, f.y - 12, S.mote.k) - Math.sin(S.mote.k * Math.PI) * 34;
+                        S.mote.x = mix(col.core[0], f.x, S.mote.k);
+                        S.mote.y = mix(col.core[1], f.y - 12, S.mote.k) - Math.sin(S.mote.k * Math.PI) * 34;
                     }
                 }
 

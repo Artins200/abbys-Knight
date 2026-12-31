@@ -687,7 +687,7 @@ B.MODELS[4] = {
     key:"void",
     attacks:3,
     glow:() => "#c373ff",
-    pose, step, draw,
+    pose, step, draw, core:a => bones(a.pose).core,
     look:a => ({
         outline:"#04020c",
         rim:"#d9b8ff", rimK:.3,

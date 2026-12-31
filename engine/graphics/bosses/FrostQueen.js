@@ -128,7 +128,7 @@ function bones(p){
     const py = -27 + p.y;
     const S = (x, y) => spin(p.x, py, p.lean, x, y);
 
-    return {S, px:p.x, py, near:S(-6, -16), far:S(6, -16), neck:S(.5, -18)};
+    return {S, px:p.x, py, near:S(-6, -16), far:S(6, -16), neck:S(.5, -18), core:S(.4, -11)};
 }
 
 function step(a, dt, px, py){
@@ -462,7 +462,7 @@ B.MODELS[3] = {
     key:"ice",
     attacks:3,
     glow:() => "#6fe6ff",
-    pose, step, draw,
+    pose, step, draw, core:a => bones(a.pose).core,
     look:a => ({
         outline:"#060a1f",
         rim:"#ffffff", rimK:.26,
