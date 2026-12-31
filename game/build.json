@@ -1,10 +1,10 @@
 {
   "version": "0.28.0-alpha.1",
   "safe": false,
-  "builtAt": "2026-12-24T18:41:58.808Z",
+  "builtAt": "2026-12-31T16:12:59.636Z",
   "architecture": "REBORN-1",
-  "bytes": 2322108,
-  "hash": "2abe1de8b5e8839c",
+  "bytes": 2384254,
+  "hash": "4b808cd5eb9751fa",
   "modules": {
     "runtime": true,
     "events": true,

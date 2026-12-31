@@ -169,7 +169,8 @@ function bones(p){
         S,
         near:S(-10.5, -19.5 - p.chest * .3),
         far:S(10, -19.5 - p.chest * .3),
-        neck:S(1.5, -24 - p.chest * .3)
+        neck:S(1.5, -24 - p.chest * .3),
+        core:S(1, -16)
     };
 }
 
@@ -475,7 +476,7 @@ B.MODELS[0] = {
     key:"regent",
     attacks:3,
     glow:a => a.fury > .5 ? "#ff3350" : "#ffb145",
-    pose, step, draw,
+    pose, step, draw, core:a => bones(a.pose).core,
     look:a => ({
         outline:"#0d0714",
         rim:"#fff2cf", rimK:.22,

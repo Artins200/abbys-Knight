@@ -22,8 +22,9 @@
     const X = window.ArtsBackChibi;
     const Smith = window.ArtsBackBlacksmith;
     const mood = window.ArtsBackKnightMood;
-    const Col = window.ArtsBackColossus;
+    const Col = window.ArtsBackOmegaColossus;
     const Hall = window.ArtsBackThroneHall;
+    const Souls = window.ArtsBackBossSouls;
 
     if(!T || !F || !R || !H || !Bosses || !Mobs || !X || !Smith || !mood || !Hall)return;
 
@@ -48,6 +49,7 @@
             this.img = new ImageData(new Uint8ClampedArray(this.rig.out.buffer), 208, 168);
             this.tint = tint;
             this.k = k;
+            this.core = null;
             this.owe = 0;
             this.face = 1;
             for(let i = 0; i < 30; i++)this.feed(1 / 60);
@@ -61,6 +63,15 @@
         /* снимок позы: призраку хватает 12 кадров в секунду */
         shoot(){
             const tone = this.a.draw(this.rig);
+
+            /* Точка сердца уже находится в локальных координатах
+               текущей позы и с учётом разворота модели. rig.at
+               переводит её в координаты спрайта, включая зеркало. */
+            if(this.a.model.core){
+                const core = this.a.model.core(this.a);
+
+                this.core = core ? this.rig.at(core[0], core[1]) : null;
+            }else this.core = null;
 
             tone.tint = this.tint;
             tone.tintK = this.k;
@@ -847,6 +858,39 @@
     }
 
     const HUE = ["#8ae0ff", "#b48aff", "#ff8ac8", "#8affc8", "#ffd08a"];
+    /* Душа босса — не огонёк и не уменьшенная модель: виден именно
+       его сердечный знак. Координаты берутся из локальной модели. */
+    function bossHeart(q, id, x, y, scale, alpha, t, stretchY){
+        if(Souls){
+            Souls.draw(q, id, x, y, scale, alpha, t, true, stretchY);
+            return;
+        }
+
+        /* Старая сборка без общего модуля всё ещё показывает сердце.
+           Omega берёт свой спрайт из Colossus; остальным палитрам
+           достаточно маленького цветного знака. */
+        const art = id === "omega" && Col ? Col.build().heart : null;
+
+        if(art){
+            q.save();
+            q.imageSmoothingEnabled = false;
+            q.globalAlpha *= Math.max(0, Math.min(1, alpha));
+            q.translate(x, y);
+            q.scale(scale, scale * (stretchY || 1));
+            q.drawImage(art.img, -art.ox, -art.oy);
+            q.restore();
+            return;
+        }
+
+        const colors = HUE[id | 0] || HUE[4];
+
+        q.save();
+        q.globalAlpha *= Math.max(0, Math.min(1, alpha));
+        q.fillStyle = colors;
+        q.fillRect(Math.round(x - 4 * scale), Math.round(y - 3 * scale), Math.max(1, 8 * scale), Math.max(1, 6 * scale));
+        q.fillRect(Math.round(x - 2 * scale), Math.round(y + 3 * scale), Math.max(1, 4 * scale), Math.max(1, 2 * scale));
+        q.restore();
+    }
 
     function buildThrone(){
         if(set)return set;
@@ -934,9 +978,15 @@
 
             glow(q, x, y - 22, 34, HUE[i], .3 * k);
             q.save();
+            const flip = x > SEAT ? -1 : 1;
+
             q.translate(x, y + b + (1 - soft(k)) * 26);
-            q.scale(x > SEAT ? -1 : 1, 1);
+            q.scale(flip, 1);
             g.draw(q, 0, 0, z, soft(k) * .8);
+
+            const core = g.core || [0, -12];
+
+            bossHeart(q, i, core[0] * z, core[1] * z, .22 * z, soft(k) * .9, t);
             q.restore();
         }
 
@@ -953,6 +1003,10 @@
         Hall.gold(q, t);
         glow(q, SEAT, FEET + 4, 80, "#9a4cff", .3 * p);
         q.drawImage(A.set.seat, SEAT - 95, FEET - 150, 190, 170);
+
+        /* Сердце душа Пожирателя светится сквозь трон: спинка зала
+           не должна скрывать главный знак этой концовки. */
+        if(A.titan > 0)drawTitanHeart(q);
 
         /* синий лоскут на подлокотнике: единственное, что ему дорого здесь по-настоящему */
         if(window.ArtsBackFarewell && window.ArtsBackFarewell.lost)for(const [d, col] of [[.5, "#0c1430"], [0, "#4a8ce0"]])for(let i = 0; i < 20; i++){
@@ -1042,6 +1096,8 @@
 
         if(!A.col){
             A.col = {c:new Col.Colossus(w, h), g:layer(w, h), t:9};
+            /* Сердце рисуется отдельно поверх призрачного силуэта.
+               Внутренний спрайт отключаем, иначе радуга будет дважды. */
             Object.assign(A.col.c, {damage:1, eyes:1, heart:0});
         }
 
@@ -1083,7 +1139,27 @@
         q.drawImage(m.g.canvas, -m.c.x, -m.c.y);
         q.restore();
 
+        const core = m.c.core;
+
+        /* Координаты сердца сохраняются в мировом пространстве зала.
+           Оно рисуется отдельно после спинки трона. */
+        A.titanHeart = {
+            x:x + (core[0] - m.c.x) * z,
+            y:y + (core[1] - m.c.y) * z + (1 - k) * 40,
+            scale:1.03 * m.c.omegaScale * z,
+            alpha:k * .85,
+            time:m.c.t
+        };
+
         for(const s of [-1, 1])glow(q, x + s * 14, y + (1 - k) * 40 - 1, 16, "#ff9a5a", k * (.7 + Math.sin(t * 3) * .15));
+    }
+
+    function drawTitanHeart(q){
+        const h = A.titanHeart;
+
+        if(!h || h.alpha <= .01)return;
+
+        bossHeart(q, "omega", h.x, h.y, h.scale, h.alpha, h.time, 1.3);
     }
 
     /* нимб: кольцо и лучи за шлемом */
@@ -1140,16 +1216,23 @@
 
             const X0 = Math.round(x * 2) / 2, Y0 = Math.round(y * 2) / 2;
 
-            q.globalAlpha = front ? .95 : .7;
-            q.fillStyle = c0;
-            q.fillRect(X0 - 1, Y0 - 1.5, 3, 3);
-            q.fillRect(X0 - .5, Y0 - 2, 2, 4);
-            q.fillStyle = "#ffffff";
-            q.fillRect(X0 - .5, Y0 - 1.5, 1.5, 1);
-            q.fillStyle = "#1a0a34";
-            q.fillRect(X0 - .5, Y0 - .5, .5, 1);
-            q.fillRect(X0 + 1, Y0 - .5, .5, 1);
-            if(i % 4 === 0)glow(q, x, y, 9, c0, .5);
+            if(i % 11 === 0){
+                /* Каждая одиннадцатая душа — душа одного из боссов.
+                   Пять палитр соответствуют пяти сердечным знакам. */
+                q.globalAlpha = 1;
+                bossHeart(q, Math.floor(i / 11) % 5, x, y, .18, front ? .95 : .7, t);
+            }else{
+                q.globalAlpha = front ? .95 : .7;
+                q.fillStyle = c0;
+                q.fillRect(X0 - 1, Y0 - 1.5, 3, 3);
+                q.fillRect(X0 - .5, Y0 - 2, 2, 4);
+                q.fillStyle = "#ffffff";
+                q.fillRect(X0 - .5, Y0 - 1.5, 1.5, 1);
+                q.fillStyle = "#1a0a34";
+                q.fillRect(X0 - .5, Y0 - .5, .5, 1);
+                q.fillRect(X0 + 1, Y0 - .5, .5, 1);
+                if(i % 4 === 0)glow(q, x, y, 9, c0, .5);
+            }
         }
 
         q.globalAlpha = 1;
