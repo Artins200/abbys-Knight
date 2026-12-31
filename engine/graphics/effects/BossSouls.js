@@ -1,41 +1,33 @@
 /* ============================================================
-   SERDSHCA BOSSES — сердца и души боссов
+   SERDSHCA BOSSES — anatomically realistic hearts and boss souls
    ------------------------------------------------------------------
-   Одна форма сердца для всех сцен: в груди босса, в руке рыцаря и
-   в тронном зале. У каждого босса своя палитра и собственный знак;
-   Omega — отдельная радужная версия. Спрайты собираются один раз.
+   One cached sprite is shared by combat, the knight's hands and the
+   endings. The organ has asymmetrical muscle, great vessels, coronary
+   branches and soft light instead of a flat valentine icon.
    ============================================================ */
-;(function bossSouls028(root){
+;(function bossSouls029(root){
 
     "use strict";
 
     const cache = new Map();
     const TAU = Math.PI * 2;
+    const SIZE = 192;
 
-    /* Явный силуэт сердца, а не круг или ромб. 16×12 пикселей,
-       каждый из которых потом увеличивается без сглаживания. */
+    /* Kept only for compatibility with older extensions. */
     const MASK = [
-        "..###....###....",
-        ".#####..#####...",
-        "################",
-        "################",
-        ".##############.",
-        "..############..",
-        "...##########...",
-        "....########....",
-        ".....######.....",
-        "......####......",
-        ".......##.......",
-        "........#......."
+        "..###....###....", ".#####..#####...", "################",
+        "################", ".##############.", "..############..",
+        "...##########...", "....########....", ".....######.....",
+        "......####......", ".......##.......", "........#......."
     ];
 
-    const RAINBOW = ["#7428d8", "#3538e8", "#168ce8", "#20c878", "#d8e83c", "#ff9a28", "#f03848"];
     const PALETTE = {
-        0:["#5a2410", "#c98a30", "#ff4d5c", "#ffb45a", "#fff0a8"],
-        1:["#173a18", "#3d7a24", "#72c832", "#b8f06a", "#e8ffb0"],
-        2:["#3a0808", "#8a1808", "#e43b12", "#ff9a28", "#fff0a0"],
-        3:["#102a58", "#2468a8", "#39bdf0", "#a8f0ff", "#ffffff"],
-        4:["#4a1038", "#a02a3c", "#e0484e", "#ff9a3c", "#fffbd0"]
+        0:{dark:"#3b0b16", mid:"#a92836", light:"#f06a62", hi:"#ffd0a0", vessel:"#7d1728", glow:"#ffb84a"},
+        1:{dark:"#10251a", mid:"#47713a", light:"#9ac46a", hi:"#e4f2b0", vessel:"#294d2c", glow:"#8dff46"},
+        2:{dark:"#310812", mid:"#a52b25", light:"#ed7545", hi:"#ffd090", vessel:"#651522", glow:"#ff7a22"},
+        3:{dark:"#101b38", mid:"#355b8c", light:"#78b8d0", hi:"#d8f4ff", vessel:"#203d66", glow:"#8df0ff"},
+        4:{dark:"#3b0914", mid:"#b52e3c", light:"#f07768", hi:"#ffe0b0", vessel:"#7d1728", glow:"#ffb84a"},
+        omega:{dark:"#28102f", mid:"#9b3c68", light:"#ef8a9a", hi:"#fff0d0", vessel:"#542044", glow:"#ff6ab0"}
     };
 
     function surface(w, h){
@@ -45,51 +37,189 @@
         cv.height = h;
         const q = cv.getContext("2d");
 
-        q.imageSmoothingEnabled = false;
-
+        q.imageSmoothingEnabled = true;
         return q;
     }
 
-    function on(x, y){
-        return y >= 0 && y < MASK.length && x >= 0 && x < MASK[0].length && MASK[y][x] === "#";
-    }
-
-    function diamond(q, x, y, r, col){
-        q.fillStyle = col;
+    function bodyPath(q){
         q.beginPath();
-        q.moveTo(x, y - r);
-        q.lineTo(x + r, y);
-        q.lineTo(x, y + r);
-        q.lineTo(x - r, y);
+        q.moveTo(43, 57);
+        q.bezierCurveTo(50, 39, 70, 31, 91, 43);
+        q.bezierCurveTo(105, 31, 132, 34, 145, 51);
+        q.bezierCurveTo(160, 70, 153, 96, 137, 116);
+        q.bezierCurveTo(121, 137, 99, 151, 79, 169);
+        q.bezierCurveTo(68, 179, 53, 174, 50, 158);
+        q.bezierCurveTo(47, 141, 39, 126, 31, 108);
+        q.bezierCurveTo(22, 88, 25, 69, 43, 57);
         q.closePath();
+    }
+
+    function strokePath(q, commands, width, color, alpha){
+        q.save();
+        q.globalAlpha *= alpha === undefined ? 1 : alpha;
+        q.lineCap = "round";
+        q.lineJoin = "round";
+        q.beginPath();
+
+        for(const c of commands){
+            if(c[0] === "M")q.moveTo(c[1], c[2]);
+            else if(c[0] === "L")q.lineTo(c[1], c[2]);
+            else if(c[0] === "C")q.bezierCurveTo(c[1], c[2], c[3], c[4], c[5], c[6]);
+        }
+
+        q.strokeStyle = color;
+        q.lineWidth = width;
+        q.stroke();
+        q.restore();
+    }
+
+    function tube(q, commands, width, color, hi){
+        strokePath(q, commands, width + 5, "#250811", .92);
+        strokePath(q, commands, width, color, 1);
+        strokePath(q, commands, Math.max(1.2, width * .18), hi, .48);
+    }
+
+    function randomSource(seed){
+        let n = seed >>> 0;
+
+        return () => {
+            n = (n * 1664525 + 1013904223) >>> 0;
+            return n / 4294967296;
+        };
+    }
+
+    function makeHeart(id){
+        const omega = id === "omega";
+        const key = omega ? "omega" : String(id | 0);
+
+        if(cache.has(key))return cache.get(key);
+
+        const p = PALETTE[key] || PALETTE[4];
+        const q = surface(SIZE, SIZE);
+        const seed = key.split("").reduce((n, c) => n + c.charCodeAt(0), 0) || 7;
+        const rnd = randomSource(seed * 7919);
+        const body = q.createLinearGradient(28, 30, 158, 174);
+
+        body.addColorStop(0, p.dark);
+        body.addColorStop(.22, p.mid);
+        body.addColorStop(.48, p.light);
+        body.addColorStop(.72, p.mid);
+        body.addColorStop(1, p.dark);
+
+        const aorta = [["M",91,67],["C",86,48,78,30,88,18],["C",99,5,127,8,139,23],["C",148,35,139,49,126,53]];
+        const pulmonary = [["M",72,69],["C",60,52,54,35,65,23],["C",75,12,94,13,105,24]];
+        const vena = [["M",43,67],["C",38,48,37,28,43,10]];
+        const pulmonaryVein = [["M",139,61],["C",153,48,163,34,158,17]];
+
+        tube(q, vena, 13, p.dark, p.hi);
+        tube(q, pulmonaryVein, 10, p.mid, p.hi);
+        tube(q, pulmonary, 15, p.mid, p.hi);
+        tube(q, aorta, 17, p.light, p.hi);
+
+        bodyPath(q);
+        q.fillStyle = body;
         q.fill();
+        q.save();
+        bodyPath(q);
+        q.clip();
+
+        const light = q.createRadialGradient(61, 53, 3, 75, 75, 112);
+
+        light.addColorStop(0, p.hi);
+        light.addColorStop(.18, p.light);
+        light.addColorStop(.58, "rgba(0,0,0,0)");
+        light.addColorStop(1, "rgba(0,0,0,.42)");
+        q.globalAlpha = .62;
+        q.fillStyle = light;
+        q.fillRect(18, 25, 150, 160);
+        q.globalAlpha = 1;
+
+        for(let i = 0; i < 54; i++){
+            const y = 42 + i * 2.25, bend = (rnd() - .5) * 24;
+
+            q.beginPath();
+            q.moveTo(20, y);
+            q.bezierCurveTo(54, y - 18 + bend, 105, y + 18 - bend, 166, y - 8);
+            q.strokeStyle = i % 3 ? p.dark : p.hi;
+            q.globalAlpha = i % 3 ? .13 : .09;
+            q.lineWidth = .65 + rnd() * 1.25;
+            q.stroke();
+        }
+
+        for(let i = 0; i < 620; i++){
+            const x = 25 + rnd() * 135, y = 35 + rnd() * 140, r = .35 + rnd() * 1.25;
+
+            q.globalAlpha = .025 + rnd() * .055;
+            q.fillStyle = rnd() > .48 ? p.hi : p.dark;
+            q.beginPath();
+            q.ellipse(x, y, r * 1.8, r, rnd() * TAU, 0, TAU);
+            q.fill();
+        }
+        q.globalAlpha = 1;
+
+        if(omega){
+            const sheen = q.createLinearGradient(35, 35, 150, 155);
+
+            sheen.addColorStop(0, "rgba(105,210,255,.22)");
+            sheen.addColorStop(.35, "rgba(255,130,210,.10)");
+            sheen.addColorStop(.67, "rgba(255,220,120,.16)");
+            sheen.addColorStop(1, "rgba(130,255,190,.08)");
+            q.fillStyle = sheen;
+            q.fillRect(20, 25, 150, 160);
+        }
+        q.restore();
+
+        const descending = [["M",105,48],["C",101,72,91,91,86,116],["C",82,135,76,151,70,163]];
+        const rightCoronary = [["M",137,61],["C",132,82,121,101,111,124],["C",105,139,96,148,88,154]];
+        const branchA = [["M",98,76],["C",82,76,65,86,49,105]];
+        const branchB = [["M",91,99],["C",72,105,57,119,48,137]];
+        const branchC = [["M",119,91],["C",137,91,145,103,148,119]];
+        const branchD = [["M",84,124],["C",67,128,58,143,57,157]];
+        const branchE = [["M",128,105],["C",139,119,134,137,123,148]];
+
+        for(const [path, width] of [[descending,5],[rightCoronary,4],[branchA,2.8],[branchB,2.5],[branchC,2.4],[branchD,2.1],[branchE,2.1]])tube(q, path, width + 1, p.vessel, p.hi);
+
+        for(let i = 0; i < 15; i++){
+            const x = 48 + rnd() * 88, y = 60 + i * 6.5 + rnd() * 45;
+            const path = [["M",x,y],["C",x - 8 + rnd() * 16,y + 5,x - 12 + rnd() * 24,y + 13,x - 16 + rnd() * 32,y + 22]];
+
+            strokePath(q, path, 1.1 + rnd(), p.vessel, .48);
+            strokePath(q, path, .45, p.hi, .28);
+        }
+
+        q.save();
+        bodyPath(q);
+        q.clip();
+        const shine = q.createRadialGradient(58, 48, 0, 58, 48, 34);
+
+        shine.addColorStop(0, "rgba(255,255,240,.58)");
+        shine.addColorStop(.28, "rgba(255,230,210,.18)");
+        shine.addColorStop(1, "rgba(255,255,255,0)");
+        q.fillStyle = shine;
+        q.fillRect(25, 25, 75, 70);
+        q.restore();
+
+        bodyPath(q);
+        q.strokeStyle = "#250811";
+        q.lineWidth = 3.2;
+        q.stroke();
+        bodyPath(q);
+        q.strokeStyle = p.hi;
+        q.globalAlpha = .22;
+        q.lineWidth = 1;
+        q.stroke();
+        q.globalAlpha = 1;
+
+        cache.set(key, q.canvas);
+        return q.canvas;
     }
 
-    function mixColor(a, b, k){
-        const av = parseInt(a.slice(1), 16), bv = parseInt(b.slice(1), 16);
-        const ar = av >> 16, ag = av >> 8 & 255, ab = av & 255;
-        const br = bv >> 16, bg = bv >> 8 & 255, bb = bv & 255;
-        const channel = (x, y) => Math.round(x + (y - x) * k).toString(16).padStart(2, "0");
-
-        return "#" + channel(ar, br) + channel(ag, bg) + channel(ab, bb);
-    }
-
-    function rainbowAt(u){
-        const band = Math.max(0, Math.min(RAINBOW.length - 1, u * (RAINBOW.length - 1)));
-        const i = Math.min(RAINBOW.length - 2, Math.floor(band));
-
-        return mixColor(RAINBOW[i], RAINBOW[i + 1], band - i);
-    }
-
-    /* Мягкое свечение живёт здесь же, чтобы сердце не зависело от
-       конкретной сцены. Оно не меняет силуэт самого спрайта. */
     function glow(q, x, y, r, col, alpha){
         if(!(r > 0) || alpha <= 0)return;
 
         q.save();
         q.globalCompositeOperation = "lighter";
         q.globalAlpha *= Math.max(0, Math.min(1, alpha));
-
         const g = q.createRadialGradient(x, y, 0, x, y, r);
 
         g.addColorStop(0, col);
@@ -100,131 +230,31 @@
         q.restore();
     }
 
-    function makeHeart(id){
-        const omega = id === "omega";
-        const key = omega ? "omega" : String(id | 0);
-
-        if(cache.has(key))return cache.get(key);
-
-        const z = 4, w = MASK[0].length * z, h = MASK.length * z;
-        const q = surface(w + z * 2, h + z * 2);
-        const colors = omega ? RAINBOW : PALETTE[key] || PALETTE[4];
-        const ox = z, oy = z;
-
-        /* Тёмный контур делается dilatation маски, поэтому контур повторяет
-           два верхних выступа и острый низ, а не прямоугольник спрайта. */
-        q.fillStyle = omega ? "#10051c" : "#100812";
-
-        for(let y = -1; y <= MASK.length; y++)for(let x = -1; x <= MASK[0].length; x++){
-            if(on(x, y))continue;
-
-            let edge = false;
-
-            for(const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]])if(on(x + dx, y + dy))edge = true;
-
-            if(edge)q.fillRect(ox + x * z, oy + y * z, z, z);
-        }
-
-        for(let y = 0; y < MASK.length; y++)for(let x = 0; x < MASK[0].length; x++){
-            if(!on(x, y))continue;
-
-            const u = x / (MASK[0].length - 1), v = y / (MASK.length - 1);
-            let col;
-
-            if(omega){
-                col = rainbowAt(u);
-                /* Небольшой блик только на верхней дуге: радуга остаётся
-                   непрерывной, а не превращается в вертикальные полосы. */
-                if(y < 3 && x > 3 && x < 12)col = mixColor(col, "#fff4ff", .28);
-                if(v > .82 && x > 4 && x < 11)col = mixColor(col, "#ffcf70", .18);
-            }else{
-                const n = colors.length;
-                const k = Math.min(n - 1, Math.floor((.12 + u * .58 + (1 - v) * .2) * n));
-
-                col = colors[k];
-                if(x < 3 || x > 12)col = colors[0];
-                if(y < 3 && x > 3 && x < 12)col = colors[Math.min(2, n - 1)];
-            }
-
-            q.fillStyle = col;
-            q.fillRect(ox + x * z, oy + y * z, z, z);
-        }
-
-        /* Маленькие собственные знаки сердец: самоцвет, гриб, топка,
-           ледяная снежинка и украденное солнце. */
-        if(!omega){
-            const cx = ox + 8 * z, cy = oy + 5 * z;
-
-            if(key === "0"){
-                diamond(q, cx, cy, 2.2 * z, "#fff0a0");
-                diamond(q, cx, cy, 1.1 * z, "#ff4d5c");
-            }else if(key === "1"){
-                q.fillStyle = "#e8ffb0";
-                q.fillRect(cx - 2 * z, cy - z, 4 * z, z);
-                q.fillRect(cx - z, cy - 2 * z, 2 * z, z);
-                q.fillStyle = "#315a18";
-                q.fillRect(cx - z, cy, 2 * z, 2 * z);
-                for(const [dx, dy] of [[-3, 2], [3, 1], [2, 3]]){
-                    q.fillStyle = "#e8ffb0";
-                    q.fillRect(cx + dx * z, cy + dy * z, z, z);
-                }
-            }else if(key === "2"){
-                q.fillStyle = "#2a0808";
-                for(const dx of [-2, 0, 2])q.fillRect(cx + dx * z, cy - z, z, 3 * z);
-                q.fillStyle = "#fff0a0";
-                q.fillRect(cx - z, cy - 2 * z, z, 2 * z);
-            }else if(key === "3"){
-                q.strokeStyle = "#ffffff";
-                q.lineWidth = z;
-                q.beginPath();
-                q.moveTo(cx - 2 * z, cy); q.lineTo(cx + 2 * z, cy);
-                q.moveTo(cx, cy - 2 * z); q.lineTo(cx, cy + 2 * z);
-                q.moveTo(cx - 1.5 * z, cy - 1.5 * z); q.lineTo(cx + 1.5 * z, cy + 1.5 * z);
-                q.moveTo(cx + 1.5 * z, cy - 1.5 * z); q.lineTo(cx - 1.5 * z, cy + 1.5 * z);
-                q.stroke();
-            }else if(key === "4"){
-                q.fillStyle = "#fffbd0";
-                q.fillRect(cx - z, cy - z, 2 * z, 2 * z);
-                q.fillStyle = "#ff9a3c";
-                for(let i = 0; i < 8; i++){
-                    const a = i / 8 * TAU;
-
-                    q.fillRect(cx + Math.cos(a) * 3 * z, cy + Math.sin(a) * 3 * z, z, z);
-                }
-            }
-        }
-
-        cache.set(key, q.canvas);
-
-        return q.canvas;
-    }
-
     function draw(q, id, x, y, scale, alpha, time, withGlow, stretchY){
         const sprite = makeHeart(id), beat = Math.pow(Math.max(0, Math.sin((time || 0) * 4.6)), 8);
-        const z = Math.max(.01, scale || 1) * (1 + beat * .055);
+        const z = Math.max(.01, scale || 1) * (1 + beat * .035);
         const a = alpha === undefined ? 1 : Math.max(0, Math.min(1, alpha));
 
         if(a <= .005)return;
 
         if(withGlow){
-            const omega = id === "omega";
-            const col = omega ? "#ff6ab0" : id === 1 ? "#8dff46" : id === 3 ? "#8df0ff" : id === 2 ? "#ff7a22" : "#ffb84a";
+            const p = PALETTE[id === "omega" ? "omega" : String(id | 0)] || PALETTE[4];
 
-            glow(q, x, y, 34 * z + beat * 12, col, (.34 + beat * .25) * a);
-            glow(q, x, y, 17 * z, omega ? "#fff0ff" : "#fff0b0", (.42 + beat * .25) * a);
+            glow(q, x, y, 34 * z + beat * 8, p.glow, (.22 + beat * .16) * a);
+            glow(q, x, y, 17 * z, p.hi, (.25 + beat * .18) * a);
         }
 
         q.save();
-        q.imageSmoothingEnabled = false;
+        q.imageSmoothingEnabled = true;
         q.globalAlpha *= a;
-        q.translate(Math.round(x * 2) / 2, Math.round(y * 2) / 2);
-        q.scale(z, z * (stretchY || 1));
+        q.translate(x, y);
+        q.scale(z * .5, z * .5 * (stretchY || 1));
         q.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
         q.restore();
     }
 
     root.ArtsBackBossSouls = {
-        version:"0.28",
+        version:"0.29",
         heart:makeHeart,
         draw,
         drawHeart:draw,
