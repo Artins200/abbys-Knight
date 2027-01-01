@@ -10,6 +10,7 @@
     "use strict";
 
     const cache = new Map();
+    const glowCache = new Map();
     const TAU = Math.PI * 2;
     const SIZE = 192;
 
@@ -217,16 +218,34 @@
     function glow(q, x, y, r, col, alpha){
         if(!(r > 0) || alpha <= 0)return;
 
+        /* Cache the sprite instead of filling a radial gradient on the
+           destination canvas. Some Canvas implementations leave a dark
+           rectangular residue when a later transparent sprite is drawn
+           after that gradient. */
+        let sprite = glowCache.get(col);
+
+        if(!sprite){
+            sprite = document.createElement("canvas");
+            sprite.width = sprite.height = 96;
+            const s = sprite.getContext("2d");
+
+            for(let i = 24; i > 0; i--){
+                const k = i / 24;
+
+                s.globalAlpha = .012 + (1 - k) * .075;
+                s.fillStyle = col;
+                s.beginPath();
+                s.arc(48, 48, 48 * k, 0, TAU);
+                s.fill();
+            }
+            glowCache.set(col, sprite);
+        }
+
         q.save();
         q.globalCompositeOperation = "lighter";
         q.globalAlpha *= Math.max(0, Math.min(1, alpha));
-        const g = q.createRadialGradient(x, y, 0, x, y, r);
-
-        g.addColorStop(0, col);
-        g.addColorStop(.28, col);
-        g.addColorStop(1, "rgba(0,0,0,0)");
-        q.fillStyle = g;
-        q.fillRect(x - r, y - r, r * 2, r * 2);
+        q.imageSmoothingEnabled = true;
+        q.drawImage(sprite, x - r, y - r, r * 2, r * 2);
         q.restore();
     }
 
@@ -275,16 +294,19 @@
     ];
 
     function soulPalette(id){
-        if(id === "omega")return {main:"#ff6a24", light:"#fff7a0", dark:"#28102f", glow:"#b64cff"};
+        if(id === "omega")return {main:"#ffd84a", light:"#fffbd0", dark:"#2a1608", glow:"#ffd84a"};
         const p = PALETTE[id] || PALETTE[4];
         return {main:p.light, light:p.hi, dark:p.dark, glow:p.glow};
     }
 
-    /* Omega's final SOUL is the reference's soft rainbow orb. It is cached
-       separately from the anatomical hearts used by combat and endings. */
-    function makeSoul(id){
+    const SOUL_RAINBOW = ["#ffd84a", "#ff8a24", "#ff4a8a", "#b64cff", "#4aa8ff", "#4affc8", "#b6ff4a"];
+
+    /* Omega always uses the same crisp, symmetrical SOUL silhouette. Tint
+       variants are cached separately so merging can pulse through colors
+       without turning the heart into a gradient circle. */
+    function makeSoul(id, tint){
         const omega = id === "omega";
-        const key = omega ? "omega" : String(id | 0);
+        const key = (omega ? "omega" : String(id | 0)) + ":" + (tint || "base");
         if(soulCache.has(key))return soulCache.get(key);
 
         const cv = document.createElement("canvas");
@@ -299,75 +321,40 @@
             });
         };
 
-        if(omega){
-            const cx = 32, cy = 32, rx = 25, ry = 28;
-            const spectrum = q.createConicGradient ? q.createConicGradient(0, cx, cy) : q.createLinearGradient(cx - rx, 0, cx + rx, 0);
-
-            spectrum.addColorStop(0, "#ff8a00");
-            spectrum.addColorStop(.125, "#ff1808");
-            spectrum.addColorStop(.25, "#b000ff");
-            spectrum.addColorStop(.375, "#7700ff");
-            spectrum.addColorStop(.5, "#3000ff");
-            spectrum.addColorStop(.625, "#00e83c");
-            spectrum.addColorStop(.75, "#36ff18");
-            spectrum.addColorStop(.875, "#e6ff00");
-            spectrum.addColorStop(1, "#ff8a00");
-            q.save();
-            q.globalAlpha = .38;
-            q.filter = "blur(4px)";
-            q.fillStyle = spectrum;
-            q.beginPath();
-            q.ellipse(cx, cy, rx + 2, ry + 2, 0, 0, TAU);
-            q.fill();
-            q.restore();
-
-            q.save();
-            q.filter = "blur(1.4px)";
-            q.fillStyle = spectrum;
-            q.beginPath();
-            q.ellipse(cx, cy, rx, ry, 0, 0, TAU);
-            q.fill();
-            q.restore();
-            q.beginPath();
-            q.ellipse(cx, cy, rx, ry, 0, 0, TAU);
-
-            const light = q.createRadialGradient(cx + 7, cy - 9, 1, cx, cy, 31);
-
-            light.addColorStop(0, "rgba(255,255,220,.72)");
-            light.addColorStop(.28, "rgba(255,255,255,.12)");
-            light.addColorStop(.72, "rgba(0,0,0,.04)");
-            light.addColorStop(1, "rgba(0,0,0,.32)");
-            q.fillStyle = light;
-            q.fill();
-        }else{
-            /* A one-pixel dark contour keeps the shape readable on black,
-               white, and rainbow-flashing backgrounds. */
-            for(const [x, y] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]])mask(p.dark, x * cell, y * cell);
-            mask(p.main, 0, 0);
-            q.fillStyle = p.light;
-            for(const [x, y] of [[4,2],[5,2],[10,2],[11,2],[4,3],[5,3],[10,3],[11,3],[7,5],[8,5]])q.fillRect(8 + x * cell, 9 + y * cell, cell, cell);
-        }
+        /* A one-pixel dark contour keeps the shape readable on black and
+           during prismatic flashes. The mask itself is exactly symmetric. */
+        for(const [x, y] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]])mask(p.dark, x * cell, y * cell);
+        mask(tint || p.main, 0, 0);
+        q.fillStyle = tint ? "#fffbd0" : p.light;
+        for(const [x, y] of [[4,2],[5,2],[10,2],[11,2],[4,3],[5,3],[10,3],[11,3],[7,5],[8,5]])q.fillRect(8 + x * cell, 9 + y * cell, cell, cell);
 
         soulCache.set(key, cv);
         return cv;
     }
 
-    function soul(q, x, y, size, id = "omega", alpha = 1, halo = true, time = 0){
+    function soul(q, x, y, size, id = "omega", alpha = 1, halo = true, time = 0, rainbow = false, pulse = 0){
         const a = Math.max(0, Math.min(1, alpha)), p = soulPalette(id), omega = id === "omega";
         if(a <= .005 || !(size > 0))return;
+
+        const colorIndex = Math.floor((time || 0) * 8) % SOUL_RAINBOW.length;
+        const tint = omega && rainbow ? SOUL_RAINBOW[colorIndex] : null;
+        const aura = tint || p.glow;
+        const charge = Math.max(0, Math.min(1, pulse || 0));
+
         if(halo){
             if(omega){
-                glow(q, x - size * .16, y, size * .72, "#7828ff", .38 * a);
-                glow(q, x, y - size * .12, size * .66, "#36ff78", .34 * a);
-                glow(q, x + size * .17, y + size * .06, size * .72, "#ff8a24", .40 * a);
+                glow(q, x, y, size * .78, aura, (.46 + charge * .16) * a);
+                glow(q, x, y, size * .42, p.light, (.50 + charge * .22) * a);
+                if(rainbow)glow(q, x, y, size * .62, SOUL_RAINBOW[(colorIndex + 3) % SOUL_RAINBOW.length], .24 * a);
+                if(charge > 0)glow(q, x, y, size * .88, "#fffbd0", .22 * charge * a);
             }else{
-                glow(q, x, y, size * .72, p.glow, .34 * a);
-                glow(q, x, y, size * .34, p.light, .42 * a);
+                glow(q, x, y, size * .72, p.glow, .40 * a);
+                glow(q, x, y, size * .34, p.light, .48 * a);
             }
         }
-        const img = makeSoul(id), pulse = omega ? 1 + Math.sin((time || 0) * 4) * .045 : 1, z = size / 64 * pulse;
+        const img = makeSoul(id, tint), beat = omega ? 1 + Math.sin((time || 0) * 5) * .07 + charge * (.05 + Math.sin((time || 0) * 12) * .05) : 1, z = size / 64 * beat;
         q.save();
-        q.imageSmoothingEnabled = !omega;
+        q.imageSmoothingEnabled = false;
         q.globalAlpha *= a;
         q.translate(Math.round(x), Math.round(y));
         q.scale(z, z);
@@ -396,11 +383,14 @@
             for(let i = 0; i < 36; i++)actor.update(1 / 60, {x:0, y:0, face:1, phase:2, skipIntro:true});
             const tone = actor.draw(rig), p = soulPalette(id);
             tone.tint = p.glow;
-            tone.tintK = .68;
+            /* Keep the boss's internal shapes readable: the aura supplies
+               the brightness, rather than flattening every pixel to one
+               colour. */
+            tone.tintK = .58;
             tone.rim = "#ffffff";
-            tone.rimK = .28;
+            tone.rimK = .62;
             tone.back = p.glow;
-            tone.backK = .16;
+            tone.backK = .20;
             tone.outline = "#050407";
             rig.finish(tone);
             q.putImageData(img, 0, 0);
@@ -445,15 +435,16 @@
         id = Math.max(0, Math.min(4, id | 0));
         const a = Math.max(0, Math.min(1, alpha)), img = makeSpirit(id), p = soulPalette(id);
         if(a <= .005 || !(size > 0))return;
-        glow(q, x, y, size * .62, p.glow, a * .22);
+        glow(q, x, y, size * .74, p.glow, a * .42);
+        glow(q, x, y, size * .42, p.light, a * .26);
         if(!img){
-            soul(q, x, y, size * .65, id, a * .55, false);
+            soul(q, x, y, size * .80, id, a * .82, false);
             return;
         }
         const z = size / img.height;
         q.save();
         q.imageSmoothingEnabled = false;
-        q.globalAlpha *= a;
+        q.globalAlpha *= Math.min(1, a * 1.12);
         q.translate(Math.round(x), Math.round(y));
         q.drawImage(img, -img.width * z / 2, -img.height * z / 2, img.width * z, img.height * z);
         q.restore();
