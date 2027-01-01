@@ -91,17 +91,21 @@
         B.c = c;
         B.omega = c;
         B.soulReveal = 0;
-        B.souls = [0, 1, 2, 3, 4].map(i => {
-            const a = i / 5 * TAU;
+        /* Spirits are earned bosses, never a fixed set of decorative icons. */
+        const defeated = typeof bosses07 !== "undefined" && Array.isArray(bosses07)
+            ? bosses07.filter((id, i, all) => Number.isInteger(id) && id >= 0 && id < 5 && all.indexOf(id) === i)
+            : [];
+        B.souls = defeated.map((id, i) => {
+            const a = (i / Math.max(1, defeated.length)) * TAU - Math.PI / 2;
 
-            return {id:i, angle:a, alpha:0, x:c.core[0] + Math.cos(a) * 96, y:c.core[1] + Math.sin(a) * 56 - 8};
+            return {id, angle:a, alpha:0, x:c.core[0] + Math.cos(a) * 96, y:c.core[1] + Math.sin(a) * 56 - 8};
         });
 
         return c;
     }
 
     function updateSouls(dt){
-        if(!B.souls || !B.souls.length)return;
+        if(!B.souls || !B.souls.length || B.finale)return;
 
         const c = B.c, core = c.core || [c.x, c.y + 156 * bossScale()];
         const rx = Math.min(110, W() * .2), ry = Math.min(62, H() * .21);
@@ -123,9 +127,96 @@
     }
 
     function drawSouls(q){
-        if(!Souls || !B.souls || B.phase !== 3)return;
+        if(!Souls || !B.souls || B.phase !== 3 || B.finale)return;
 
-        for(const s of B.souls)if(s.alpha > .01)Souls.draw(q, s.id, s.x, s.y, .32, s.alpha, B.t + s.angle, true, 1.08);
+        for(const s of B.souls)if(s.alpha > .01)Souls.drawSpirit(q, s.id, s.x, s.y, 44, s.alpha * .72);
+    }
+
+    const finaleEase = k => {
+        k = clamp(k, 0, 1);
+        return k * k * (3 - 2 * k);
+    };
+
+    /* The generator owns the stage boundaries; this function owns the
+       per-frame motion. Without it the five stages would only change labels. */
+    function updateFinale(dt){
+        const f = B.finale;
+        if(!f)return;
+
+        f.t += dt;
+        const c = B.c, p = B.p, core = f.core, step = f.step, u = bossScale();
+
+        c.x = W() / 2;
+        c.y = c.homeY + (c.kneel || 0) * 18 * u;
+        c.tilt = 0;
+        c.look = [0, 0];
+        c.fire = 0;
+        c.cage += (.62 - c.cage) * (1 - Math.exp(-dt * 4));
+
+        const jawTarget = step === 1 ? 1 : step === 2 ? .35 : step >= 4 ? .18 : 0;
+
+        c.jaw += (jawTarget - c.jaw) * (1 - Math.exp(-dt * 8));
+        for(const h of c.hands){
+            const [x, y] = c.home(h.side);
+
+            h.x = x; h.y = y; h.rot = -h.side * .25;
+        }
+
+        if(step === 1){
+            p.vy += 260 * dt;
+            p.x = clamp(p.x + p.vx * dt, 20, W() - 20);
+            p.y = clamp(p.y + p.vy * dt, 50, H() - 20);
+        }else if(step >= 2){
+            const k = 1 - Math.exp(-dt * 3);
+
+            p.x += (W() / 2 - p.x) * k;
+            p.y += (H() - 60 - p.y) * k;
+            p.vx = p.vy = 0;
+        }
+
+        if(f.spirits.length){
+            const appear = step === 2 ? finaleEase(f.t / .65) : step >= 3 ? 1 : 0;
+            const converge = step >= 3 ? finaleEase(f.t / 1.35) : 0;
+            const fade = step >= 3 ? 1 - finaleEase((f.t - .75) / .75) : 1;
+
+            f.spirits.forEach((s, i) => {
+                const bob = Math.sin(B.t * 3 + i) * 4;
+
+                s.x = s.sx + (core[0] - s.sx) * converge;
+                s.y = s.sy + (core[1] - s.sy) * converge + bob * (1 - converge);
+                s.alpha = appear * fade;
+            });
+        }
+
+        if(step === 3){
+            const k = finaleEase(f.t / 1.35);
+
+            c.heart = 1 - k;
+            B.soulReveal = k;
+        }else if(step >= 4){
+            c.kneel = 0;
+            c.heart = 1;
+            c.damage = 0;
+            c.eyes = 1;
+            c.jaw = .18;
+            B.shake = 0;
+        }
+    }
+
+    function drawFinale(q){
+        const f = B.finale;
+        if(!f || !Souls)return;
+
+        if(f.step === 2 || f.step === 3){
+            for(const s of f.spirits)if(s.alpha > .01)Souls.drawSpirit(q, s.id, s.x, s.y, 58, s.alpha * .82);
+        }
+
+        if(f.step === 3 && Souls.soul){
+            const k = finaleEase(f.t / 1.35), peakU = Math.max(.28, Math.min(W() / 678, H() / 452));
+            const size = 112 * mix(bossScale(), peakU, k);
+
+            Souls.soul(q, f.core[0], f.core[1], size, "omega", k, true, B.t);
+        }
     }
 
     /* ---------- снаряды: готовые картинки, чтобы читались на любом фоне ---------- */
@@ -1066,33 +1157,91 @@
 
         B.calm = true;
         B.over = "last";
+        B.lock = true;
         clear(true);
         B.stop = .12;
+        B.hp = B.shown = 0;
         c0.rainbow = false;
         c0.heartMix = 0;
-        c0.shatter();
-        snd("boom");
-        snd("shatter", {vol:.9});
-        snd("death", {vol:.8});
-
-        for(let i = 0; i < 20; i++)shootDebris(c0.x + (Math.random() - .5) * 90, c0.y + (Math.random() - .5) * 70);
-
-        for(const h of c0.hands){
-            take(h, "claw");
-            h.want = -h.side * 2.5;
-        }
-
-        B.cageTo = 1;
+        c0.heart = 1;
+        c0.dead = 0;
+        c0.kneel = 0;
+        c0.jawTo = 0;
+        B.cageTo = .62;
         B.track = 0;
         p.body.eyes("");
 
-        for(let i = 0; i < 4; i++){
-            ring(c0.x, c0.y + 40 * bossScale(), 120 + i * 32, i % 2 ? "#ffb0c8" : "#ffd060", .6);
-            shakeBy(1.4);
-            yield wait(.18);
-        }
+        /* Use the IDs captured when Omega entered. This keeps the spirits
+           tied to the actual run even if progress changes during the scene. */
+        const defeated = (Array.isArray(B.souls) ? B.souls.map(s => s.id) : typeof bosses07 !== "undefined" && Array.isArray(bosses07) ? bosses07 : [])
+            .filter((id, i, all) => Number.isInteger(id) && id >= 0 && id < 5 && all.indexOf(id) === i);
+        const core = [c0.x, c0.y + 156 * bossScale()];
+        const spirits = defeated.map((id, i) => {
+            const a = (i / Math.max(1, defeated.length)) * TAU - Math.PI / 2;
+            return {id, sx:core[0] + Math.cos(a) * 175, sy:core[1] + Math.sin(a) * 105, x:core[0] + Math.cos(a) * 175, y:core[1] + Math.sin(a) * 105};
+        });
+        B.finale = {step:0, t:0, spirits, core};
 
+        /* 1 — the finishing strike, then the third-phase boss kneels. */
+        p.x = W() / 2;
+        p.y = H() - 60;
+        p.swing = .2;
+        p.swingA = -Math.PI / 2;
+        p.count++;
+        p.body.slash();
+        c0.kneel = .65;
+        snd("slash", {vol:.9, rate:.8});
+        snd("boom", {vol:.7});
+        yield wait(1.15);
+
+        /* 2 — loss of control, scream, shockwave and a real stun state. */
+        B.finale.step = 1;
+        B.finale.t = 0;
+        c0.kneel = 1;
+        c0.jawTo = 1;
+        c0.flash = 1;
+        p.stun = 1.6;
+        p.body.hurt = .65;
+        p.body.eyes("shock", "");
+        p.vx = (p.x < core[0] ? -1 : 1) * 115;
+        p.vy = -75;
+        snd("roar4", {vol:1.1, rate:.85});
+        snd("boom", {vol:.9});
+        shakeBy(2.2);
+        yield wait(1.55);
+
+        /* 3 — only bosses actually recorded in bosses07 return as spirits. */
+        B.finale.step = 2;
+        B.finale.t = 0;
+        c0.jawTo = .35;
+        c0.kneel = .65;
+        p.stun = 0;
+        p.body.hurt = 0;
+        p.body.eyes("", "");
+        snd("choice", {vol:.55, rate:.7});
+        yield wait(1.5);
+
+        /* 4 — the spirits converge and merge into the central SOUL. */
+        B.finale.step = 3;
+        B.finale.t = 0;
+        c0.jawTo = 0;
+        c0.kneel = .2;
+        B.soulReveal = 1;
+        snd("rage", {vol:.65, rate:.75});
+        yield wait(1.7);
+
+        /* 5 — absolute peak: a clean symmetric skeleton and radiant SOUL. */
+        B.finale.step = 4;
+        B.finale.t = 0;
+        B.white = .12;
+        c0.kneel = 0;
+        snd("roar4", {vol:.8, rate:1.25});
+        snd("boom", {vol:.8});
+        yield wait(1.8);
+        /* Hold the clean reference frame before the white transition. The
+           legacy Duel sequence supplies the later destruction of the body. */
         yield T.tween(.45, k => { B.white = k; });
+        B.finale = null;
 
         /* A brief visible normal-form beat before the legacy Duel scene. */
         const normal = new Col.Colossus(W(), H());
@@ -1109,6 +1258,8 @@
         B.c = normal;
         B.omega = null;
         B.souls = [];
+        B.finale = null;
+        B.lock = false;
         B.phase = 2;
         B.hp = B.shown = 0;
         B.cageTo = .3;
@@ -1397,6 +1548,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             h.rot += ((h.want || 0) - h.rot) * (1 - Math.exp(-dt * 10));
         });
 
+        updateFinale(dt);
         c0.update(dt);
         updateSouls(dt);
 
@@ -1967,8 +2119,37 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         q.globalAlpha = 1;
     }
 
+    function drawPeakBackdrop(q, w, h){
+        const g = q.createLinearGradient(0, 0, 0, h);
+
+        g.addColorStop(0, "#000000");
+        g.addColorStop(.46, "#000000");
+        g.addColorStop(.72, "#303030");
+        g.addColorStop(.9, "#b8b8b8");
+        g.addColorStop(1, "#f4f4f4");
+        q.fillStyle = g;
+        q.fillRect(0, 0, w, h);
+    }
+
     function draw(q){
         const w = W(), h = H(), c0 = B.c, t = B.t;
+
+        /* Absolute peak is deliberately a separate clean frame: no HUD,
+           clouds, particles, knight, or combat targeting marks. */
+        if(B.finale && B.finale.step === 4){
+            drawPeakBackdrop(q, w, h);
+            q.save();
+            q.imageSmoothingEnabled = false;
+            if(Omega && Omega.absolutePeak)Omega.absolutePeak(q, c0, glow);
+            else c0.draw(q, glow);
+            q.restore();
+            if(B.white > 0){
+                q.globalAlpha = Math.min(1, B.white);
+                px(q, 0, 0, w, h, "#fffaf0");
+                q.globalAlpha = 1;
+            }
+            return;
+        }
 
         q.save();
 
@@ -1984,6 +2165,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         }
 
         c0.draw(q, glow);
+        drawFinale(q);
         drawSouls(q);
 
         /* оглушённая рука — бей сюда */

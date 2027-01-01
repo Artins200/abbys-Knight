@@ -17,6 +17,71 @@ const R = root.ArtsBackPixelRig;
 const Souls = root.ArtsBackBossSouls;
 const {PixelRig, material, clamp, mix, ik, hash, noise, TAU} = R;
 
+/* The finale uses the same crisp sprite rig at the reference's proportions.
+   This is a temporary renderer pose, not a second boss state: combat and
+   Duel continue to use Colossus.draw with their original hitboxes. */
+function absolutePeak(q, B, glow){
+    const names = ["x","y","omegaScale","tilt","jaw","damage","flash","fire","cage","dead","alpha","eyes","peakClean","hiddenParts","look","core"];
+    const saved = {};
+
+    for(const key of names)saved[key] = B[key];
+
+    const hands = B.allHands().map(h => ({h, x:h.x, y:h.y, rot:h.rot, pose:h.pose, flash:h.flash}));
+    const u = Math.max(.28, Math.min(B.w / 678, B.h / 452));
+    let core = null;
+
+    B.peakClean = true;
+    B.omegaScale = u;
+    B.x = B.w / 2;
+    B.y = (B.h - 452 * u) / 2 + 129 * u;
+    B.tilt = 0;
+    B.look = [0, 0];
+    B.jaw = .18;
+    B.damage = 0;
+    B.flash = 0;
+    B.fire = 0;
+    B.cage = .62;
+    B.dead = 0;
+    B.alpha = 1;
+    B.eyes = 1;
+    B.hiddenParts = Object.create(null);
+
+    for(const h of B.hands){
+        h.x = B.x + h.side * 137 * u;
+        h.y = B.y + 126 * u;
+        h.rot = -h.side * .25;
+        h.pose = "open";
+        h.flash = 0;
+    }
+    for(const h of B.raised){
+        h.x = B.x + h.side * 302 * u;
+        h.y = B.y + 80 * u;
+        h.rot = Math.PI;
+        h.pose = "open";
+        h.flash = 0;
+    }
+    for(const h of B.outer){
+        h.x = B.x + h.side * 187 * u;
+        h.y = B.y + 211 * u;
+        h.rot = -h.side * .55;
+        h.pose = "open";
+        h.flash = 0;
+    }
+
+    try{
+        B.draw(q, glow);
+        core = [B.x, B.y + 156 * u];
+    }finally{
+        for(const key of names)B[key] = saved[key];
+        for(const s of hands){
+            s.h.x = s.x; s.h.y = s.y; s.h.rot = s.rot; s.h.pose = s.pose; s.h.flash = s.flash;
+        }
+    }
+
+    return core;
+}
+root.ArtsBackAbsolutePeak = absolutePeak;
+
 /* Omega из референса — монохромный скелет, а не фиолетовый
    колосс. Единственный тёплый accent — золотой глаз и радужное сердце. */
 const BONE = material(["#17131a", "#3d3740", "#777078", "#b8b2ba", "#e8e4ea", "#ffffff", "#ffffff"], {amb:.78, dif:.32});
@@ -492,7 +557,7 @@ class Colossus{
         }));
         this.outerManual = false;
         this.debris = {};
-        this.core = [this.x + 8 * this.omegaScale, this.y + 156 * this.omegaScale];
+        this.core = [this.x, this.y + 156 * this.omegaScale];
     }
 
     home(side){
@@ -578,7 +643,7 @@ class Colossus{
     update(dt){
         this.t += dt;
         this.flash = Math.max(0, this.flash - dt * 5);
-        this.core = [this.x + 8 * this.omegaScale, this.y + 156 * this.omegaScale];
+        this.core = [this.x, this.y + 156 * this.omegaScale];
 
         for(const h of this.hands)h.flash = Math.max(0, h.flash - dt * 5);
 
@@ -654,7 +719,7 @@ class Colossus{
 
     draw(q, glow){
         const a = art, t = this.t, X = this.x, Y = this.y, u = this.omegaScale;
-        const d = Math.min(2, this.damage), breath = Math.sin(t * 1.3);
+        const d = this.peakClean ? 0 : Math.min(2, this.damage), breath = Math.sin(t * 1.3);
 
         q.save();
         q.imageSmoothingEnabled = false;
@@ -671,7 +736,9 @@ class Colossus{
             const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
             const base = sprite === a.upper ? 52 : 94;
 
-            this.part(q, key, sprite, p0[0], p0[1], Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), len / base, u, flash || 0);
+            const peakK = this.peakClean ? 1.15 : 1;
+
+            this.part(q, key, sprite, p0[0], p0[1], Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), len / base, u * peakK, flash || 0);
         };
         const between = (key, sprite, x1, y1, x2, y2, flash) => betweenAt(key, sprite, P(x1, y1), P(x2, y2), flash);
 
@@ -694,10 +761,9 @@ class Colossus{
             this.part(q, "outerElbow" + key, a.joint, r.outerElbow[0], r.outerElbow[1], 0, s * .72 * u, .72 * u, h.flash * .5);
         }
 
-        /* ---------- нижний отдел: позвоночник, таз и длинные кости ---------- */
+        /* ---------- нижний отдел: the pelvis and lower ribs stay in the peak ---------- */
 
         put("pelvis", a.pelvis, 0, 220, 0, 1, 1, 0);
-
         for(const s of [-1, 1]){
             between("pelvisUpper" + s, a.upper, s * 30, 220, s * 62, 260, 0);
             put("knee" + s, a.joint, s * 62, 260, 0, .25, .25, 0);
@@ -713,7 +779,7 @@ class Colossus{
         }
 
         for(const s of [-1, 1]){
-            const key = s > 0 ? "R" : "L", sway = Math.sin(t * 1.25 + s) * .025;
+            const key = s > 0 ? "R" : "L", sway = this.peakClean ? 0 : Math.sin(t * 1.25 + s) * .025;
 
             put("scapula" + key, a.scapula, s * 117, 61, s * (-.12 + sway), s, 1, this.flash * .7);
         }
@@ -728,14 +794,16 @@ class Colossus{
 
         /* ---------- плотная грудная клетка ---------- */
 
-        const hx = X + 8 * u, hy = Y + 156 * u;
+        const hx = X, hy = Y + 156 * u;
 
         this.core = [hx, hy];
 
         for(const s of [-1, 1])for(let i = 4; i >= 0; i--){
             const r = this.ribTransform(s, i);
 
-            this.part(q, "rib" + i + s, a.rib[i], r.x, r.y, r.rot, r.sx, r.sy, this.flash * .4);
+            const peakK = this.peakClean ? 1.25 : 1;
+
+            this.part(q, "rib" + i + s, a.rib[i], r.x, r.y, r.rot, r.sx * peakK, r.sy * peakK, this.flash * .4);
         }
 
         /* Позвоночник поверх корней рёбер разбивает горизонтальные
@@ -747,30 +815,37 @@ class Colossus{
         }
 
         if(this.heart > 0){
-            const b = 1 + this.beat * .16;
+            if(this.peakClean){
+                const beat = 1 + this.beat * .1;
+                const size = 112 * u * beat * this.heart;
 
-            if(Souls){
-                const mixHeart = this.heartMix === undefined ? (this.rainbow === false ? 0 : 1) : clamp(this.heartMix, 0, 1);
-                const scale = 1.03 * u * b * this.heart;
-
-                /* Before the final transformation the stolen sun is still
-                   visible. During the transformation the two hearts crossfade
-                   instead of popping from orange to rainbow. */
-                if(mixHeart < 1)Souls.draw(q, 4, hx, hy, scale, this.heart * (1 - mixHeart), t, true, 1.3);
-                if(mixHeart > 0)Souls.draw(q, "omega", hx, hy, scale, this.heart * mixHeart, t, true, 1.3);
+                if(Souls && Souls.soul)Souls.soul(q, hx, hy, size, "omega", this.heart, true, t);
+                else if(Souls)Souls.draw(q, "omega", hx, hy, 1.03 * u * beat * this.heart, this.heart, t, true, 1.3);
             }else{
-                if(glow){
-                    glow(q, hx, hy, (34 + this.beat * 30 + this.cage * 20) * u * this.heart, "#b84aff", .42 + this.beat * .28);
-                    glow(q, hx, hy, (18 + this.beat * 12) * u * this.heart, "#ffd84a", .58 + this.beat * .25);
+                const b = 1 + this.beat * .16;
+
+                if(Souls){
+                    const mixHeart = this.heartMix === undefined ? (this.rainbow === false ? 0 : 1) : clamp(this.heartMix, 0, 1);
+                    const scale = 1.03 * u * b * this.heart;
+
+                    /* Before the final transformation the stolen sun is still
+                       visible. During the transformation the two hearts crossfade
+                       instead of popping from orange to rainbow. */
+                    if(mixHeart < 1)Souls.draw(q, 4, hx, hy, scale, this.heart * (1 - mixHeart), t, true, 1.3);
+                    if(mixHeart > 0)Souls.draw(q, "omega", hx, hy, scale, this.heart * mixHeart, t, true, 1.3);
+                }else{
+                    if(glow){
+                        glow(q, hx, hy, (34 + this.beat * 30 + this.cage * 20) * u * this.heart, "#b84aff", .42 + this.beat * .28);
+                        glow(q, hx, hy, (18 + this.beat * 12) * u * this.heart, "#ffd84a", .58 + this.beat * .25);
+                    }
+
+                    q.save();
+                    q.translate(Math.round(hx), Math.round(hy));
+                    q.scale(b * this.heart * u, b * this.heart * u * 1.15);
+                    q.drawImage(a.heart.img, -a.heart.ox, -a.heart.oy);
+                    q.restore();
                 }
-
-                q.save();
-                q.translate(Math.round(hx), Math.round(hy));
-                q.scale(b * this.heart * u, b * this.heart * u * 1.15);
-                q.drawImage(a.heart.img, -a.heart.ox, -a.heart.oy);
-                q.restore();
             }
-
         }
 
         /* ---------- череп ---------- */
@@ -791,10 +866,10 @@ class Colossus{
 
                 if(bottom <= top)continue;
 
-                q.fillStyle = "#0a0616";
+                q.fillStyle = this.peakClean ? "#000000" : "#0a0616";
                 q.fillRect(Math.round(i - this.tilt * 14), Math.round(top), 1, Math.round(bottom - top));
 
-                const f = noise(i * .13, t * 5) * (bottom - top) * (.35 + this.fire * .65);
+                const f = this.peakClean ? 0 : noise(i * .13, t * 5) * (bottom - top) * (.35 + this.fire * .65);
 
                 q.fillStyle = this.fire > .3 ? "#ff9a3c" : "#6a2aa8";
                 q.fillRect(Math.round(i - this.tilt * 14), Math.round(bottom - f), 1, Math.round(f));
@@ -803,10 +878,10 @@ class Colossus{
             }
             q.restore();
 
-            if(glow){ const p = P(0, 40 + J * .5); glow(q, p[0], p[1], (30 + J + this.fire * 26) * u, this.fire > .3 ? "#ff8a3c" : "#a04aff", .4 + this.fire * .5); }
+            if(glow && !this.peakClean){ const p = P(0, 40 + J * .5); glow(q, p[0], p[1], (30 + J + this.fire * 26) * u, this.fire > .3 ? "#ff8a3c" : "#a04aff", .4 + this.fire * .5); }
         }
 
-        this.part(q, "skull", a.skull[d], X, Y, this.tilt, u * 1.16, u * 1.08, this.flash);
+        this.part(q, "skull", a.skull[d], X, Y, this.tilt, u * 1.16 * (this.peakClean ? -1 : 1), u * 1.08, this.flash);
 
         if(this.dead <= 0){
             this.gaze(q, glow, d);
@@ -910,6 +985,6 @@ class Colossus{
 void mix;
 void clamp;
 
-root.ArtsBackOmegaColossus = {Colossus, build, HANDS};
+root.ArtsBackOmegaColossus = {Colossus, build, HANDS, absolutePeak};
 
 })(typeof window !== "undefined" ? window : globalThis);
