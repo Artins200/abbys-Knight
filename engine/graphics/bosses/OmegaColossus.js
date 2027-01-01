@@ -55,7 +55,7 @@ function absolutePeak(q, B, glow){
     }
     for(const h of B.raised){
         h.x = B.x + h.side * 302 * u;
-        h.y = B.y + 80 * u;
+        h.y = B.y + 20 * u;
         h.rot = Math.PI;
         h.pose = "open";
         h.flash = 0;
@@ -515,8 +515,8 @@ class Colossus{
         this.h = height;
         this.t = 0;
         this.x = width / 2;
-        /* Compact Omega: the reference is 678×452, but the final combat
-           phase must leave room for the knight, souls, and readable hits. */
+        /* Endings use the original compact pose. SkyBattle opts into the
+           oversized combat pose with configureCombat(). */
         this.omegaScale = Math.max(.28, Math.min(.52, height / 520, width / 960));
         this.homeY = (height - 452 * this.omegaScale) / 2 + 129 * this.omegaScale;
         this.y = this.homeY;
@@ -534,6 +534,8 @@ class Colossus{
         this.dead = 0;
         this.scale = 1;
         this.omega = true;
+        this.combat = false;
+        this.pixelHeart = false;
         this.rainbow = true;
         this.alpha = 1;
         this.hiddenParts = Object.create(null);
@@ -560,10 +562,37 @@ class Colossus{
         this.core = [this.x, this.y + 156 * this.omegaScale];
     }
 
-    home(side){
+    configureCombat(){
+        this.combat = true;
+        this.omegaScale = Math.max(.55, Math.min(this.h / 340, this.w / 500));
+        this.homeY = 70 * this.omegaScale;
+        this.x = this.w / 2;
+        this.y = this.homeY;
+
         const u = this.omegaScale;
 
-        return [this.x + side * 137 * u, this.y + 126 * u + Math.sin(this.t * 1.15 + side) * 3 * u];
+        for(const h of this.hands){
+            h.x = this.x + h.side * 137 * u;
+            h.y = this.y + 126 * u;
+            h.rot = -h.side * .25;
+        }
+        for(const h of this.raised){
+            h.x = this.x + h.side * 302 * u;
+            h.y = this.y + 20 * u;
+        }
+        for(const h of this.outer){
+            h.x = this.x + h.side * 187 * u;
+            h.y = this.y + 211 * u;
+        }
+        this.core = [this.x, this.y + 156 * u];
+        return this;
+    }
+
+    home(side){
+        const u = this.omegaScale;
+        const bob = this.combat ? Math.sin(this.t * 1.15) * 3 * u : Math.sin(this.t * 1.15 + side) * 3 * u;
+
+        return [this.x + side * 137 * u, this.y + 126 * u + bob];
     }
 
     allHands(){
@@ -651,7 +680,9 @@ class Colossus{
             h.flash = Math.max(0, h.flash - dt * 5);
             if(!this.raisedManual){
                 h.x = this.x + h.side * 302 * this.omegaScale;
-                h.y = this.y + 20 * this.omegaScale + Math.sin(this.t * 1.1 + h.side) * 3 * this.omegaScale;
+                const wave = this.combat ? Math.sin(this.t * 1.1) : Math.sin(this.t * 1.1 + h.side);
+
+                h.y = this.y + 20 * this.omegaScale + wave * 3 * this.omegaScale;
             }
         }
 
@@ -659,7 +690,9 @@ class Colossus{
             h.flash = Math.max(0, h.flash - dt * 5);
             if(!this.outerManual){
                 h.x = this.x + h.side * 187 * this.omegaScale;
-                h.y = this.y + 211 * this.omegaScale + Math.sin(this.t * 1.1 + h.side + 1) * 2 * this.omegaScale;
+                const wave = this.combat ? Math.sin(this.t * 1.1) : Math.sin(this.t * 1.1 + h.side + 1);
+
+                h.y = this.y + 211 * this.omegaScale + wave * 2 * this.omegaScale;
             }
         }
 
@@ -779,7 +812,7 @@ class Colossus{
         }
 
         for(const s of [-1, 1]){
-            const key = s > 0 ? "R" : "L", sway = this.peakClean ? 0 : Math.sin(t * 1.25 + s) * .025;
+            const key = s > 0 ? "R" : "L", sway = this.combat || this.peakClean ? 0 : Math.sin(t * 1.25 + s) * .025;
 
             put("scapula" + key, a.scapula, s * 117, 61, s * (-.12 + sway), s, 1, this.flash * .7);
         }
@@ -815,7 +848,7 @@ class Colossus{
         }
 
         if(this.heart > 0){
-            if(this.peakClean){
+            if(this.peakClean || this.pixelHeart){
                 const beat = 1 + this.beat * .1;
                 const size = 112 * u * beat * this.heart;
 

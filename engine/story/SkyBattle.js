@@ -38,13 +38,29 @@
     /* Three ordinary phases, followed by a real, playable Omega phase.
        Older builds without the module keep their original three phases. */
     const HAS_OMEGA = !!(Omega && Omega.Colossus);
-    const LIMIT = HAS_OMEGA ? [1, .66, .33, .12, 0] : [1, .66, .33, 0];
+    const LIMIT = HAS_OMEGA ? [1, .75, .5, .25, 0] : [1, .66, .33, 0];
     const fx = (...a) => { try{ sound(...a); }catch(error){} };
     const snd = (name, o) => { try{ window.ArtsBackSound.play(name, o); }catch(error){} };
 
     let B = null;
 
-    const bossScale = () => B && B.c && B.c.omega ? B.c.omegaScale || .52 : 1;
+    const bossScale = () => B && B.c && B.c.omega ? B.c.omegaScale || .55 : 1;
+
+    function earnedBossIds(){
+        const valid = list => list.filter((id, i, all) => Number.isInteger(id) && id >= 0 && id < 5 && all.indexOf(id) === i);
+        const captured = Array.isArray(B && B.souls) ? valid(B.souls.map(s => s && s.id)) : [];
+        const recorded = captured.length ? captured : typeof bosses07 !== "undefined" && Array.isArray(bosses07) ? valid(bosses07) : [];
+
+        return recorded;
+    }
+
+    function setOmegaHeart(c, active){
+        c.pixelHeart = active;
+        c.rainbow = active;
+        c.heartMix = active ? 1 : 0;
+        c.heart = 1;
+        c.peakClean = false;
+    }
 
     function prepareHands(c){
         for(const h of c.hands){
@@ -60,21 +76,20 @@
        The two inner hands remain the combat hands; the other four pairs
        stay visible as Omega's decorative arms. */
     function enterOmega(){
-        if(!HAS_OMEGA || B.phase !== 3 || B.c.omega)return B.c;
+        if(!HAS_OMEGA || (B.phase !== 2 && B.phase !== 3) || B.c.omega)return B.c;
 
-        const old = B.c, c = new Omega.Colossus(W(), H());
+        const c = new Omega.Colossus(W(), H());
 
-        c.x = clamp(old.x || W() / 2, W() * .3, W() * .7);
+        c.configureCombat();
+        c.x = W() / 2;
         c.y = c.homeY;
-        c.damage = 2;
+        c.damage = 0;
         c.eyes = 1;
-        c.heart = 1;
-        c.rainbow = false;
-        c.heartMix = 0;
-        c.cage = old.cage || 0;
-        c.jaw = old.jaw || 0;
-        c.fire = old.fire || 0;
-        c.spread = old.spread || 1;
+        setOmegaHeart(c, B.phase === 3);
+        c.cage = .62;
+        c.jaw = 0;
+        c.fire = 0;
+        c.spread = 1;
         c.alpha = 1;
         c.dead = 0;
         c.update(0);
@@ -91,45 +106,11 @@
         B.c = c;
         B.omega = c;
         B.soulReveal = 0;
-        /* Spirits are earned bosses, never a fixed set of decorative icons. */
-        const defeated = typeof bosses07 !== "undefined" && Array.isArray(bosses07)
-            ? bosses07.filter((id, i, all) => Number.isInteger(id) && id >= 0 && id < 5 && all.indexOf(id) === i)
-            : [];
-        B.souls = defeated.map((id, i) => {
-            const a = (i / Math.max(1, defeated.length)) * TAU - Math.PI / 2;
-
-            return {id, angle:a, alpha:0, x:c.core[0] + Math.cos(a) * 96, y:c.core[1] + Math.sin(a) * 56 - 8};
-        });
+        /* IDs are retained only as data. They are rendered by the merge
+           cinematic, never orbited over the combat arena. */
+        B.souls = earnedBossIds().map(id => ({id, alpha:0}));
 
         return c;
-    }
-
-    function updateSouls(dt){
-        if(!B.souls || !B.souls.length || B.finale)return;
-
-        const c = B.c, core = c.core || [c.x, c.y + 156 * bossScale()];
-        const rx = Math.min(110, W() * .2), ry = Math.min(62, H() * .21);
-
-        B.soulReveal = Math.min(1, (B.soulReveal || 0) + dt * 1.5);
-
-        B.souls.forEach((s, i) => {
-            const a = s.angle + B.t * .42;
-            const tx = core[0] + Math.cos(a) * rx;
-            const ty = core[1] + Math.sin(a) * ry - 8;
-            const f = 1 - Math.exp(-dt * 5);
-
-            s.x += (tx - s.x) * f;
-            s.y += (ty - s.y) * f;
-
-            if(B.over === "last")s.alpha = Math.max(0, s.alpha - dt * 1.7);
-            else s.alpha = soft(B.soulReveal) * (.86 + Math.sin(B.t * 3 + i) * .14);
-        });
-    }
-
-    function drawSouls(q){
-        if(!Souls || !B.souls || B.phase !== 3 || B.finale)return;
-
-        for(const s of B.souls)if(s.alpha > .01)Souls.drawSpirit(q, s.id, s.x, s.y, 44, s.alpha * .72);
     }
 
     const finaleEase = k => {
@@ -175,7 +156,7 @@
         }
 
         if(f.spirits.length){
-            const appear = step === 2 ? finaleEase(f.t / .65) : step >= 3 ? 1 : 0;
+            const appear = step === 2 ? finaleEase(f.t / .65) : step === 3 ? 1 : 0;
             const converge = step >= 3 ? finaleEase(f.t / 1.35) : 0;
             const fade = step >= 3 ? 1 - finaleEase((f.t - .75) / .75) : 1;
 
@@ -298,22 +279,24 @@
         B.shake = Math.max(B.shake, v);
     }
 
-    const pace = () => HAS_OMEGA ? [.84, .7, .58, .48][B.phase] : [.84, .7, .58][B.phase];
+    const pace = () => HAS_OMEGA ? [.84, .7, .58, .36][B.phase] : [.84, .7, .58][B.phase];
     const angleTo = (x, y) => Math.atan2(B.p.y - 13 - y, B.p.x - x);
 
     /* прижаться к черепу и рубить без остановки нельзя: он копит вой и
        отбрасывает; рывок сквозь волну спасает */
     const COIL = 104;
+    const coilRadius = () => COIL * Math.max(1, bossScale() * .65);
+    const coilCenter = () => [B.c.x, B.c.y + 34 * bossScale()];
 
     function crowd(dt){
-        const p = B.p, c0 = B.c, x = c0.x, y = c0.y + 34, d = Math.hypot((p.x - x) / 1.1, p.y - 13 - y);
+        const p = B.p, c0 = B.c, [x, y] = coilCenter(), coil = coilRadius(), d = Math.hypot((p.x - x) / 1.1, p.y - 13 - y);
 
         if(B.over || B.calm || B.lock || B.big){
             B.near = 0;
             return;
         }
 
-        B.near = Math.max(0, (B.near || 0) + (d < COIL ? dt : -dt * .8));
+        B.near = Math.max(0, (B.near || 0) + (d < coil ? dt : -dt * .8));
 
         if(B.near < [1.5, 1.15, .85, .72][B.phase] || B.coil > 0){
             B.coil = Math.max(0, (B.coil || 0) - dt);
@@ -324,17 +307,17 @@
         B.coil = [1.7, 1.3, 1, .82][B.phase];
         snd("charge", {vol:.5, rate:1.5});
         B.marks.push({type:"coil", t:0, max:[.52, .46, .4, .34][B.phase], fire(){
-            const X = c0.x, Y = c0.y + 34, k = Math.hypot((p.x - X) / 1.1, p.y - 13 - Y), a = Math.atan2(p.y - 13 - Y, p.x - X);
+            const [X, Y] = coilCenter(), coil = coilRadius(), k = Math.hypot((p.x - X) / 1.1, p.y - 13 - Y), a = Math.atan2(p.y - 13 - Y, p.x - X);
 
             c0.flash = .3;
-            ring(X, Y, COIL * 1.15, "#ffd0ff", .38);
-            ring(X, Y, COIL * .8, "#ffffff", .3);
+            ring(X, Y, coil * 1.15, "#ffd0ff", .38);
+            ring(X, Y, coil * .8, "#ffffff", .3);
             spark(X, Y, 40, "#e0a8ff", 2.4);
             shakeBy(1.4);
             snd("roar4", {vol:.55, rate:1.35, gap:.4});
             snd("boom", {vol:.6});
 
-            if(k < COIL + 8 && p.dash <= 0){
+            if(k < coil + 8 && p.dash <= 0){
                 hurtKnight("", true);
                 p.vx = Math.cos(a) * 520;
                 p.vy = Math.sin(a) * 520;
@@ -424,6 +407,8 @@
 
     /* что задевает круг (x,y,r)? выбираем самую уязвимую часть */
     function strike(x, y, r, k){
+        const u = B.c.omega ? bossScale() : 1;
+
         for(const part of PARTS){
             const c0 = part.get();
 
@@ -432,17 +417,17 @@
             let near;
 
             if(part.id === "skull"){
-                const dx = (x - c0[0]) / (52 + r), dy = (y - c0[1]) / (58 + r);
+                const dx = (x - c0[0]) / (52 * u + r), dy = (y - c0[1]) / (58 * u + r);
 
                 near = dx * dx + dy * dy < 1;
-            }else near = Math.hypot(x - c0[0], y - c0[1]) < part.r + r;
+            }else near = Math.hypot(x - c0[0], y - c0[1]) < part.r * u + r;
 
             if(!near)continue;
 
             const h = part.id === "hand0" ? B.c.hands[0] : part.id === "hand1" ? B.c.hands[1] : null;
             const weak = part.weak || h && h.weak > 0;
             const a = Math.atan2(y - c0[1], x - c0[0]);
-            const reach = part.id === "skull" ? 46 : part.r * .7;
+            const reach = part.id === "skull" ? 46 * u : part.r * u * .7;
 
             wound(force(k) * part.k * (h && h.weak > 0 ? 2 : 1), c0[0] + Math.cos(a) * reach, c0[1] + Math.sin(a) * reach, h || part.id, weak);
 
@@ -654,7 +639,7 @@
 
     /* кольца звёзд из глазниц */
     function* rings(){
-        const c0 = B.c;
+        const c0 = B.c, u = bossScale();
 
         B.stare = 1;
         fx(300, .6, "sine", .04, 900);
@@ -664,7 +649,7 @@
 
         for(let v = 0; v < volleys; v++){
             snd("cast", {vol:.6, rate:1 + v * .08});
-            ring(c0.x, c0.y + 6, 66, "#e0a0ff", .35);
+            ring(c0.x, c0.y + 6 * u, 66 * u, "#e0a0ff", .35);
             c0.jaw = .5;
 
             /* в кольце всегда есть просвет */
@@ -674,7 +659,7 @@
                 const a = i / n * TAU + v * .21;
                 const d = Math.abs(Math.atan2(Math.sin(a - gap), Math.cos(a - gap)));
 
-                if(d > .27)shoot(c0.x + Math.cos(a) * 40, c0.y + 8 + Math.sin(a) * 40, a, 84 + v * 9, "star");
+                if(d > .27)shoot(c0.x + Math.cos(a) * 40 * u, c0.y + 8 * u + Math.sin(a) * 40 * u, a, 84 + v * 9, "star");
             }
 
             yield wait(.62 * pace());
@@ -788,10 +773,14 @@
     /* выдохшаяся рука открыта для удара; со второй фазы она не прощает:
        ровно через .53 с после передышки бьёт в ответ */
     function* tired(h, time){
-        h.weak = time;
-        yield wait(time);
+        const recovery = B.phase === 3 ? .65 : 1, duration = time * recovery;
+
+        h.weak = duration;
+        yield wait(duration);
         give(h);
-        if(B.phase > 0 && !B.calm && !B.over && Math.random() < .3 + B.phase * .2)yield* jab(h, .53);
+        const counter = B.phase === 3 ? .95 : .3 + B.phase * .2;
+
+        if(B.phase > 0 && !B.calm && !B.over && Math.random() < counter)yield* jab(h, B.phase === 3 ? .4 : .53);
     }
 
     /* прямой удар кулаком по линии: замах, черта, выпад сквозь цель */
@@ -922,11 +911,11 @@
 
     /* рёбра раскрыты: Солнце горит, но и уязвимо */
     function* sun(){
-        const c0 = B.c;
+        const c0 = B.c, u = bossScale();
 
         B.cageTo = 1;
         fx(420, 1, "sine", .05, 1400);
-        ring(c0.core[0], c0.core[1], 90, "#ffd060", .6);
+        ring(c0.core[0], c0.core[1], 90 * u, "#ffd060", .6);
         yield wait(.8 * pace());
 
         snd("choice", {vol:.5});
@@ -942,7 +931,7 @@
             /* тянет к себе — ближе к сердцу, ближе и к победе */
             const [x, y] = c0.core, dx = x - B.p.x, dy = y - B.p.y + 13, d = Math.hypot(dx, dy) || 1;
 
-            if(d > 34){
+            if(d > 34 * u){
                 B.p.x += dx / d * 24 * dt;
                 B.p.y += dy / d * 24 * dt;
             }
@@ -954,7 +943,7 @@
                 for(let i = 0; i < arms; i++){
                     const q = a + i / arms * TAU;
 
-                    shoot(x + Math.cos(q) * 16, y + Math.sin(q) * 16, q, 74, "sun");
+                    shoot(x + Math.cos(q) * 16 * u, y + Math.sin(q) * 16 * u, q, 74, "sun");
                 }
             }
 
@@ -991,7 +980,7 @@
             }
 
             yield* next();
-            yield wait([.36, .2, .08, .05][B.phase]);
+            yield wait([.36, .2, .08, .03][B.phase]);
         }
     }
 
@@ -1048,15 +1037,15 @@
 
         B.calm = true;
         clear(true);
-        B.phase++;
 
-        /* The fourth phase is a model swap at a real combat boundary,
-           not a cinematic inserted after the ordinary victory. */
-        if(B.phase === 3 && HAS_OMEGA){
-            enterOmega();
-            c0 = B.c;
+        /* The merge cinematic belongs to the end of phase three. The
+           phase number changes only after it has finished. */
+        if(B.phase === 2 && HAS_OMEGA){
+            yield* transformOmega();
+            return;
         }
 
+        B.phase++;
         B.cageTo = B.phase > 1 ? .62 : 0;
         B.stop = .16;
         c0.damage = Math.min(2, B.phase);
@@ -1134,9 +1123,18 @@
         B.stop = 0;
         B.falls++;
         B.phase = k.phase;
-        if(B.phase === 3 && HAS_OMEGA)enterOmega();
+        if(B.phase === 3 && HAS_OMEGA){
+            enterOmega();
+            setOmegaHeart(B.c, true);
+            B.c.kneel = 0;
+            B.c.x = W() / 2;
+            B.c.y = B.c.homeY;
+            B.souls = [];
+            B.finale = null;
+            B.transforming = false;
+        }
         B.hp = B.shown = k.hp;
-        B.c.damage = Math.min(2, B.phase);
+        B.c.damage = B.c.omega ? 0 : Math.min(2, B.phase);
         B.cageTo = B.phase > 1 ? .62 : 0;
         B.move = 0;
         B.think = run(brain());
@@ -1149,9 +1147,8 @@
         B.title = {t:0, max:2.4, a:"СОЛНЦЕ РАЗГОРАЕТСЯ", b:B.falls > 3 ? "оно держит тебя изо всех сил" : "меч бьёт сильнее"};
     }
 
-    /* Omega has its own visible combat phase. Once that phase is truly
-       finished, show the ordinary boss again and hand over to Duel's
-       legacy plunge/ruin sequence instead of replacing it with absorption. */
+    /* The fourth phase ends with only the short legacy destruction
+       handoff. The long merge scene is played before this phase starts. */
     function* finishOmega(){
         const c0 = B.c, p = B.p;
 
@@ -1161,89 +1158,29 @@
         clear(true);
         B.stop = .12;
         B.hp = B.shown = 0;
-        c0.rainbow = false;
-        c0.heartMix = 0;
-        c0.heart = 1;
-        c0.dead = 0;
-        c0.kneel = 0;
-        c0.jawTo = 0;
-        B.cageTo = .62;
-        B.track = 0;
-        p.body.eyes("");
-
-        /* Use the IDs captured when Omega entered. This keeps the spirits
-           tied to the actual run even if progress changes during the scene. */
-        const defeated = (Array.isArray(B.souls) ? B.souls.map(s => s.id) : typeof bosses07 !== "undefined" && Array.isArray(bosses07) ? bosses07 : [])
-            .filter((id, i, all) => Number.isInteger(id) && id >= 0 && id < 5 && all.indexOf(id) === i);
-        const core = [c0.x, c0.y + 156 * bossScale()];
-        const spirits = defeated.map((id, i) => {
-            const a = (i / Math.max(1, defeated.length)) * TAU - Math.PI / 2;
-            return {id, sx:core[0] + Math.cos(a) * 175, sy:core[1] + Math.sin(a) * 105, x:core[0] + Math.cos(a) * 175, y:core[1] + Math.sin(a) * 105};
-        });
-        B.finale = {step:0, t:0, spirits, core};
-
-        /* 1 — the finishing strike, then the third-phase boss kneels. */
-        p.x = W() / 2;
-        p.y = H() - 60;
-        p.swing = .2;
-        p.swingA = -Math.PI / 2;
-        p.count++;
-        p.body.slash();
-        c0.kneel = .65;
-        snd("slash", {vol:.9, rate:.8});
-        snd("boom", {vol:.7});
-        yield wait(1.15);
-
-        /* 2 — loss of control, scream, shockwave and a real stun state. */
-        B.finale.step = 1;
-        B.finale.t = 0;
-        c0.kneel = 1;
-        c0.jawTo = 1;
-        c0.flash = 1;
-        p.stun = 1.6;
-        p.body.hurt = .65;
-        p.body.eyes("shock", "");
-        p.vx = (p.x < core[0] ? -1 : 1) * 115;
-        p.vy = -75;
-        snd("roar4", {vol:1.1, rate:.85});
-        snd("boom", {vol:.9});
-        shakeBy(2.2);
-        yield wait(1.55);
-
-        /* 3 — only bosses actually recorded in bosses07 return as spirits. */
-        B.finale.step = 2;
-        B.finale.t = 0;
-        c0.jawTo = .35;
-        c0.kneel = .65;
-        p.stun = 0;
-        p.body.hurt = 0;
-        p.body.eyes("", "");
-        snd("choice", {vol:.55, rate:.7});
-        yield wait(1.5);
-
-        /* 4 — the spirits converge and merge into the central SOUL. */
-        B.finale.step = 3;
-        B.finale.t = 0;
-        c0.jawTo = 0;
-        c0.kneel = .2;
-        B.soulReveal = 1;
-        snd("rage", {vol:.65, rate:.75});
-        yield wait(1.7);
-
-        /* 5 — absolute peak: a clean symmetric skeleton and radiant SOUL. */
-        B.finale.step = 4;
-        B.finale.t = 0;
-        B.white = .12;
-        c0.kneel = 0;
-        snd("roar4", {vol:.8, rate:1.25});
-        snd("boom", {vol:.8});
-        yield wait(1.8);
-        /* Hold the clean reference frame before the white transition. The
-           legacy Duel sequence supplies the later destruction of the body. */
-        yield T.tween(.45, k => { B.white = k; });
+        B.souls = [];
         B.finale = null;
+        c0.shatter();
+        snd("boom", {vol:.8});
+        snd("shatter", {vol:.9});
 
-        /* A brief visible normal-form beat before the legacy Duel scene. */
+        for(let i = 0; i < 20; i++)shootDebris(c0.x + (Math.random() - .5) * 90, c0.y + (Math.random() - .5) * 70);
+        for(const h of c0.hands){
+            take(h, "claw");
+            h.want = -h.side * 2.5;
+        }
+
+        B.cageTo = 1;
+        B.track = 60;
+        p.body.eyes("");
+        for(let i = 0; i < 3; i++){
+            ring(c0.x, c0.y + 40 * bossScale(), 120 + i * 32, i % 2 ? "#ffb0c8" : "#ffd060", .5);
+            shakeBy(1.2);
+            yield wait(.14);
+        }
+        yield T.tween(.3, k => { B.white = k; });
+
+        /* Duel's legacy route expects the ordinary Colossus model. */
         const normal = new Col.Colossus(W(), H());
 
         normal.x = W() / 2;
@@ -1268,8 +1205,128 @@
         B.fireTo = 0;
         B.stare = 0;
         B.white = .25;
-        yield wait(.8);
-        yield T.tween(.35, k => { B.white = .25 + k * .75; });
+        yield wait(.45);
+        yield T.tween(.3, k => { B.white = .25 + k * .75; });
+    }
+
+    /* Pre-combat transformation: earned spirits appear only here, converge
+       into the core, and are gone before the fourth-phase fight begins. */
+    function* transformOmega(){
+        const p = B.p, c0 = enterOmega();
+
+        B.calm = true;
+        B.over = "";
+        B.lock = true;
+        B.transforming = true;
+        B.title = null;
+        clear(true);
+        B.stop = .12;
+        B.hp = B.shown = LIMIT[3];
+        setOmegaHeart(c0, false);
+        c0.damage = 0;
+        c0.dead = 0;
+        c0.kneel = 0;
+        c0.jaw = 0;
+        c0.fire = 0;
+        B.cageTo = .62;
+        B.track = 0;
+        p.body.eyes("");
+
+        const defeated = earnedBossIds();
+        const core = [c0.x, c0.y + 156 * bossScale()];
+        const rx = Math.min(175, W() * .28), ry = Math.min(105, H() * .22);
+        const spirits = defeated.map((id, i) => {
+            const a = (i / Math.max(1, defeated.length)) * TAU - Math.PI / 2;
+            const x = clamp(core[0] + Math.cos(a) * rx, 28, W() - 28);
+            const y = clamp(core[1] + Math.sin(a) * ry, 28, H() - 28);
+
+            return {id, sx:x, sy:y, x, y};
+        });
+        B.finale = {step:0, t:0, spirits, core};
+
+        /* The boss gathers itself; this is not a finishing strike. */
+        p.x = W() / 2;
+        p.y = H() - 60;
+        p.vx = p.vy = 0;
+        c0.kneel = .35;
+        snd("roar4", {vol:.75, rate:1.1});
+        yield wait(.9);
+
+        B.finale.step = 1;
+        B.finale.t = 0;
+        c0.kneel = .8;
+        c0.jawTo = 1;
+        c0.flash = 1;
+        shakeBy(1.8);
+        snd("boom", {vol:.75});
+        yield wait(1.1);
+
+        /* Only the bosses recorded in this run return as spirits. */
+        B.finale.step = 2;
+        B.finale.t = 0;
+        c0.kneel = .45;
+        c0.jawTo = .25;
+        snd("choice", {vol:.55, rate:.7});
+        yield wait(1.25);
+
+        /* Convergence and merge. updateFinale fades every spirit away. */
+        B.finale.step = 3;
+        B.finale.t = 0;
+        c0.kneel = .15;
+        c0.jawTo = 0;
+        B.soulReveal = 1;
+        snd("rage", {vol:.65, rate:.75});
+        yield wait(1.7);
+
+        /* A clean reference frame bridges into the actual combat model. */
+        B.finale.step = 4;
+        B.finale.t = 0;
+        B.white = .08;
+        c0.kneel = 0;
+        c0.jaw = .18;
+        snd("roar4", {vol:.8, rate:1.25});
+        yield wait(1.1);
+        yield T.tween(.35, k => { B.white = k; });
+        B.finale = null;
+        B.souls = [];
+        B.soulReveal = 0;
+
+        /* Phase four starts only now, with the new rainbow pixel core. */
+        B.phase = 3;
+        setOmegaHeart(c0, true);
+        c0.damage = 0;
+        c0.dead = 0;
+        c0.kneel = 0;
+        c0.jaw = 0;
+        c0.fire = 0;
+        c0.cage = .62;
+        c0.x = W() / 2;
+        c0.y = c0.homeY;
+        c0.tilt = 0;
+        c0.look = [0, 0];
+        c0.update(0);
+        prepareHands(c0);
+        for(const h of c0.hands){
+            const [x, y] = c0.home(h.side);
+
+            h.x = x;
+            h.y = y;
+            h.rot = -h.side * .25;
+        }
+
+        B.c = c0;
+        B.omega = c0;
+        B.hp = B.shown = LIMIT[3];
+        B.checkpoint = {phase:3, hp:LIMIT[3]};
+        B.cageTo = .62;
+        B.track = 16;
+        B.jawTo = 0;
+        B.fireTo = 0;
+        B.stare = 0;
+        B.move = 0;
+        B.white = .2;
+        B.title = {t:0, max:3.2, a:"ЧЕТВЁРТАЯ ФАЗА: ОМЕГА", b:"бей в сердце"};
+        /* update() clears transforming/lock/calm when this generator ends. */
     }
 
     /* сил у него не осталось, но упасть он отказывается: дальше — сцена Duel */
@@ -1433,10 +1490,12 @@
 
             const [hx, hy] = handAt(i);
 
-            if(Math.hypot(hx - x, hy - y) < 31)hurtKnight("Рука Колосса", true);
+            if(Math.hypot(hx - x, hy - y) < 31 * (B.c.omega ? bossScale() : 1))hurtKnight("Рука Колосса", true);
         });
 
-        if(B.beam && B.beam.w > .6 && Math.abs(x - B.c.x) < 24 && y > B.c.y + 44)hurtKnight("Дыхание бездны", true);
+        const beamU = B.c.omega ? bossScale() : 1;
+
+        if(B.beam && B.beam.w > .6 && Math.abs(x - B.c.x) < 24 * beamU && y > B.c.y + 44 * beamU)hurtKnight("Дыхание бездны", true);
 
         for(const v of B.rays){
             if(!(v.on > .5))continue;
@@ -1497,6 +1556,14 @@
         if(B.second && B.second(dt))B.second = null;
 
         if(B.think && B.think(dt)){
+            if(B.transforming){
+                B.transforming = false;
+                B.lock = false;
+                B.calm = false;
+                B.big = false;
+                B.think = run(brain());
+                return;
+            }
             if(B.over === "last" || B.lock){
                 B.done = true;
                 return;
@@ -1533,6 +1600,15 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         c0.spread += (1 - c0.spread) * dt * 2;
         if(c0.dead <= 0)c0.eyes += ((B.over === "last" ? .35 : B.stare ? 1.6 : 1) - c0.eyes) * dt * 6;
 
+        /* Keep Omega upright and centered; attacks move its hands, not a
+           crooked body. The cinematic temporarily owns the pose instead. */
+        if(c0.omega && !B.finale){
+            c0.x = W() / 2;
+            c0.y = c0.homeY;
+            c0.look = [0, 0];
+            c0.tilt = 0;
+        }
+
         c0.hands.forEach((h, i) => {
             h.weak = Math.max(0, (h.weak || 0) - dt);
 
@@ -1550,7 +1626,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         updateFinale(dt);
         c0.update(dt);
-        updateSouls(dt);
 
         /* ---------- рыцарь ---------- */
 
@@ -1847,30 +1922,30 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
                 q.restore();
             }else if(m.type === "coil"){
                 /* кольцо воя: граница видна сразу, наполнение — это время до удара */
-                const x = B.c.x, y = B.c.y + 34, n = 72;
+                const [x, y] = coilCenter(), coil = coilRadius(), n = 72;
 
                 q.globalAlpha = .1 + k * .16;
                 q.fillStyle = "#ff4a9a";
                 q.beginPath();
-                q.ellipse(x, y, COIL * 1.1 * k, COIL * k, 0, 0, TAU);
+                q.ellipse(x, y, coil * 1.1 * k, coil * k, 0, 0, TAU);
                 q.fill();
 
                 for(let i = 0; i < n; i++){
                     const a = i / n * TAU + m.t * 1.6;
 
                     q.globalAlpha = i % 3 ? on ? .95 : .5 : .15;
-                    px(q, x + Math.cos(a) * COIL * 1.1, y + Math.sin(a) * COIL, 2, 2, "#ffb0d8");
+                    px(q, x + Math.cos(a) * coil * 1.1, y + Math.sin(a) * coil, 2, 2, "#ffb0d8");
                 }
             }else if(m.type === "beam"){
-                const x = B.c.x, y = B.c.y + 52;
+                const u = bossScale(), x = B.c.x, y = B.c.y + 52 * u, half = 19 * u;
 
                 q.globalAlpha = .12 + k * .22;
-                px(q, x - 19, y, 38, h - y, "#ff7a3a");
+                px(q, x - half, y, half * 2, h - y, "#ff7a3a");
                 q.globalAlpha = on ? .9 : .4;
 
                 for(let v = y + (m.t * 90) % 12; v < h; v += 12){
-                    px(q, x - 19, v, 1, 7, "#ffc08a");
-                    px(q, x + 18, v, 1, 7, "#ffc08a");
+                    px(q, x - half, v, 1, 7, "#ffc08a");
+                    px(q, x + half - 1, v, 1, 7, "#ffc08a");
                 }
 
                 q.globalAlpha = 1;
@@ -1889,20 +1964,20 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     function drawBeam(q, w, h){
         if(!B.beam)return;
 
-        const x = B.c.x - B.c.tilt * 20, y = B.c.y + 50, k = B.beam.w, t = B.t;
+        const scale = bossScale(), x = B.c.x - B.c.tilt * 20 * scale, y = B.c.y + (B.c.omega ? 51 : 50) * scale, k = B.beam.w, t = B.t;
 
         for(const [ww, col] of [[27, "#7a1c1c"], [23, "#e0481c"], [18, "#ff9a3c"], [12, "#ffe08a"], [6, "#ffffff"]]){
             for(let v = y; v < h; v += 3){
                 const n = Math.sin(v * .11 - t * 34) * 2.2 + Math.sin(v * .29 - t * 21) * 1.4;
                 const open = Math.min(1, (v - y) / 26 + .45);
-                const u = (ww * open + n) * k;
+                const u = (ww * scale * open + n * scale) * k;
 
                 if(u > .4)px(q, x - u, v, u * 2, 3, col);
             }
         }
 
-        glow(q, x, y + 60, 90, "#ff8a3c", .5 * k, .8, 1.6);
-        glow(q, x, h - 6, 70, "#ffd060", .7 * k);
+        glow(q, x, y + 60 * scale, 90 * scale, "#ff8a3c", .5 * k, .8, 1.6);
+        glow(q, x, h - 6, 70 * scale, "#ffd060", .7 * k);
     }
 
     const BEAMS = [
@@ -2166,7 +2241,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         c0.draw(q, glow);
         drawFinale(q);
-        drawSouls(q);
 
         /* оглушённая рука — бей сюда */
         c0.hands.forEach((s, i) => {
