@@ -253,11 +253,220 @@
         q.restore();
     }
 
+    /* The final transformation uses a crisp, symmetric SOUL rather than
+       the realistic organ used by combat and the endings.  Keep both
+       renderers: Duel and Endings still depend on heart()/draw(). */
+    const soulCache = new Map();
+    const spiritCache = new Map();
+    const SOUL_MASK = [
+        "....###..###....",
+        "..#####..#####..",
+        ".##############.",
+        "################",
+        "################",
+        ".##############.",
+        "..############..",
+        "...##########...",
+        "....########....",
+        ".....######.....",
+        "......####......",
+        ".......##.......",
+        ".......##......."
+    ];
+
+    function soulPalette(id){
+        if(id === "omega")return {main:"#ff6a24", light:"#fff7a0", dark:"#28102f", glow:"#b64cff"};
+        const p = PALETTE[id] || PALETTE[4];
+        return {main:p.light, light:p.hi, dark:p.dark, glow:p.glow};
+    }
+
+    /* Omega's final SOUL is the reference's soft rainbow orb. It is cached
+       separately from the anatomical hearts used by combat and endings. */
+    function makeSoul(id){
+        const omega = id === "omega";
+        const key = omega ? "omega" : String(id | 0);
+        if(soulCache.has(key))return soulCache.get(key);
+
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = 64;
+        const q = cv.getContext("2d"), p = soulPalette(id), cell = 3;
+        q.imageSmoothingEnabled = false;
+
+        const mask = (color, ox, oy) => {
+            q.fillStyle = color;
+            SOUL_MASK.forEach((row, y) => {
+                for(let x = 0; x < row.length; x++)if(row[x] === "#")q.fillRect(8 + x * cell + ox, 9 + y * cell + oy, cell, cell);
+            });
+        };
+
+        if(omega){
+            const cx = 32, cy = 32, rx = 25, ry = 28;
+            const spectrum = q.createConicGradient ? q.createConicGradient(0, cx, cy) : q.createLinearGradient(cx - rx, 0, cx + rx, 0);
+
+            spectrum.addColorStop(0, "#ff8a00");
+            spectrum.addColorStop(.125, "#ff1808");
+            spectrum.addColorStop(.25, "#b000ff");
+            spectrum.addColorStop(.375, "#7700ff");
+            spectrum.addColorStop(.5, "#3000ff");
+            spectrum.addColorStop(.625, "#00e83c");
+            spectrum.addColorStop(.75, "#36ff18");
+            spectrum.addColorStop(.875, "#e6ff00");
+            spectrum.addColorStop(1, "#ff8a00");
+            q.save();
+            q.globalAlpha = .38;
+            q.filter = "blur(4px)";
+            q.fillStyle = spectrum;
+            q.beginPath();
+            q.ellipse(cx, cy, rx + 2, ry + 2, 0, 0, TAU);
+            q.fill();
+            q.restore();
+
+            q.save();
+            q.filter = "blur(1.4px)";
+            q.fillStyle = spectrum;
+            q.beginPath();
+            q.ellipse(cx, cy, rx, ry, 0, 0, TAU);
+            q.fill();
+            q.restore();
+            q.beginPath();
+            q.ellipse(cx, cy, rx, ry, 0, 0, TAU);
+
+            const light = q.createRadialGradient(cx + 7, cy - 9, 1, cx, cy, 31);
+
+            light.addColorStop(0, "rgba(255,255,220,.72)");
+            light.addColorStop(.28, "rgba(255,255,255,.12)");
+            light.addColorStop(.72, "rgba(0,0,0,.04)");
+            light.addColorStop(1, "rgba(0,0,0,.32)");
+            q.fillStyle = light;
+            q.fill();
+        }else{
+            /* A one-pixel dark contour keeps the shape readable on black,
+               white, and rainbow-flashing backgrounds. */
+            for(const [x, y] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]])mask(p.dark, x * cell, y * cell);
+            mask(p.main, 0, 0);
+            q.fillStyle = p.light;
+            for(const [x, y] of [[4,2],[5,2],[10,2],[11,2],[4,3],[5,3],[10,3],[11,3],[7,5],[8,5]])q.fillRect(8 + x * cell, 9 + y * cell, cell, cell);
+        }
+
+        soulCache.set(key, cv);
+        return cv;
+    }
+
+    function soul(q, x, y, size, id = "omega", alpha = 1, halo = true, time = 0){
+        const a = Math.max(0, Math.min(1, alpha)), p = soulPalette(id), omega = id === "omega";
+        if(a <= .005 || !(size > 0))return;
+        if(halo){
+            if(omega){
+                glow(q, x - size * .16, y, size * .72, "#7828ff", .38 * a);
+                glow(q, x, y - size * .12, size * .66, "#36ff78", .34 * a);
+                glow(q, x + size * .17, y + size * .06, size * .72, "#ff8a24", .40 * a);
+            }else{
+                glow(q, x, y, size * .72, p.glow, .34 * a);
+                glow(q, x, y, size * .34, p.light, .42 * a);
+            }
+        }
+        const img = makeSoul(id), pulse = omega ? 1 + Math.sin((time || 0) * 4) * .045 : 1, z = size / 64 * pulse;
+        q.save();
+        q.imageSmoothingEnabled = !omega;
+        q.globalAlpha *= a;
+        q.translate(Math.round(x), Math.round(y));
+        q.scale(z, z);
+        q.drawImage(img, -32, -32);
+        q.restore();
+    }
+
+    /* Render the actual BossActor silhouette once per defeated boss.  The
+       spirits therefore represent progression, not five decorative hearts. */
+    function makeSpirit(id){
+        id = Math.max(0, Math.min(4, id | 0));
+        if(spiritCache.has(id))return spiritCache.get(id);
+
+        const Bosses = root.ArtsBackBosses, R = root.ArtsBackPixelRig;
+        if(!Bosses || !R)return null;
+
+        try{
+            const actor = new Bosses.BossActor(id, id + 1);
+            const rig = new R.PixelRig(208, 168, 104, 134);
+            const cv = document.createElement("canvas");
+            cv.width = 208; cv.height = 168;
+            const q = cv.getContext("2d");
+            q.imageSmoothingEnabled = false;
+            const img = new ImageData(new Uint8ClampedArray(rig.out.buffer), 208, 168);
+
+            for(let i = 0; i < 36; i++)actor.update(1 / 60, {x:0, y:0, face:1, phase:2, skipIntro:true});
+            const tone = actor.draw(rig), p = soulPalette(id);
+            tone.tint = p.glow;
+            tone.tintK = .68;
+            tone.rim = "#ffffff";
+            tone.rimK = .28;
+            tone.back = p.glow;
+            tone.backK = .16;
+            tone.outline = "#050407";
+            rig.finish(tone);
+            q.putImageData(img, 0, 0);
+
+            /* A ragged lower edge makes the figure read as a spirit. */
+            q.globalCompositeOperation = "destination-out";
+            for(let x = 0; x < 208; x += 2){
+                const h = 5 + ((x * 17 + id * 31) % 17);
+                q.fillRect(x, 151 - h, 2, 17 + h);
+            }
+            q.globalCompositeOperation = "source-over";
+
+            /* BossActor draws into a fixed rig with a large transparent
+               margin. Crop once so a spirit's requested size describes its
+               visible body rather than the empty rig. */
+            const pixels = q.getImageData(0, 0, 208, 168).data;
+            let left = 208, top = 168, right = -1, bottom = -1;
+
+            for(let y = 0; y < 168; y++)for(let x = 0; x < 208; x++)if(pixels[(y * 208 + x) * 4 + 3] > 12){
+                left = Math.min(left, x); right = Math.max(right, x);
+                top = Math.min(top, y); bottom = Math.max(bottom, y);
+            }
+            if(right >= left && bottom >= top){
+                const pad = 4, sx = Math.max(0, left - pad), sy = Math.max(0, top - pad);
+                const sw = Math.min(208 - sx, right - left + 1 + pad * 2), sh = Math.min(168 - sy, bottom - top + 1 + pad * 2);
+                const cropped = document.createElement("canvas");
+
+                cropped.width = sw; cropped.height = sh;
+                cropped.getContext("2d").drawImage(cv, sx, sy, sw, sh, 0, 0, sw, sh);
+                spiritCache.set(id, cropped);
+                return cropped;
+            }
+
+            spiritCache.set(id, cv);
+            return cv;
+        }catch(error){
+            return null;
+        }
+    }
+
+    function drawSpirit(q, id, x, y, size, alpha = .5){
+        id = Math.max(0, Math.min(4, id | 0));
+        const a = Math.max(0, Math.min(1, alpha)), img = makeSpirit(id), p = soulPalette(id);
+        if(a <= .005 || !(size > 0))return;
+        glow(q, x, y, size * .62, p.glow, a * .22);
+        if(!img){
+            soul(q, x, y, size * .65, id, a * .55, false);
+            return;
+        }
+        const z = size / img.height;
+        q.save();
+        q.imageSmoothingEnabled = false;
+        q.globalAlpha *= a;
+        q.translate(Math.round(x), Math.round(y));
+        q.drawImage(img, -img.width * z / 2, -img.height * z / 2, img.width * z, img.height * z);
+        q.restore();
+    }
+
     root.ArtsBackBossSouls = {
-        version:"0.29",
+        version:"0.30",
         heart:makeHeart,
         draw,
         drawHeart:draw,
+        soul,
+        drawSpirit,
+        glow,
         mask:MASK
     };
 
