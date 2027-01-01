@@ -535,8 +535,11 @@ class Colossus{
         this.scale = 1;
         this.omega = true;
         this.combat = false;
+        this.hyper = false;
+        this.shed = 0;
         this.pixelHeart = false;
-        this.rainbow = true;
+        this.rainbow = false;
+        this.soulPulse = 0;
         this.alpha = 1;
         this.hiddenParts = Object.create(null);
         this.hands = [-1, 1].map(s => ({
@@ -564,6 +567,8 @@ class Colossus{
 
     configureCombat(){
         this.combat = true;
+        this.hyper = true;
+        this.shed = 0;
         this.omegaScale = Math.max(.55, Math.min(this.h / 340, this.w / 500));
         this.homeY = 70 * this.omegaScale;
         this.x = this.w / 2;
@@ -683,6 +688,12 @@ class Colossus{
                 const wave = this.combat ? Math.sin(this.t * 1.1) : Math.sin(this.t * 1.1 + h.side);
 
                 h.y = this.y + 20 * this.omegaScale + wave * 3 * this.omegaScale;
+                if(this.hyper && this.shed > 0){
+                    const k = clamp(this.shed, 0, 1);
+
+                    h.x += h.side * k * 48 * this.omegaScale;
+                    h.y += k * k * 190 * this.omegaScale;
+                }
             }
         }
 
@@ -693,6 +704,12 @@ class Colossus{
                 const wave = this.combat ? Math.sin(this.t * 1.1) : Math.sin(this.t * 1.1 + h.side + 1);
 
                 h.y = this.y + 211 * this.omegaScale + wave * 2 * this.omegaScale;
+                if(this.hyper && this.shed > 0){
+                    const k = clamp(this.shed, 0, 1);
+
+                    h.x += h.side * k * 62 * this.omegaScale;
+                    h.y += k * k * 230 * this.omegaScale;
+                }
             }
         }
 
@@ -753,6 +770,7 @@ class Colossus{
     draw(q, glow){
         const a = art, t = this.t, X = this.x, Y = this.y, u = this.omegaScale;
         const d = this.peakClean ? 0 : Math.min(2, this.damage), breath = Math.sin(t * 1.3);
+        const shed = this.hyper ? clamp(this.shed || 0, 0, 1) : 0, extraAlpha = 1 - shed;
 
         q.save();
         q.imageSmoothingEnabled = false;
@@ -775,10 +793,20 @@ class Colossus{
         };
         const between = (key, sprite, x1, y1, x2, y2, flash) => betweenAt(key, sprite, P(x1, y1), P(x2, y2), flash);
 
+        if(this.hyper && extraAlpha > .01 && glow){
+            q.save();
+            q.globalAlpha *= extraAlpha;
+            glow(q, X, Y + 112 * u, (170 + shed * 90) * u, "#7a28ff", .30);
+            glow(q, X, Y + 156 * u, (82 + this.beat * 24) * u, "#ffd84a", .24 + this.beat * .12);
+            q.restore();
+        }
+
         if(this.dead <= 0 && !this.omega)this.ring(q, X, Y + 8 * u, false);
 
         /* ---------- внешние поднятые руки референса ---------- */
 
+        q.save();
+        q.globalAlpha *= extraAlpha;
         for(const h of this.raised){
             const s = h.side, key = s > 0 ? "R" : "L", r = this.raisedArm(s);
 
@@ -793,15 +821,25 @@ class Colossus{
             betweenAt("outerFore" + key, a.fore, r.outerElbow, r.outer, h.flash);
             this.part(q, "outerElbow" + key, a.joint, r.outerElbow[0], r.outerElbow[1], 0, s * .72 * u, .72 * u, h.flash * .5);
         }
+        q.restore();
 
         /* ---------- нижний отдел: the pelvis and lower ribs stay in the peak ---------- */
 
+        /* These are Omega-only growths, not part of the ordinary skeleton.
+           Let them fall away during the victory shed instead of popping out
+           when the final Colossus is installed. */
+        const lowerAlpha = 1 - clamp((shed - .12) / .88, 0, 1);
+
+        q.save();
+        q.globalAlpha *= lowerAlpha;
+        q.translate(0, shed * shed * 120 * u);
         put("pelvis", a.pelvis, 0, 220, 0, 1, 1, 0);
         for(const s of [-1, 1]){
             between("pelvisUpper" + s, a.upper, s * 30, 220, s * 62, 260, 0);
             put("knee" + s, a.joint, s * 62, 260, 0, .25, .25, 0);
             between("pelvisLower" + s, a.fore, s * 62, 260, s * 55, 315, 0);
         }
+        q.restore();
 
         /* ---------- ключицы, лопатки и боевые руки ---------- */
 
@@ -811,11 +849,17 @@ class Colossus{
             between("clavicle" + key, a.upper, s * 35, 65, s * 88, 72, this.flash * .4);
         }
 
+        const growthAlpha = 1 - clamp((shed - .18) / .82, 0, 1);
+
+        q.save();
+        q.globalAlpha *= growthAlpha;
+        q.translate(0, shed * shed * 150 * u);
         for(const s of [-1, 1]){
             const key = s > 0 ? "R" : "L", sway = this.combat || this.peakClean ? 0 : Math.sin(t * 1.25 + s) * .025;
 
             put("scapula" + key, a.scapula, s * 117, 61, s * (-.12 + sway), s, 1, this.flash * .7);
         }
+        q.restore();
 
         for(const h of this.hands){
             const s = h.side, p = this.arm(s), key = s > 0 ? "1" : "-1";
@@ -850,9 +894,9 @@ class Colossus{
         if(this.heart > 0){
             if(this.peakClean || this.pixelHeart){
                 const beat = 1 + this.beat * .1;
-                const size = 112 * u * beat * this.heart;
+                const size = 124 * u * beat * this.heart;
 
-                if(Souls && Souls.soul)Souls.soul(q, hx, hy, size, "omega", this.heart, true, t);
+                if(Souls && Souls.soul)Souls.soul(q, hx, hy, size, "omega", this.heart, true, t, this.rainbow, this.soulPulse || 0);
                 else if(Souls)Souls.draw(q, "omega", hx, hy, 1.03 * u * beat * this.heart, this.heart, t, true, 1.3);
             }else{
                 const b = 1 + this.beat * .16;
@@ -883,6 +927,11 @@ class Colossus{
 
         /* ---------- череп ---------- */
 
+        const headAlpha = 1 - clamp((shed - .42) / .58, 0, 1);
+
+        q.save();
+        q.globalAlpha *= headAlpha;
+        q.translate(0, shed * shed * 170 * u);
         const J = this.jaw * 27;
 
         this.part(q, "jaw", a.jaw[d], X - this.tilt * 20 * u, Y + (51 + J) * u, this.tilt * .8, u * 1.12, u * 1.08, this.flash);
@@ -920,11 +969,15 @@ class Colossus{
             this.gaze(q, glow, d);
             if(!this.omega)this.ring(q, X, Y + 8 * u, true);
         }
+        q.restore();
 
         /* ---------- все шесть кистей поверх тела ---------- */
 
+        q.save();
+        q.globalAlpha *= extraAlpha;
         for(const h of this.raised)this.part(q, "raisedHand" + (h.side > 0 ? "R" : "L"), a.hand[h.pose || "open"], h.x, h.y, h.rot, h.side > 0 ? u * 1.45 : -u * 1.45, u * 1.45, h.flash);
         for(const h of this.outer)this.part(q, "outerHand" + (h.side > 0 ? "R" : "L"), a.hand[h.pose || "open"], h.x, h.y, h.rot, h.side > 0 ? u * 1.08 : -u * 1.08, u * 1.08, h.flash);
+        q.restore();
         for(const h of this.hands)this.part(q, "hand" + h.side, a.hand[h.pose], h.x, h.y, h.rot, h.side > 0 ? u * 1.12 : -u * 1.12, u * 1.12, h.flash);
 
         q.restore();

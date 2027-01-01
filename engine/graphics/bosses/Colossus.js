@@ -14,6 +14,7 @@
 "use strict";
 
 const R = root.ArtsBackPixelRig;
+const Souls = root.ArtsBackBossSouls;
 const {PixelRig, material, clamp, mix, ik, hash, noise, TAU} = R;
 
 const BONE = material(["#1d1234", "#43345f", "#76679a", "#a99cc4", "#d6cce6", "#f4eeff", "#ffffff"], {amb:.4, dif:.56});
@@ -341,6 +342,19 @@ function build(){
     return art;
 }
 
+/* The ordinary model has no leg rig. During the final cutscene its whole
+   silhouette bends forward around the lower ribs; keeping the same transform
+   for the core makes the merger target follow the visible heart exactly. */
+function kneelPoint(c, x, y){
+    const k = clamp(c.kneel || 0, 0, 1);
+    if(k <= 0)return [x, y];
+
+    const pivotY = c.y + 150, a = k * .16, drop = k * 26;
+    const dx = x - c.x, dy = y - pivotY, co = Math.cos(a), si = Math.sin(a);
+
+    return [c.x + dx * co - dy * si, pivotY + drop + dx * si + dy * co];
+}
+
 class Colossus{
 
     constructor(width, height){
@@ -360,6 +374,11 @@ class Colossus{
         this.look = [0, 0];
         this.beat = 0;
         this.heart = 1;
+        this.pixelHeart = false;
+        this.rainbow = false;
+        this.soulPulse = 0;
+        this.soulCrack = 0;
+        this.kneel = 0;
         this.spread = 1;
         this.dead = 0;
         this.scale = 1;
@@ -382,7 +401,7 @@ class Colossus{
     update(dt){
         this.t += dt;
         this.flash = Math.max(0, this.flash - dt * 5);
-        this.core = [this.x, this.y + 88];
+        this.core = kneelPoint(this, this.x, this.y + 88);
 
         for(const h of this.hands)h.flash = Math.max(0, h.flash - dt * 5);
 
@@ -447,6 +466,16 @@ class Colossus{
         q.save();
         q.imageSmoothingEnabled = false;
 
+        const kneel = clamp(this.kneel || 0, 0, 1);
+
+        if(kneel > 0){
+            const pivotY = Y + 150;
+
+            q.translate(X, pivotY + kneel * 26);
+            q.rotate(kneel * .16);
+            q.translate(-X, -pivotY);
+        }
+
         if(this.dead <= 0)this.ring(q, X, Y + 8, false);
 
         /* ---------- плечи ---------- */
@@ -483,7 +512,7 @@ class Colossus{
 
         const hx = X, hy = Y + 88;
 
-        this.core = [hx, hy];
+        this.core = kneelPoint(this, hx, hy);
 
         for(const s of [-1, 1])for(let i = 2; i >= 0; i--){
             const o = this.cage;
@@ -497,22 +526,38 @@ class Colossus{
         if(this.heart > 0){
             const b = 1 + this.beat * .22;
 
-            if(glow){
-                glow(q, hx, hy, (30 + this.beat * 34 + this.cage * 26) * this.heart, "#ff9a3c", .5 + this.beat * .4);
-                glow(q, hx, hy, (15 + this.beat * 14) * this.heart, "#fff0b0", .7);
+            if(this.pixelHeart && Souls && Souls.soul){
+                if(glow){
+                    glow(q, hx, hy, (28 + this.beat * 24) * this.heart, "#ffd84a", .42 + this.beat * .28);
+                    glow(q, hx, hy, 15 * this.heart, "#fffbd0", .55);
+                }
+                Souls.soul(q, hx, hy, 64 * b * this.heart, "omega", this.heart, true, this.t, this.rainbow, this.soulPulse || 0);
+
+                if(this.soulCrack > 0){
+                    q.save();
+                    q.globalAlpha *= clamp(this.soulCrack, 0, 1);
+                    q.fillStyle = "#2a1608";
+                    for(const [x, y, w, h] of [[-3,-22,2,7],[-1,-15,2,6],[-4,-9,2,7],[-2,-2,2,6],[1,4,2,7],[3,11,2,6]])q.fillRect(Math.round(hx + x), Math.round(hy + y), w, h);
+                    q.restore();
+                }
+            }else{
+                if(glow){
+                    glow(q, hx, hy, (30 + this.beat * 34 + this.cage * 26) * this.heart, "#ff9a3c", .5 + this.beat * .4);
+                    glow(q, hx, hy, (15 + this.beat * 14) * this.heart, "#fff0b0", .7);
+                }
+
+                q.save();
+                q.translate(Math.round(hx), Math.round(hy));
+                q.scale(b * this.heart, b * this.heart);
+                q.drawImage(a.heart.img, -a.heart.ox, -a.heart.oy);
+
+                if(this.beat > .5 || this.flash > 0){
+                    q.globalAlpha = Math.max((this.beat - .5) * .8, this.flash * .8);
+                    q.drawImage(a.heart.lit, -a.heart.ox, -a.heart.oy);
+                }
+
+                q.restore();
             }
-
-            q.save();
-            q.translate(Math.round(hx), Math.round(hy));
-            q.scale(b * this.heart, b * this.heart);
-            q.drawImage(a.heart.img, -a.heart.ox, -a.heart.oy);
-
-            if(this.beat > .5 || this.flash > 0){
-                q.globalAlpha = Math.max((this.beat - .5) * .8, this.flash * .8);
-                q.drawImage(a.heart.lit, -a.heart.ox, -a.heart.oy);
-            }
-
-            q.restore();
 
             /* когда клетка закрыта, передние рёбра держат сердце */
             if(this.cage < .5 && this.dead <= 0)for(const s of [-1, 1]){
