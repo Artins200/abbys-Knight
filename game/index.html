@@ -16177,7 +16177,7 @@ if(document.readyState==="loading"){
 
 </script>
 <script>
-window.AB_BUILD={"version":"0.28.0-alpha.1","safe":false,"builtAt":"2026-12-31T16:12:59.636Z","architecture":"REBORN-1"};
+window.AB_BUILD={"version":"0.28.0-alpha.1","safe":false,"builtAt":"2026-12-31T19:22:55.557Z","architecture":"REBORN-1"};
 (function runtimeMonitor(){
 
     "use strict";
@@ -88312,43 +88312,35 @@ if(typeof module === "object" && module && module.exports)module.exports = Black
 
 
 /* ============================================================
-   SERDSHCA BOSSES — сердца и души боссов
+   SERDSHCA BOSSES — anatomically realistic hearts and boss souls
    ------------------------------------------------------------------
-   Одна форма сердца для всех сцен: в груди босса, в руке рыцаря и
-   в тронном зале. У каждого босса своя палитра и собственный знак;
-   Omega — отдельная радужная версия. Спрайты собираются один раз.
+   One cached sprite is shared by combat, the knight's hands and the
+   endings. The organ has asymmetrical muscle, great vessels, coronary
+   branches and soft light instead of a flat valentine icon.
    ============================================================ */
-;(function bossSouls028(root){
+;(function bossSouls029(root){
 
     "use strict";
 
     const cache = new Map();
     const TAU = Math.PI * 2;
+    const SIZE = 192;
 
-    /* Явный силуэт сердца, а не круг или ромб. 16×12 пикселей,
-       каждый из которых потом увеличивается без сглаживания. */
+    /* Kept only for compatibility with older extensions. */
     const MASK = [
-        "..###....###....",
-        ".#####..#####...",
-        "################",
-        "################",
-        ".##############.",
-        "..############..",
-        "...##########...",
-        "....########....",
-        ".....######.....",
-        "......####......",
-        ".......##.......",
-        "........#......."
+        "..###....###....", ".#####..#####...", "################",
+        "################", ".##############.", "..############..",
+        "...##########...", "....########....", ".....######.....",
+        "......####......", ".......##.......", "........#......."
     ];
 
-    const RAINBOW = ["#7428d8", "#3538e8", "#168ce8", "#20c878", "#d8e83c", "#ff9a28", "#f03848"];
     const PALETTE = {
-        0:["#5a2410", "#c98a30", "#ff4d5c", "#ffb45a", "#fff0a8"],
-        1:["#173a18", "#3d7a24", "#72c832", "#b8f06a", "#e8ffb0"],
-        2:["#3a0808", "#8a1808", "#e43b12", "#ff9a28", "#fff0a0"],
-        3:["#102a58", "#2468a8", "#39bdf0", "#a8f0ff", "#ffffff"],
-        4:["#4a1038", "#a02a3c", "#e0484e", "#ff9a3c", "#fffbd0"]
+        0:{dark:"#3b0b16", mid:"#a92836", light:"#f06a62", hi:"#ffd0a0", vessel:"#7d1728", glow:"#ffb84a"},
+        1:{dark:"#10251a", mid:"#47713a", light:"#9ac46a", hi:"#e4f2b0", vessel:"#294d2c", glow:"#8dff46"},
+        2:{dark:"#310812", mid:"#a52b25", light:"#ed7545", hi:"#ffd090", vessel:"#651522", glow:"#ff7a22"},
+        3:{dark:"#101b38", mid:"#355b8c", light:"#78b8d0", hi:"#d8f4ff", vessel:"#203d66", glow:"#8df0ff"},
+        4:{dark:"#3b0914", mid:"#b52e3c", light:"#f07768", hi:"#ffe0b0", vessel:"#7d1728", glow:"#ffb84a"},
+        omega:{dark:"#28102f", mid:"#9b3c68", light:"#ef8a9a", hi:"#fff0d0", vessel:"#542044", glow:"#ff6ab0"}
     };
 
     function surface(w, h){
@@ -88358,51 +88350,189 @@ if(typeof module === "object" && module && module.exports)module.exports = Black
         cv.height = h;
         const q = cv.getContext("2d");
 
-        q.imageSmoothingEnabled = false;
-
+        q.imageSmoothingEnabled = true;
         return q;
     }
 
-    function on(x, y){
-        return y >= 0 && y < MASK.length && x >= 0 && x < MASK[0].length && MASK[y][x] === "#";
-    }
-
-    function diamond(q, x, y, r, col){
-        q.fillStyle = col;
+    function bodyPath(q){
         q.beginPath();
-        q.moveTo(x, y - r);
-        q.lineTo(x + r, y);
-        q.lineTo(x, y + r);
-        q.lineTo(x - r, y);
+        q.moveTo(43, 57);
+        q.bezierCurveTo(50, 39, 70, 31, 91, 43);
+        q.bezierCurveTo(105, 31, 132, 34, 145, 51);
+        q.bezierCurveTo(160, 70, 153, 96, 137, 116);
+        q.bezierCurveTo(121, 137, 99, 151, 79, 169);
+        q.bezierCurveTo(68, 179, 53, 174, 50, 158);
+        q.bezierCurveTo(47, 141, 39, 126, 31, 108);
+        q.bezierCurveTo(22, 88, 25, 69, 43, 57);
         q.closePath();
+    }
+
+    function strokePath(q, commands, width, color, alpha){
+        q.save();
+        q.globalAlpha *= alpha === undefined ? 1 : alpha;
+        q.lineCap = "round";
+        q.lineJoin = "round";
+        q.beginPath();
+
+        for(const c of commands){
+            if(c[0] === "M")q.moveTo(c[1], c[2]);
+            else if(c[0] === "L")q.lineTo(c[1], c[2]);
+            else if(c[0] === "C")q.bezierCurveTo(c[1], c[2], c[3], c[4], c[5], c[6]);
+        }
+
+        q.strokeStyle = color;
+        q.lineWidth = width;
+        q.stroke();
+        q.restore();
+    }
+
+    function tube(q, commands, width, color, hi){
+        strokePath(q, commands, width + 5, "#250811", .92);
+        strokePath(q, commands, width, color, 1);
+        strokePath(q, commands, Math.max(1.2, width * .18), hi, .48);
+    }
+
+    function randomSource(seed){
+        let n = seed >>> 0;
+
+        return () => {
+            n = (n * 1664525 + 1013904223) >>> 0;
+            return n / 4294967296;
+        };
+    }
+
+    function makeHeart(id){
+        const omega = id === "omega";
+        const key = omega ? "omega" : String(id | 0);
+
+        if(cache.has(key))return cache.get(key);
+
+        const p = PALETTE[key] || PALETTE[4];
+        const q = surface(SIZE, SIZE);
+        const seed = key.split("").reduce((n, c) => n + c.charCodeAt(0), 0) || 7;
+        const rnd = randomSource(seed * 7919);
+        const body = q.createLinearGradient(28, 30, 158, 174);
+
+        body.addColorStop(0, p.dark);
+        body.addColorStop(.22, p.mid);
+        body.addColorStop(.48, p.light);
+        body.addColorStop(.72, p.mid);
+        body.addColorStop(1, p.dark);
+
+        const aorta = [["M",91,67],["C",86,48,78,30,88,18],["C",99,5,127,8,139,23],["C",148,35,139,49,126,53]];
+        const pulmonary = [["M",72,69],["C",60,52,54,35,65,23],["C",75,12,94,13,105,24]];
+        const vena = [["M",43,67],["C",38,48,37,28,43,10]];
+        const pulmonaryVein = [["M",139,61],["C",153,48,163,34,158,17]];
+
+        tube(q, vena, 13, p.dark, p.hi);
+        tube(q, pulmonaryVein, 10, p.mid, p.hi);
+        tube(q, pulmonary, 15, p.mid, p.hi);
+        tube(q, aorta, 17, p.light, p.hi);
+
+        bodyPath(q);
+        q.fillStyle = body;
         q.fill();
+        q.save();
+        bodyPath(q);
+        q.clip();
+
+        const light = q.createRadialGradient(61, 53, 3, 75, 75, 112);
+
+        light.addColorStop(0, p.hi);
+        light.addColorStop(.18, p.light);
+        light.addColorStop(.58, "rgba(0,0,0,0)");
+        light.addColorStop(1, "rgba(0,0,0,.42)");
+        q.globalAlpha = .62;
+        q.fillStyle = light;
+        q.fillRect(18, 25, 150, 160);
+        q.globalAlpha = 1;
+
+        for(let i = 0; i < 54; i++){
+            const y = 42 + i * 2.25, bend = (rnd() - .5) * 24;
+
+            q.beginPath();
+            q.moveTo(20, y);
+            q.bezierCurveTo(54, y - 18 + bend, 105, y + 18 - bend, 166, y - 8);
+            q.strokeStyle = i % 3 ? p.dark : p.hi;
+            q.globalAlpha = i % 3 ? .13 : .09;
+            q.lineWidth = .65 + rnd() * 1.25;
+            q.stroke();
+        }
+
+        for(let i = 0; i < 620; i++){
+            const x = 25 + rnd() * 135, y = 35 + rnd() * 140, r = .35 + rnd() * 1.25;
+
+            q.globalAlpha = .025 + rnd() * .055;
+            q.fillStyle = rnd() > .48 ? p.hi : p.dark;
+            q.beginPath();
+            q.ellipse(x, y, r * 1.8, r, rnd() * TAU, 0, TAU);
+            q.fill();
+        }
+        q.globalAlpha = 1;
+
+        if(omega){
+            const sheen = q.createLinearGradient(35, 35, 150, 155);
+
+            sheen.addColorStop(0, "rgba(105,210,255,.22)");
+            sheen.addColorStop(.35, "rgba(255,130,210,.10)");
+            sheen.addColorStop(.67, "rgba(255,220,120,.16)");
+            sheen.addColorStop(1, "rgba(130,255,190,.08)");
+            q.fillStyle = sheen;
+            q.fillRect(20, 25, 150, 160);
+        }
+        q.restore();
+
+        const descending = [["M",105,48],["C",101,72,91,91,86,116],["C",82,135,76,151,70,163]];
+        const rightCoronary = [["M",137,61],["C",132,82,121,101,111,124],["C",105,139,96,148,88,154]];
+        const branchA = [["M",98,76],["C",82,76,65,86,49,105]];
+        const branchB = [["M",91,99],["C",72,105,57,119,48,137]];
+        const branchC = [["M",119,91],["C",137,91,145,103,148,119]];
+        const branchD = [["M",84,124],["C",67,128,58,143,57,157]];
+        const branchE = [["M",128,105],["C",139,119,134,137,123,148]];
+
+        for(const [path, width] of [[descending,5],[rightCoronary,4],[branchA,2.8],[branchB,2.5],[branchC,2.4],[branchD,2.1],[branchE,2.1]])tube(q, path, width + 1, p.vessel, p.hi);
+
+        for(let i = 0; i < 15; i++){
+            const x = 48 + rnd() * 88, y = 60 + i * 6.5 + rnd() * 45;
+            const path = [["M",x,y],["C",x - 8 + rnd() * 16,y + 5,x - 12 + rnd() * 24,y + 13,x - 16 + rnd() * 32,y + 22]];
+
+            strokePath(q, path, 1.1 + rnd(), p.vessel, .48);
+            strokePath(q, path, .45, p.hi, .28);
+        }
+
+        q.save();
+        bodyPath(q);
+        q.clip();
+        const shine = q.createRadialGradient(58, 48, 0, 58, 48, 34);
+
+        shine.addColorStop(0, "rgba(255,255,240,.58)");
+        shine.addColorStop(.28, "rgba(255,230,210,.18)");
+        shine.addColorStop(1, "rgba(255,255,255,0)");
+        q.fillStyle = shine;
+        q.fillRect(25, 25, 75, 70);
+        q.restore();
+
+        bodyPath(q);
+        q.strokeStyle = "#250811";
+        q.lineWidth = 3.2;
+        q.stroke();
+        bodyPath(q);
+        q.strokeStyle = p.hi;
+        q.globalAlpha = .22;
+        q.lineWidth = 1;
+        q.stroke();
+        q.globalAlpha = 1;
+
+        cache.set(key, q.canvas);
+        return q.canvas;
     }
 
-    function mixColor(a, b, k){
-        const av = parseInt(a.slice(1), 16), bv = parseInt(b.slice(1), 16);
-        const ar = av >> 16, ag = av >> 8 & 255, ab = av & 255;
-        const br = bv >> 16, bg = bv >> 8 & 255, bb = bv & 255;
-        const channel = (x, y) => Math.round(x + (y - x) * k).toString(16).padStart(2, "0");
-
-        return "#" + channel(ar, br) + channel(ag, bg) + channel(ab, bb);
-    }
-
-    function rainbowAt(u){
-        const band = Math.max(0, Math.min(RAINBOW.length - 1, u * (RAINBOW.length - 1)));
-        const i = Math.min(RAINBOW.length - 2, Math.floor(band));
-
-        return mixColor(RAINBOW[i], RAINBOW[i + 1], band - i);
-    }
-
-    /* Мягкое свечение живёт здесь же, чтобы сердце не зависело от
-       конкретной сцены. Оно не меняет силуэт самого спрайта. */
     function glow(q, x, y, r, col, alpha){
         if(!(r > 0) || alpha <= 0)return;
 
         q.save();
         q.globalCompositeOperation = "lighter";
         q.globalAlpha *= Math.max(0, Math.min(1, alpha));
-
         const g = q.createRadialGradient(x, y, 0, x, y, r);
 
         g.addColorStop(0, col);
@@ -88413,131 +88543,31 @@ if(typeof module === "object" && module && module.exports)module.exports = Black
         q.restore();
     }
 
-    function makeHeart(id){
-        const omega = id === "omega";
-        const key = omega ? "omega" : String(id | 0);
-
-        if(cache.has(key))return cache.get(key);
-
-        const z = 4, w = MASK[0].length * z, h = MASK.length * z;
-        const q = surface(w + z * 2, h + z * 2);
-        const colors = omega ? RAINBOW : PALETTE[key] || PALETTE[4];
-        const ox = z, oy = z;
-
-        /* Тёмный контур делается dilatation маски, поэтому контур повторяет
-           два верхних выступа и острый низ, а не прямоугольник спрайта. */
-        q.fillStyle = omega ? "#10051c" : "#100812";
-
-        for(let y = -1; y <= MASK.length; y++)for(let x = -1; x <= MASK[0].length; x++){
-            if(on(x, y))continue;
-
-            let edge = false;
-
-            for(const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]])if(on(x + dx, y + dy))edge = true;
-
-            if(edge)q.fillRect(ox + x * z, oy + y * z, z, z);
-        }
-
-        for(let y = 0; y < MASK.length; y++)for(let x = 0; x < MASK[0].length; x++){
-            if(!on(x, y))continue;
-
-            const u = x / (MASK[0].length - 1), v = y / (MASK.length - 1);
-            let col;
-
-            if(omega){
-                col = rainbowAt(u);
-                /* Небольшой блик только на верхней дуге: радуга остаётся
-                   непрерывной, а не превращается в вертикальные полосы. */
-                if(y < 3 && x > 3 && x < 12)col = mixColor(col, "#fff4ff", .28);
-                if(v > .82 && x > 4 && x < 11)col = mixColor(col, "#ffcf70", .18);
-            }else{
-                const n = colors.length;
-                const k = Math.min(n - 1, Math.floor((.12 + u * .58 + (1 - v) * .2) * n));
-
-                col = colors[k];
-                if(x < 3 || x > 12)col = colors[0];
-                if(y < 3 && x > 3 && x < 12)col = colors[Math.min(2, n - 1)];
-            }
-
-            q.fillStyle = col;
-            q.fillRect(ox + x * z, oy + y * z, z, z);
-        }
-
-        /* Маленькие собственные знаки сердец: самоцвет, гриб, топка,
-           ледяная снежинка и украденное солнце. */
-        if(!omega){
-            const cx = ox + 8 * z, cy = oy + 5 * z;
-
-            if(key === "0"){
-                diamond(q, cx, cy, 2.2 * z, "#fff0a0");
-                diamond(q, cx, cy, 1.1 * z, "#ff4d5c");
-            }else if(key === "1"){
-                q.fillStyle = "#e8ffb0";
-                q.fillRect(cx - 2 * z, cy - z, 4 * z, z);
-                q.fillRect(cx - z, cy - 2 * z, 2 * z, z);
-                q.fillStyle = "#315a18";
-                q.fillRect(cx - z, cy, 2 * z, 2 * z);
-                for(const [dx, dy] of [[-3, 2], [3, 1], [2, 3]]){
-                    q.fillStyle = "#e8ffb0";
-                    q.fillRect(cx + dx * z, cy + dy * z, z, z);
-                }
-            }else if(key === "2"){
-                q.fillStyle = "#2a0808";
-                for(const dx of [-2, 0, 2])q.fillRect(cx + dx * z, cy - z, z, 3 * z);
-                q.fillStyle = "#fff0a0";
-                q.fillRect(cx - z, cy - 2 * z, z, 2 * z);
-            }else if(key === "3"){
-                q.strokeStyle = "#ffffff";
-                q.lineWidth = z;
-                q.beginPath();
-                q.moveTo(cx - 2 * z, cy); q.lineTo(cx + 2 * z, cy);
-                q.moveTo(cx, cy - 2 * z); q.lineTo(cx, cy + 2 * z);
-                q.moveTo(cx - 1.5 * z, cy - 1.5 * z); q.lineTo(cx + 1.5 * z, cy + 1.5 * z);
-                q.moveTo(cx + 1.5 * z, cy - 1.5 * z); q.lineTo(cx - 1.5 * z, cy + 1.5 * z);
-                q.stroke();
-            }else if(key === "4"){
-                q.fillStyle = "#fffbd0";
-                q.fillRect(cx - z, cy - z, 2 * z, 2 * z);
-                q.fillStyle = "#ff9a3c";
-                for(let i = 0; i < 8; i++){
-                    const a = i / 8 * TAU;
-
-                    q.fillRect(cx + Math.cos(a) * 3 * z, cy + Math.sin(a) * 3 * z, z, z);
-                }
-            }
-        }
-
-        cache.set(key, q.canvas);
-
-        return q.canvas;
-    }
-
     function draw(q, id, x, y, scale, alpha, time, withGlow, stretchY){
         const sprite = makeHeart(id), beat = Math.pow(Math.max(0, Math.sin((time || 0) * 4.6)), 8);
-        const z = Math.max(.01, scale || 1) * (1 + beat * .055);
+        const z = Math.max(.01, scale || 1) * (1 + beat * .035);
         const a = alpha === undefined ? 1 : Math.max(0, Math.min(1, alpha));
 
         if(a <= .005)return;
 
         if(withGlow){
-            const omega = id === "omega";
-            const col = omega ? "#ff6ab0" : id === 1 ? "#8dff46" : id === 3 ? "#8df0ff" : id === 2 ? "#ff7a22" : "#ffb84a";
+            const p = PALETTE[id === "omega" ? "omega" : String(id | 0)] || PALETTE[4];
 
-            glow(q, x, y, 34 * z + beat * 12, col, (.34 + beat * .25) * a);
-            glow(q, x, y, 17 * z, omega ? "#fff0ff" : "#fff0b0", (.42 + beat * .25) * a);
+            glow(q, x, y, 34 * z + beat * 8, p.glow, (.22 + beat * .16) * a);
+            glow(q, x, y, 17 * z, p.hi, (.25 + beat * .18) * a);
         }
 
         q.save();
-        q.imageSmoothingEnabled = false;
+        q.imageSmoothingEnabled = true;
         q.globalAlpha *= a;
-        q.translate(Math.round(x * 2) / 2, Math.round(y * 2) / 2);
-        q.scale(z, z * (stretchY || 1));
+        q.translate(x, y);
+        q.scale(z * .5, z * .5 * (stretchY || 1));
         q.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
         q.restore();
     }
 
     root.ArtsBackBossSouls = {
-        version:"0.28",
+        version:"0.29",
         heart:makeHeart,
         draw,
         drawHeart:draw,
@@ -89639,9 +89669,9 @@ class Colossus{
         this.h = height;
         this.t = 0;
         this.x = width / 2;
-        /* Координаты референса: 678×452. Масштаб по высоте сохраняет
-           пропорции скелета и на узком, и на широком экране. */
-        this.omegaScale = Math.max(.35, Math.min(height / 452, width / 800));
+        /* Compact Omega: the reference is 678×452, but the final combat
+           phase must leave room for the knight, souls, and readable hits. */
+        this.omegaScale = Math.max(.28, Math.min(.52, height / 520, width / 960));
         this.homeY = (height - 452 * this.omegaScale) / 2 + 129 * this.omegaScale;
         this.y = this.homeY;
         this.tilt = 0;
@@ -89663,7 +89693,9 @@ class Colossus{
         this.hiddenParts = Object.create(null);
         this.hands = [-1, 1].map(s => ({
             side:s, x:this.x + s * 137 * this.omegaScale, y:this.y + 126 * this.omegaScale,
-            rot:-s * .25, pose:"open", flash:0
+            rot:-s * .25, pose:"open", flash:0,
+            /* SkyBattle uses these two hands for attacks and hitboxes. */
+            free:true, want:0, weak:0, hot:0
         }));
         /* Внешние поднятые кисти и нижние кисти — decorative-части
            референса. Они не участвуют в атаках и хитбоксах. */
@@ -91870,6 +91902,8 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
     const T = window.ArtsBackTheatre;
     const F = window.ArtsBackFallenCastle;
     const Col = window.ArtsBackColossus;
+    const Omega = window.ArtsBackOmegaColossus;
+    const Souls = window.ArtsBackBossSouls;
     const Wings = window.ArtsBackWings;
     const mood = window.ArtsBackKnightMood;
     const R = window.ArtsBackPixelRig;
@@ -91880,11 +91914,98 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
     const {disc, tentacle, sky, clouds} = F;
     const {hash, mix, TAU} = R;
 
-    const LIMIT = [1, .66, .33, 0];
+    /* Three ordinary phases, followed by a real, playable Omega phase.
+       Older builds without the module keep their original three phases. */
+    const HAS_OMEGA = !!(Omega && Omega.Colossus);
+    const LIMIT = HAS_OMEGA ? [1, .66, .33, .12, 0] : [1, .66, .33, 0];
     const fx = (...a) => { try{ sound(...a); }catch(error){} };
     const snd = (name, o) => { try{ window.ArtsBackSound.play(name, o); }catch(error){} };
 
     let B = null;
+
+    const bossScale = () => B && B.c && B.c.omega ? B.c.omegaScale || .52 : 1;
+
+    function prepareHands(c){
+        for(const h of c.hands){
+            h.free = true;
+            h.want = 0;
+            h.weak = 0;
+            h.hot = 0;
+            if(!h.pose)h.pose = "open";
+        }
+    }
+
+    /* Replace the body only at the actual third-to-fourth transition.
+       The two inner hands remain the combat hands; the other four pairs
+       stay visible as Omega's decorative arms. */
+    function enterOmega(){
+        if(!HAS_OMEGA || B.phase !== 3 || B.c.omega)return B.c;
+
+        const old = B.c, c = new Omega.Colossus(W(), H());
+
+        c.x = clamp(old.x || W() / 2, W() * .3, W() * .7);
+        c.y = c.homeY;
+        c.damage = 2;
+        c.eyes = 1;
+        c.heart = 1;
+        c.rainbow = false;
+        c.heartMix = 0;
+        c.cage = old.cage || 0;
+        c.jaw = old.jaw || 0;
+        c.fire = old.fire || 0;
+        c.spread = old.spread || 1;
+        c.alpha = 1;
+        c.dead = 0;
+        c.update(0);
+        prepareHands(c);
+
+        for(const h of c.hands){
+            const [x, y] = c.home(h.side);
+
+            h.x = x;
+            h.y = y;
+            h.rot = -h.side * .25;
+        }
+
+        B.c = c;
+        B.omega = c;
+        B.soulReveal = 0;
+        B.souls = [0, 1, 2, 3, 4].map(i => {
+            const a = i / 5 * TAU;
+
+            return {id:i, angle:a, alpha:0, x:c.core[0] + Math.cos(a) * 96, y:c.core[1] + Math.sin(a) * 56 - 8};
+        });
+
+        return c;
+    }
+
+    function updateSouls(dt){
+        if(!B.souls || !B.souls.length)return;
+
+        const c = B.c, core = c.core || [c.x, c.y + 156 * bossScale()];
+        const rx = Math.min(110, W() * .2), ry = Math.min(62, H() * .21);
+
+        B.soulReveal = Math.min(1, (B.soulReveal || 0) + dt * 1.5);
+
+        B.souls.forEach((s, i) => {
+            const a = s.angle + B.t * .42;
+            const tx = core[0] + Math.cos(a) * rx;
+            const ty = core[1] + Math.sin(a) * ry - 8;
+            const f = 1 - Math.exp(-dt * 5);
+
+            s.x += (tx - s.x) * f;
+            s.y += (ty - s.y) * f;
+
+            if(B.over === "last")s.alpha = Math.max(0, s.alpha - dt * 1.7);
+            else s.alpha = soft(B.soulReveal) * (.86 + Math.sin(B.t * 3 + i) * .14);
+        });
+    }
+
+    function drawSouls(q){
+        if(!Souls || !B.souls || B.phase !== 3)return;
+
+        for(const s of B.souls)if(s.alpha > .01)Souls.draw(q, s.id, s.x, s.y, .32, s.alpha, B.t + s.angle, true, 1.08);
+    }
 
     /* ---------- снаряды: готовые картинки, чтобы читались на любом фоне ---------- */
 
@@ -91965,7 +92086,7 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
         B.shake = Math.max(B.shake, v);
     }
 
-    const pace = () => [.84, .7, .58][B.phase];
+    const pace = () => HAS_OMEGA ? [.84, .7, .58, .48][B.phase] : [.84, .7, .58][B.phase];
     const angleTo = (x, y) => Math.atan2(B.p.y - 13 - y, B.p.x - x);
 
     /* прижаться к черепу и рубить без остановки нельзя: он копит вой и
@@ -91982,15 +92103,15 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
 
         B.near = Math.max(0, (B.near || 0) + (d < COIL ? dt : -dt * .8));
 
-        if(B.near < [1.5, 1.15, .85][B.phase] || B.coil > 0){
+        if(B.near < [1.5, 1.15, .85, .72][B.phase] || B.coil > 0){
             B.coil = Math.max(0, (B.coil || 0) - dt);
             return;
         }
 
         B.near = 0;
-        B.coil = [1.7, 1.3, 1][B.phase];
+        B.coil = [1.7, 1.3, 1, .82][B.phase];
         snd("charge", {vol:.5, rate:1.5});
-        B.marks.push({type:"coil", t:0, max:[.52, .46, .4][B.phase], fire(){
+        B.marks.push({type:"coil", t:0, max:[.52, .46, .4, .34][B.phase], fire(){
             const X = c0.x, Y = c0.y + 34, k = Math.hypot((p.x - X) / 1.1, p.y - 13 - Y), a = Math.atan2(p.y - 13 - Y, p.x - X);
 
             c0.flash = .3;
@@ -92009,7 +92130,7 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
             }
 
             /* осколки воя летят дальше круга */
-            const n = [10, 14, 20][B.phase], a0 = Math.random() * TAU;
+            const n = [10, 14, 20, 24][B.phase], a0 = Math.random() * TAU;
 
             for(let i = 0; i < n; i++)shoot(X, Y, a0 + i / n * TAU, 92 + B.phase * 14, "star", {life:4});
         }});
@@ -92078,15 +92199,15 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
         {id:"heart", r:21, get:() => B.c.cage > .5 ? B.c.core : null, k:1.8, weak:true},
         {id:"hand0", r:27, get:() => handAt(0), k:.8},
         {id:"hand1", r:27, get:() => handAt(1), k:.8},
-        {id:"skull", r:0, get:() => [B.c.x, B.c.y + 8], k:1}
+        {id:"skull", r:0, get:() => [B.c.x, B.c.y + 8 * bossScale()], k:1}
     ];
 
     function handAt(i){
         const h = B.c.hands[i];
-        const s = Math.sin(h.rot), c0 = Math.cos(h.rot);
+        const s = Math.sin(h.rot), c0 = Math.cos(h.rot), reach = 26 * bossScale();
 
         /* центр кисти — чуть дальше запястья по направлению пальцев */
-        return [h.x - s * 26, h.y + c0 * 26];
+        return [h.x - s * reach, h.y + c0 * reach];
     }
 
     /* что задевает круг (x,y,r)? выбираем самую уязвимую часть */
@@ -92538,7 +92659,11 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
         return v;
     }
 
-    const socket = s => () => [B.c.x + s * 21 + B.c.look[0] * 5, B.c.y + 8 + s * B.c.tilt * 20];
+    const socket = s => () => {
+        const u = bossScale();
+
+        return [B.c.x + s * 21 * u + B.c.look[0] * 5 * u, B.c.y + (B.c.omega ? 0 : 8) * u + s * B.c.tilt * 20 * u];
+    };
 
     function* lasers(n){
         n = n || 3 + B.phase;
@@ -92630,7 +92755,10 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
     const DECK = [
         [slam, lasers, flurry, rings, sweep, rain, fingers, beam, lattice],
         [flurry, beam, clap, lasers, slam, roots, sun, sweep, lattice, rings, grab, rain],
-        [lattice, flurry, sun, grab, lasers, clap, beam, flurry, roots, rings, sun, rain, slam]
+        [lattice, flurry, sun, grab, lasers, clap, beam, flurry, roots, rings, sun, rain, slam],
+        /* Omega keeps the same readable attacks, but with a shorter
+           recovery and a dedicated fourth-phase deck. */
+        [flurry, lasers, clap, beam, sun, grab, flurry, rings, sweep, rain, lattice, slam]
     ];
 
     const FAR = new Set([rain, rings, roots, lattice, lasers]);
@@ -92651,7 +92779,7 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
             }
 
             yield* next();
-            yield wait([.36, .2, .08][B.phase]);
+            yield wait([.36, .2, .08, .05][B.phase]);
         }
     }
 
@@ -92703,14 +92831,23 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
 
     /* смена фазы: череп трескается, Солнце лечит рыцаря */
     function* breakdown(){
-        const c0 = B.c, p = B.p;
+        let c0 = B.c;
+        const p = B.p;
 
         B.calm = true;
         clear(true);
         B.phase++;
+
+        /* The fourth phase is a model swap at a real combat boundary,
+           not a cinematic inserted after the ordinary victory. */
+        if(B.phase === 3 && HAS_OMEGA){
+            enterOmega();
+            c0 = B.c;
+        }
+
         B.cageTo = B.phase > 1 ? .62 : 0;
         B.stop = .16;
-        c0.damage = B.phase;
+        c0.damage = Math.min(2, B.phase);
         c0.flash = 1;
         B.white = .8;
         ring(c0.x, c0.y, 190, "#ffffff", .8);
@@ -92730,12 +92867,12 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
             h.want = -h.side * 2.5;
         }
 
-        B.also = move(b, c0.x + 62, c0.y + 46, .35);
-        yield move(a, c0.x - 62, c0.y + 46, .35);
+        B.also = move(b, c0.x + 62 * bossScale(), c0.y + 46 * bossScale(), .35);
+        yield move(a, c0.x - 62 * bossScale(), c0.y + 46 * bossScale(), .35);
         B.jawTo = 1;
 
         for(let i = 0; i < 3; i++){
-            ring(c0.x, c0.y + 40, 150 + i * 40, i % 2 ? "#ffb0c8" : "#d8a0ff", .6);
+            ring(c0.x, c0.y + 40 * bossScale(), 150 + i * 40, i % 2 ? "#ffb0c8" : "#d8a0ff", .6);
             fx(180 - i * 20, .5, "sawtooth", .055, 70);
             shakeBy(1.3);
 
@@ -92747,8 +92884,10 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
 
         p.hp = Math.min(p.max, p.hp + 2);
         B.jawTo = 0;
-        B.title = {t:0, max:2.4, a:B.phase === 1 ? "ЧЕРЕП ТРЕСНУЛ" : "СЕРДЦЕ ОТКРЫТО", b:B.phase === 1 ? "второе дыхание" : "бей в Солнце"};
-        yield wait(.5);
+        B.title = B.phase === 3
+            ? {t:0, max:3.2, a:"ЧЕТВЁРТАЯ ФАЗА: ОМЕГА", b:"бей в сердце"}
+            : {t:0, max:2.4, a:B.phase === 1 ? "ЧЕРЕП ТРЕСНУЛ" : "СЕРДЦЕ ОТКРЫТО", b:B.phase === 1 ? "второе дыхание" : "бей в Солнце"};
+        yield wait(B.phase === 3 ? 1 : .5);
         give(a);
         give(b);
         B.checkpoint = {phase:B.phase, hp:LIMIT[B.phase]};
@@ -92777,10 +92916,16 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
 
         clear();
         B.over = "";
+        B.calm = false;
+        B.big = false;
+        B.turn = false;
+        B.stop = 0;
         B.falls++;
         B.phase = k.phase;
+        if(B.phase === 3 && HAS_OMEGA)enterOmega();
         B.hp = B.shown = k.hp;
-        B.c.damage = k.phase;
+        B.c.damage = Math.min(2, B.phase);
+        B.cageTo = B.phase > 1 ? .62 : 0;
         B.move = 0;
         B.think = run(brain());
         B.white = 1;
@@ -92790,6 +92935,69 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
         spark(p.x, p.y - 12, 40, "#ffe08a", 1.6);
         snd("rage", {vol:.8});
         B.title = {t:0, max:2.4, a:"СОЛНЦЕ РАЗГОРАЕТСЯ", b:B.falls > 3 ? "оно держит тебя изо всех сил" : "меч бьёт сильнее"};
+    }
+
+    /* Omega has its own visible combat phase. Once that phase is truly
+       finished, show the ordinary boss again and hand over to Duel's
+       legacy plunge/ruin sequence instead of replacing it with absorption. */
+    function* finishOmega(){
+        const c0 = B.c, p = B.p;
+
+        B.calm = true;
+        B.over = "last";
+        clear(true);
+        B.stop = .12;
+        c0.rainbow = false;
+        c0.heartMix = 0;
+        c0.shatter();
+        snd("boom");
+        snd("shatter", {vol:.9});
+        snd("death", {vol:.8});
+
+        for(let i = 0; i < 20; i++)shootDebris(c0.x + (Math.random() - .5) * 90, c0.y + (Math.random() - .5) * 70);
+
+        for(const h of c0.hands){
+            take(h, "claw");
+            h.want = -h.side * 2.5;
+        }
+
+        B.cageTo = 1;
+        B.track = 0;
+        p.body.eyes("");
+
+        for(let i = 0; i < 4; i++){
+            ring(c0.x, c0.y + 40 * bossScale(), 120 + i * 32, i % 2 ? "#ffb0c8" : "#ffd060", .6);
+            shakeBy(1.4);
+            yield wait(.18);
+        }
+
+        yield T.tween(.45, k => { B.white = k; });
+
+        /* A brief visible normal-form beat before the legacy Duel scene. */
+        const normal = new Col.Colossus(W(), H());
+
+        normal.x = W() / 2;
+        normal.y = 70;
+        normal.damage = 2;
+        normal.eyes = 1;
+        normal.heart = 1;
+        normal.cage = .3;
+        normal.update(0);
+        prepareHands(normal);
+
+        B.c = normal;
+        B.omega = null;
+        B.souls = [];
+        B.phase = 2;
+        B.hp = B.shown = 0;
+        B.cageTo = .3;
+        B.track = 0;
+        B.jawTo = 0;
+        B.fireTo = 0;
+        B.stare = 0;
+        B.white = .25;
+        yield wait(.8);
+        yield T.tween(.35, k => { B.white = .25 + k * .75; });
     }
 
     /* сил у него не осталось, но упасть он отказывается: дальше — сцена Duel */
@@ -93005,7 +93213,11 @@ root.ArtsBackMythicArt = {back, front, lift, veil, build};
         if(B.turn && !B.over){
             B.turn = false;
             for(const h of c0.hands)give(h);
-            B.think = run(B.hp <= .0001 ? finish() : breakdown());
+            const next = B.hp <= .0001
+                ? (B.phase === 3 && HAS_OMEGA ? finishOmega() : finish())
+                : breakdown();
+
+            B.think = run(next);
             B.big = true;
         }
 
@@ -93034,7 +93246,9 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             c0.x = clamp(c0.x, W() * .3, W() * .7);
         }
 
-        if(!B.lock)c0.y += ((B.over === "last" ? 82 : 70) + Math.sin(B.t * .9) * 4 - c0.y) * (1 - Math.exp(-dt * 3));
+        const homeY = c0.omega ? c0.homeY : (B.over === "last" ? 82 : 70);
+
+        if(!B.lock)c0.y += (homeY + Math.sin(B.t * .9) * 4 - c0.y) * (1 - Math.exp(-dt * 3));
 
         const look = Math.atan2(p.y - c0.y, p.x - c0.x);
 
@@ -93063,6 +93277,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         });
 
         c0.update(dt);
+        updateSouls(dt);
 
         /* ---------- рыцарь ---------- */
 
@@ -93092,7 +93307,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         B.white = Math.max(0, B.white - dt * 1.5);
         B.lag = Math.max(0, B.lag - dt);
         if(B.lag <= 0)B.shown += (B.hp - B.shown) * (1 - Math.exp(-dt * 5));
-        B.tone += (clamp(B.phase, 0, 2) - B.tone) * dt * 1.4;
+        B.tone += (clamp(B.phase, 0, HAS_OMEGA ? 3 : 2) - B.tone) * dt * 1.4;
         B.dawn += (B.dawnTo - B.dawn) * dt * .9;
 
         for(const s of B.shots){
@@ -93588,18 +93803,27 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         if(full)text(q, "R", 83, y + 3, 8, "#ffe08a");
 
-        /* босс */
+        /* босс: полоса показывает здоровья текущей фазы, а не остаток
+           общего прогресса. Так четвёртая фаза не выглядит пустой. */
         const bw = Math.min(300, w - 150), bx = Math.round((w - bw) / 2), by = h - 17;
+        const top = LIMIT[B.phase], floor = LIMIT[B.phase + 1] || 0;
+        const span = Math.max(.0001, top - floor);
+        const hp = clamp((B.hp - floor) / span, 0, 1);
+        const shown = clamp((B.shown - floor) / span, 0, 1);
+        const phases = HAS_OMEGA ? 4 : 3;
+        const omega = HAS_OMEGA && B.phase === 3;
+        const colors = ["#a044e0", "#e0406a", "#ff8a2c", "#d84aff"];
+        const lights = ["#dca0ff", "#ffa0b4", "#ffe08a", "#f0b0ff"];
 
-        text(q, "ПОЖИРАТЕЛЬ ЗВЁЗД", w / 2, by - 7, 8, "#e8d4ff");
+        text(q, omega ? "ОМЕГА · ЧЕТВЁРТАЯ ФАЗА" : `ПОЖИРАТЕЛЬ ЗВЁЗД · ФАЗА ${B.phase + 1}/${phases}`, w / 2, by - 7, 8, omega ? "#f0b0ff" : "#e8d4ff");
         px(q, bx - 2, by - 1, bw + 4, 9, "#07040f");
         px(q, bx - 1, by, bw + 2, 7, "#8a6ab0");
         px(q, bx, by + 1, bw, 5, "#1c0f2e");
-        px(q, bx, by + 1, bw * B.shown, 5, "#fff0d0");
-        px(q, bx, by + 1, bw * B.hp, 5, ["#a044e0", "#e0406a", "#ff8a2c"][B.phase]);
-        px(q, bx, by + 1, bw * B.hp, 1, ["#dca0ff", "#ffa0b4", "#ffe08a"][B.phase]);
+        px(q, bx, by + 1, bw * shown, 5, "#fff0d0");
+        px(q, bx, by + 1, bw * hp, 5, colors[B.phase] || colors[2]);
+        px(q, bx, by + 1, bw * hp, 1, lights[B.phase] || lights[2]);
 
-        for(const m of [.33, .66])px(q, bx + bw * m - 1, by, 2, 7, "#07040f");
+        for(let i = 0; i < phases; i++)px(q, bx + i * 14, by + 8, 10, 2, i === B.phase ? "#fff0d0" : i < B.phase ? "#8a6ab0" : "#2c1a3c");
 
         if(B.hint > 0){
             q.globalAlpha = clamp(B.hint, 0, 1) * clamp((9 - B.hint) * 2, 0, 1);
@@ -93639,6 +93863,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         }
 
         c0.draw(q, glow);
+        drawSouls(q);
 
         /* оглушённая рука — бей сюда */
         c0.hands.forEach((s, i) => {
@@ -93800,7 +94025,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
         B = {
             t:0, max:o.max || 1000, quit:o.quit,
-            c:new Col.Colossus(w, h),
+            c:new Col.Colossus(w, h), omega:null, souls:[], soulReveal:0,
             p:{x:w / 2, y:h - 60, vx:0, vy:0, hp:o.hearts, max:o.hearts, inv:1.5, dash:0, dashCD:0, dashAsk:0, dashA:0, aim:-1.57, cut:0, wave:0, ult:0, swing:0, swingA:0, count:0, wings:1, flap:0, body},
             hp:1, shown:1, lag:0, phase:0, tone:0, move:0, think:null, also:null, second:null,
             shots:[], marks:[], rays:[], roots:[], waves:[], parts:[], rings:[], chunks:[], motes:[], beam:null,
@@ -93810,12 +94035,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             checkpoint:{phase:0, hp:1}, falls:0, lost:0, over:"", calm:false, turn:false
         };
 
-        for(const s of B.c.hands){
-            s.free = true;
-            s.want = 0;
-            s.weak = 0;
-            s.hot = 0;
-        }
+        prepareHands(B.c);
 
         B.think = run(brain());
         T.music = "final";
@@ -93824,7 +94044,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     }
 
     window.ArtsBackSkyBattle = {
-        version:"0.27",
+        version:"0.28",
         create, update, draw, key, backdrop, front, text, spark, ring, shakeBy, move, take, give, handAt, ray, drawRay, socket, snd, shoot, debris:shootDebris,
         end(){
             B = null;
@@ -93862,7 +94082,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     const mood = window.ArtsBackKnightMood;
     const R = window.ArtsBackPixelRig;
     const Bosses = window.ArtsBackBosses;
-    const Omega = window.ArtsBackOmegaColossus;
     const Souls = window.ArtsBackBossSouls;
 
     if(!T || !F || !Sky || !Col || !Wings || !mood || !R || !Bosses)return;
@@ -93879,7 +94098,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     let b = null;                /* небо и Колосс (состояние SkyBattle) */
     let D = null;                /* сцена */
     let film = null;
-    let omegaHeart = false;       /* радужное сердце остаётся на дороге и в концовках */
 
     /* ============================================================
        КАМЕРА И ВРЕМЯ
@@ -94618,10 +94836,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         look(() => [c0.x, h * .5], 1.12, 2);
         yield wait(2.1);
         yield tween(.35, k => { b.white = k * 1.3; });
-
-        /* The legacy skeleton has now completed its original destruction.
-           Only after that does the separate fourth-phase Omega appear. */
-        yield* omegaAbsorption(c0);
     }
 
     /* ============================================================
@@ -94673,192 +94887,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     }
 
     const feed = (a, dt, clip) => a.update(dt, {x:0, y:0, face:1, phase:2, finale:clip, skipIntro:true});
-
-    /* ============================================================
-       ОМЕГА: ЧЕТВЁРТАЯ ФАЗА — ПОГЛОЩЕНИЕ ДУШ
-       ------------------------------------------------------------------
-       Это отдельный финальный переход после трёх обычных фаз. Старый
-       скелет и старая хореография Duel остаются нетронутыми до удара
-       по сердцу; затем на короткий кадр появляется Omega со всеми
-       шестью руками. Пять сердец прежних боссов летят в его грудь,
-       после чего сердце Omega становится радужным.
-       ============================================================ */
-
-    function omegaHands(c){
-        return c.allHands ? c.allHands() : [...c.hands, ...c.raised, ...(c.outer || [])];
-    }
-
-    function startOmegaAbsorption(c0){
-        if(!Omega || !Souls)return null;
-
-        const w = W(), h = H(), c = new Omega.Colossus(w, h), u = c.omegaScale;
-
-        c.x = w / 2;
-        c.y = c.homeY;
-        c.damage = 2;
-        c.eyes = 1;
-        c.heart = 1;
-        c.cage = c.cageTo = 0;
-        c.jaw = .35;
-        c.rainbow = false;
-        c.heartMix = 0;
-        c.alpha = 0;
-        c.raisedManual = c.outerManual = true;
-
-        const hands = omegaHands(c);
-        const homes = hands.map(hand => ({
-            x:(hand.x - c.x) / u,
-            y:(hand.y - c.y) / u,
-            rot:hand.rot,
-            pose:hand.pose || "open"
-        }));
-        const starts = [
-            {id:0, x0:w * .10, y0:h * .18, delay:0, duration:.5},
-            {id:1, x0:w * .90, y0:h * .18, delay:.1, duration:.5},
-            {id:2, x0:w * .16, y0:h * .76, delay:.2, duration:.5},
-            {id:3, x0:w * .84, y0:h * .76, delay:.3, duration:.5},
-            {id:4, x0:w * .50, y0:h * .06, delay:.4, duration:.5}
-        ];
-        const o = {
-            c, t:0, reveal:0, arms:0, absorb:0, rainbow:0, homes,
-            souls:starts.map((s, i) => Object.assign(s, {i, x:s.x0, y:s.y0, alpha:1, done:false}))
-        };
-
-        D.omega = o;
-        /* Omega has its own render path. Do not draw the defeated legacy
-           skeleton, its HUD, or its attacks on top of the final scene. */
-        c0.hands.forEach(hand => { hand.weak = 0; });
-        b.lock = b.calm = true;
-        b.over = "last";
-        b.think = b.also = b.second = null;
-        b.shots.length = b.marks.length = b.rays.length = b.roots.length = 0;
-        b.waves.length = 0;
-        b.beam = null;
-        b.white = 0;
-        D.split = null;
-        D.dim = 0;
-        D.white = 1;
-        /* The reference contains six hands. Fit the whole rig, including
-           the raised outer pair, instead of cropping it with a combat zoom. */
-        look(w / 2, h / 2, 1, 4);
-        D.x = w / 2;
-        D.y = h / 2;
-        D.z = 1;
-        D.r = 0;
-
-        return o;
-    }
-
-    function updateOmega(dt){
-        const o = D.omega;
-
-        if(!o)return;
-
-        const c = o.c, u = c.omegaScale;
-
-        o.t += dt;
-        c.x = W() / 2 + Math.sin(o.t * .7) * 2;
-        c.y = c.homeY + Math.sin(o.t * .9) * 2 * u;
-        c.alpha = o.reveal;
-        c.rainbow = o.rainbow > .5;
-        c.heartMix = o.rainbow;
-        c.beat = Math.pow(Math.max(0, Math.sin(o.t * 4.6)), 8);
-        c.jaw = .25 + Math.sin(o.t * 2.2) * .08;
-        c.update(dt);
-
-        const core = c.core, arms = soft(o.arms), absorb = soft(o.absorb);
-        const hands = omegaHands(c);
-
-        hands.forEach((hand, i) => {
-            const home = o.homes[i], side = hand.side;
-            const reach = soft(clamp((o.absorb - i * .07) / .72, 0, 1));
-            const baseX = c.x + home.x * u, baseY = c.y + home.y * u;
-            const lift = i < 2 ? 12 : i < 4 ? 24 : 10;
-            let x = baseX + side * (14 * arms - 18 * reach);
-            let y = baseY - lift * arms - 18 * reach;
-            let rot = home.rot + side * .18 * arms + Math.sin(o.t * 2.2 + i) * .1 * reach;
-
-            /* Every pair takes part in the absorption. The inner pair
-               reaches first, then the raised and lower pairs follow. */
-            x = mix(x, core[0] + side * (20 + i * 3) * u, reach * .32);
-            y = mix(y, core[1] + (i < 2 ? -24 : i < 4 ? -38 : 24) * u, reach * .32);
-            rot += Math.atan2(core[1] - y, core[0] - x) * .08 * reach;
-
-            hand.x = x;
-            hand.y = y;
-            hand.rot = rot;
-            hand.pose = reach > .12 || arms > .35 ? (i % 2 ? "claw" : "open") : "open";
-        });
-
-        for(const soul of o.souls){
-            const k = clamp((o.absorb - soul.delay) / soul.duration, 0, 1), e = soft(k);
-
-            soul.x = mix(soul.x0, core[0], e);
-            soul.y = mix(soul.y0, core[1], e) - Math.sin(e * Math.PI) * (28 + soul.i * 5);
-            soul.alpha = k >= 1 ? 0 : clamp(1 - Math.max(0, k - .82) / .18, 0, 1);
-
-            if(k >= 1 && !soul.done){
-                soul.done = true;
-                Sky.ring(core[0], core[1], 34 + soul.i * 9, "#fff0ff", .42);
-                Sky.spark(core[0], core[1], 10, "#ffd0ff", 1.2);
-                snd("heart", {vol:.35, rate:.8 + soul.i * .08, gap:.08});
-            }
-        }
-    }
-
-    function drawOmega(q){
-        const o = D.omega;
-
-        if(!o)return;
-
-        const c = o.c, core = c.core;
-
-        /* Тонкие следы показывают direction каждой души, а не просто
-           пять неподвижных значков вокруг скелета. */
-        for(const soul of o.souls){
-            if(soul.alpha <= 0)continue;
-
-            q.save();
-            q.globalAlpha = .22 * soul.alpha * o.absorb;
-            q.strokeStyle = "#ffd0ff";
-            q.lineWidth = 1;
-            q.beginPath();
-            q.moveTo(soul.x, soul.y);
-            q.lineTo(core[0], core[1]);
-            q.stroke();
-            q.restore();
-        }
-
-        c.draw(q, glow);
-
-        for(const soul of o.souls){
-            if(soul.alpha <= 0)continue;
-            Souls.draw(q, soul.id, soul.x, soul.y, .38 + .04 * Math.sin(o.t * 3 + soul.i), soul.alpha, o.t, true);
-        }
-
-        /* Все шесть кистей светятся во время поглощения. */
-        if(o.arms > 0)for(const hand of omegaHands(c))glow(q, hand.x, hand.y, 12, "#ffb0ff", .16 * o.arms * (1 - o.rainbow * .4));
-    }
-
-    function* omegaAbsorption(c0){
-        const o = startOmegaAbsorption(c0);
-
-        if(!o)return;
-
-        yield tween(.65, k => {
-            o.reveal = soft(k);
-            D.white = 1 - soft(k);
-        });
-        yield tween(.9, k => { o.arms = soft(k); });
-        yield tween(4.6, k => { o.absorb = k; });
-        yield tween(1.0, k => { o.rainbow = soft(k); });
-        omegaHeart = true;
-        yield wait(.65);
-        yield tween(.35, k => { D.white = soft(k); });
-
-        D.omega = null;
-        D.white = 1;
-    }
 
     /* ============================================================
        СЦЕНАРИЙ: ПАДЕНИЕ И РУИНЫ
@@ -95028,86 +95056,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         side(tween(1.6, k => { D.foeMelt = k; }));
         snd("choir", {vol:.7});
         look(() => [hero.x - 10, G - 18], 3.6, 2);
-        yield wait(.7);
-        snd("heart", {vol:.8, rate:.8});
-        yield wait(.8);
-        snd("heart", {vol:.6, rate:.75});
-        yield wait(.5);
-        yield tween(.8, k => { D.white = k * k * 1.05; });
-    }
-
-    /* ============================================================
-       СКЕЛЕТНЫЙ ФИНАЛ ПОСЛЕ OMEGA
-       ------------------------------------------------------------------
-       Омега поглотила пять душ и стала радужной. Теперь остаются только
-       кости: обычный BossActor с бронёй не должен подменять их. Сердце
-       переходит к рыцарю и продолжает светиться на дороге и в эпилоге.
-       ============================================================ */
-
-    function* skeletalRuin(){
-        const w = W(), h = H(), G = h - 46;
-
-        D.act = "ruin";
-        D.skeletal = true;
-        D.G = G;
-        D.bx = w * .5 - 34;
-        D.foe = null;
-        D.foeMelt = 0;
-        D.gem = {k:0};
-        D.cut = false;
-        D.held = null;
-        D.skull = null;
-        D.rocks = [];
-        D.blood = [];
-        D.smoke = [];
-        D.wing2 = 0;
-        D.defeat = null;
-
-        D.hero = new mood.Puppet(D.bx + 104, G, {sword:D.sword});
-        Object.assign(D.hero, {x:D.bx + 104, lastX:D.bx + 104, y:G, face:-1, angle:Math.PI - .12, aloft:false});
-        D.hero.act("kneel", {k:1});
-        D.hero.eyes("");
-
-        D.x = w / 2;
-        D.y = h / 2;
-        D.z = 1;
-        D.r = 0;
-        D.white = .7;
-        look(w / 2, h / 2, 1, 4);
-
-        for(let i = 0; i < 34; i++)D.smoke.push({x:D.bx + 20 + (Math.random() - .5) * 150, y:G - Math.random() * 24, vx:(Math.random() - .5) * 80, vy:-8 - Math.random() * 25, r:5 + Math.random() * 11, t:0, max:.9 + Math.random() * 1.4});
-
-        yield tween(.9, k => { D.white = .7 * (1 - k); });
-        yield wait(.5);
-
-        D.hero.act("");
-        look(() => [mix(D.hero.x, D.bx + 30, .5), G - 34], 1.9, 2.4);
-
-        let foot = 0;
-
-        yield dt => {
-            const goal = D.bx + 47, d = goal - D.hero.x;
-
-            D.hero.face = -1;
-            D.hero.x += Math.sign(d) * Math.min(Math.abs(d), 40 * dt);
-            const step = Math.floor(D.hero.phase / Math.PI);
-
-            if(step !== foot){
-                foot = step;
-                snd("step", {vol:.35, rate:1.5});
-            }
-
-            return Math.abs(d) < .5;
-        };
-
-        look(D.bx + 4, G - 18, 3.2, 4);
-        D.hero.act("reach", {restart:true});
-        snd("heart", {vol:1, rate:.8});
-        yield tween(.75, k => { D.gem.k = soft(k); });
-        D.hero.act("carry", {restart:true});
-        side(tween(1.6, k => { D.foeMelt = k; }));
-        snd("choir", {vol:.55});
-        look(() => [D.hero.x - 10, G - 18], 3.6, 2);
         yield wait(.7);
         snd("heart", {vol:.8, rate:.8});
         yield wait(.8);
@@ -95364,11 +95312,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         const w = W(), h = H(), t = D.t;
 
         film = T.film(film, w, h);
-        if(D.omega){
-            Sky.backdrop(film, w, h);
-            drawOmega(film);
-            Sky.front(film, w, h);
-        }else Sky.draw(film);
+        Sky.draw(film);
 
         if(D.dim > 0){
             film.globalAlpha = D.dimK * .62;
@@ -95525,17 +95469,17 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     /* ---------- руины ---------- */
 
     function heartAt(q, x, y, t, k, dim){
-        const beat = Math.pow(Math.max(0, Math.sin(t * 4.6)), 8), z = (.2 + beat * .03) * (k || 1);
+        const beat = Math.pow(Math.max(0, Math.sin(t * 4.6)), 8), s = Col.build().heart, z = (.2 + beat * .03) * (k || 1);
 
         /* dim — притушить ореол, чтобы не засветить того, кто его держит */
         const f = dim === undefined ? 1 : dim;
 
-        if(Souls && omegaHeart){
-            Souls.draw(q, "omega", x, y, z, f, t, true);
+        /* The heart taken from the boss uses the same realistic heart
+           renderer as the souls; it does not trigger another transformation. */
+        if(Souls){
+            Souls.draw(q, 4, x, y, z * 1.1, f, t, true);
             return;
         }
-
-        const s = Col.build().heart;
 
         glow(q, x, y, 46 + beat * 30, "#ff9a3c", (.55 + beat * .3) * f);
         glow(q, x, y, 18 + beat * 10, "#fff0b0", .7 * f);
@@ -95544,44 +95488,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         q.translate(Math.round(x * 2) / 2, Math.round(y * 2) / 2);
         q.scale(z, z);
         q.drawImage(s.img, -s.ox, -s.oy);
-        q.restore();
-    }
-
-    function drawSkeletalRemains(q, x, G, t, fade){
-        const a = (Omega || Col).build();
-        const cx = x + 4, cy = G - 18;
-
-        const put = (art, px0, py0, rot, scale, flip) => {
-            if(!art || !art.img)return;
-            q.save();
-            q.translate(Math.round(px0), Math.round(py0));
-            q.rotate(rot);
-            q.scale((flip || 1) * scale, scale);
-            q.drawImage(art.img, -art.ox, -art.oy);
-            q.restore();
-        };
-
-        q.save();
-        q.imageSmoothingEnabled = false;
-        q.globalAlpha = 1 - clamp(fade || 0, 0, 1) * .88;
-
-        /* Разбитая грудная клетка держит последнее радужное сердце. */
-        for(const side of [-1, 1])for(let i = 0; i < 3; i++){
-            put(a.rib[i], cx + side * (20 + i * 4), cy - 12 + i * 11, side * (1.05 + i * .14) + Math.sin(t + i) * .025, .72, side);
-        }
-
-        if(a.scapula){
-            put(a.scapula, cx + 38, cy - 28, -1.1, .68, 1);
-            put(a.scapula, cx - 42, cy - 23, 1.15, .58, -1);
-        }
-        put(a.skull[2], cx - 58, cy - 3, 1.15, .66, -1);
-        put(a.jaw[2], cx - 48, cy + 17, .8, .62, -1);
-
-        for(let i = 0; i < 5; i++)put(a.rib[2], cx + 30 + i * 13, cy + 7 + i * 2, Math.PI / 2, .32, 1);
-        put(a.upper, cx - 78, cy + 13, .25, .72, -1);
-        put(a.fore, cx + 72, cy + 15, 2.7, .62, 1);
-        put(a.hand.open, cx - 88, cy + 22, .5, .65, -1);
-        put(a.hand.open, cx + 86, cy + 24, 2.5, .62, 1);
         q.restore();
     }
 
@@ -95625,27 +95531,22 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             }
         }
 
-        if(D.skeletal){
-            /* После Omega остаются кости, а не обычный бронированный
-               BossActor. Воронка постепенно скрывает остатки. */
-            drawSkeletalRemains(q, D.bx, G, t, D.foeMelt);
-        }else{
-            /* Legacy-вызов без Omega сохраняет прежнюю хореографию. */
-            if(D.foe && D.foeMelt < 1){
-                q.save();
-                q.beginPath();
-                q.rect(0, 0, w, G + 5);
-                q.clip();
-                foe(q, D.foe, D.bx, G + 1, {part:D.cut ? "body" : "", melt:D.foeMelt});
-                q.restore();
-            }
-
-            /* отсечённая голова: в руке или на земле */
-            const hx = hero.x - 14.5, hy = G - 23.5;
-
-            if(D.foe && D.held)foe(q, D.foe, hx - 9, hy + 23, {part:"head", r:-.4, py:-22});
-            if(D.foe && D.skull)foe(q, D.foe, D.skull.x, D.skull.y, {part:"head", r:D.skull.r, py:-6});
+        /* поверженный; всё, что ниже земли, прячет воронка */
+        if(D.foeMelt < 1){
+            q.save();
+            q.beginPath();
+            q.rect(0, 0, w, G + 5);
+            q.clip();
+            foe(q, D.foe, D.bx, G + 1, {part:D.cut ? "body" : "", melt:D.foeMelt});
+            q.restore();
         }
+
+        /* отсечённая голова: в руке или на земле */
+        const hx = hero.x - 14.5, hy = G - 23.5;
+
+        if(D.held)foe(q, D.foe, hx - 9, hy + 23, {part:"head", r:-.4, py:-22});
+
+        if(D.skull)foe(q, D.foe, D.skull.x, D.skull.y, {part:"head", r:D.skull.r, py:-6});
 
         if(D.gem && hero.mood.act !== "carry"){
             const k = D.gem.k;
@@ -95675,7 +95576,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             const k = s.t / s.max;
 
             q.globalAlpha = (1 - k) * .55;
-            disc(q, s.x, s.y, s.r * (.7 + k), D.skeletal ? (k < .3 ? "#8b858e" : "#3b363e") : (k < .3 ? "#8a5a68" : "#4a2c48"));
+            disc(q, s.x, s.y, s.r * (.7 + k), k < .3 ? "#8a5a68" : "#4a2c48");
         }
 
         q.globalAlpha = 1;
@@ -95744,7 +95645,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
         else if(D.act === "fall")falling(dt);
         else grounded(dt);
 
-        if(D.omega)updateOmega(dt);
         camera(dt);
     }
 
@@ -95821,7 +95721,7 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
     }
 
     function grounded(dt){
-        if(D.foe)feed(D.foe, dt, "broken");
+        feed(D.foe, dt, "broken");
         D.hero.update(dt);
 
         for(const s of D.smoke){
@@ -95890,7 +95790,6 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
 
     function begin(next, o){
         o = o || {};
-        omegaHeart = false;
 
         b = Sky.create({max:1, hearts:6, sword:o.sword});
         b.lock = b.calm = true;
@@ -95912,20 +95811,12 @@ const aimX = (B.over === "last" ? W() / 2 : mix(W() / 2, p.x, B.beam || B.fireTo
             stop:0, slow:1, dim:0, dimK:0, blaze:0, bars:1, white:0, flash:0, shake:0, lines:0, kick2:0,
             rec:{x:0, y:0, vx:0, vy:0}, wings:1, wingNow:1, speed:0, course:0, px:b.p.x, py:b.p.y,
             tail:[], stars:[], cuts:[], blocks:[], ghosts:[], smoke:[], rocks:[], blood:[],
-            push:null, grip:null, rush:null, split:null, glint:null, black:null, held:null, skull:null, gem:null, cut:false, foeMelt:0, wing2:0, omega:null,
-            skeletal:false, foe:null, defeat:null
+            push:null, grip:null, rush:null, split:null, glint:null, black:null, held:null, skull:null, gem:null, cut:false, foeMelt:0, wing2:0
         };
         D.main = run(function*(){
             yield* fight();
-            /* The ordinary three-phase fight ends with the legacy rig
-               shattering. With the fourth-phase module present, continue
-               through Omega into skeletal ruins; retain the old fall/ruin
-               path only as a fallback for older builds. */
-            if(Omega && Souls)yield* skeletalRuin();
-            else{
-                yield* plunge();
-                yield* ruin();
-            }
+            yield* plunge();
+            yield* ruin();
         }());
         T.battle = true;
         T.music = "final";

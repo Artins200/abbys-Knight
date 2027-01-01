@@ -450,9 +450,9 @@ class Colossus{
         this.h = height;
         this.t = 0;
         this.x = width / 2;
-        /* Координаты референса: 678×452. Масштаб по высоте сохраняет
-           пропорции скелета и на узком, и на широком экране. */
-        this.omegaScale = Math.max(.35, Math.min(height / 452, width / 800));
+        /* Compact Omega: the reference is 678×452, but the final combat
+           phase must leave room for the knight, souls, and readable hits. */
+        this.omegaScale = Math.max(.28, Math.min(.52, height / 520, width / 960));
         this.homeY = (height - 452 * this.omegaScale) / 2 + 129 * this.omegaScale;
         this.y = this.homeY;
         this.tilt = 0;
@@ -474,7 +474,9 @@ class Colossus{
         this.hiddenParts = Object.create(null);
         this.hands = [-1, 1].map(s => ({
             side:s, x:this.x + s * 137 * this.omegaScale, y:this.y + 126 * this.omegaScale,
-            rot:-s * .25, pose:"open", flash:0
+            rot:-s * .25, pose:"open", flash:0,
+            /* SkyBattle uses these two hands for attacks and hitboxes. */
+            free:true, want:0, weak:0, hot:0
         }));
         /* Внешние поднятые кисти и нижние кисти — decorative-части
            референса. Они не участвуют в атаках и хитбоксах. */

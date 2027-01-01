@@ -23,7 +23,6 @@
     const mood = window.ArtsBackKnightMood;
     const R = window.ArtsBackPixelRig;
     const Bosses = window.ArtsBackBosses;
-    const Omega = window.ArtsBackOmegaColossus;
     const Souls = window.ArtsBackBossSouls;
 
     if(!T || !F || !Sky || !Col || !Wings || !mood || !R || !Bosses)return;
@@ -40,7 +39,6 @@
     let b = null;                /* небо и Колосс (состояние SkyBattle) */
     let D = null;                /* сцена */
     let film = null;
-    let omegaHeart = false;       /* радужное сердце остаётся на дороге и в концовках */
 
     /* ============================================================
        КАМЕРА И ВРЕМЯ
@@ -779,10 +777,6 @@
         look(() => [c0.x, h * .5], 1.12, 2);
         yield wait(2.1);
         yield tween(.35, k => { b.white = k * 1.3; });
-
-        /* The legacy skeleton has now completed its original destruction.
-           Only after that does the separate fourth-phase Omega appear. */
-        yield* omegaAbsorption(c0);
     }
 
     /* ============================================================
@@ -834,192 +828,6 @@
     }
 
     const feed = (a, dt, clip) => a.update(dt, {x:0, y:0, face:1, phase:2, finale:clip, skipIntro:true});
-
-    /* ============================================================
-       ОМЕГА: ЧЕТВЁРТАЯ ФАЗА — ПОГЛОЩЕНИЕ ДУШ
-       ------------------------------------------------------------------
-       Это отдельный финальный переход после трёх обычных фаз. Старый
-       скелет и старая хореография Duel остаются нетронутыми до удара
-       по сердцу; затем на короткий кадр появляется Omega со всеми
-       шестью руками. Пять сердец прежних боссов летят в его грудь,
-       после чего сердце Omega становится радужным.
-       ============================================================ */
-
-    function omegaHands(c){
-        return c.allHands ? c.allHands() : [...c.hands, ...c.raised, ...(c.outer || [])];
-    }
-
-    function startOmegaAbsorption(c0){
-        if(!Omega || !Souls)return null;
-
-        const w = W(), h = H(), c = new Omega.Colossus(w, h), u = c.omegaScale;
-
-        c.x = w / 2;
-        c.y = c.homeY;
-        c.damage = 2;
-        c.eyes = 1;
-        c.heart = 1;
-        c.cage = c.cageTo = 0;
-        c.jaw = .35;
-        c.rainbow = false;
-        c.heartMix = 0;
-        c.alpha = 0;
-        c.raisedManual = c.outerManual = true;
-
-        const hands = omegaHands(c);
-        const homes = hands.map(hand => ({
-            x:(hand.x - c.x) / u,
-            y:(hand.y - c.y) / u,
-            rot:hand.rot,
-            pose:hand.pose || "open"
-        }));
-        const starts = [
-            {id:0, x0:w * .10, y0:h * .18, delay:0, duration:.5},
-            {id:1, x0:w * .90, y0:h * .18, delay:.1, duration:.5},
-            {id:2, x0:w * .16, y0:h * .76, delay:.2, duration:.5},
-            {id:3, x0:w * .84, y0:h * .76, delay:.3, duration:.5},
-            {id:4, x0:w * .50, y0:h * .06, delay:.4, duration:.5}
-        ];
-        const o = {
-            c, t:0, reveal:0, arms:0, absorb:0, rainbow:0, homes,
-            souls:starts.map((s, i) => Object.assign(s, {i, x:s.x0, y:s.y0, alpha:1, done:false}))
-        };
-
-        D.omega = o;
-        /* Omega has its own render path. Do not draw the defeated legacy
-           skeleton, its HUD, or its attacks on top of the final scene. */
-        c0.hands.forEach(hand => { hand.weak = 0; });
-        b.lock = b.calm = true;
-        b.over = "last";
-        b.think = b.also = b.second = null;
-        b.shots.length = b.marks.length = b.rays.length = b.roots.length = 0;
-        b.waves.length = 0;
-        b.beam = null;
-        b.white = 0;
-        D.split = null;
-        D.dim = 0;
-        D.white = 1;
-        /* The reference contains six hands. Fit the whole rig, including
-           the raised outer pair, instead of cropping it with a combat zoom. */
-        look(w / 2, h / 2, 1, 4);
-        D.x = w / 2;
-        D.y = h / 2;
-        D.z = 1;
-        D.r = 0;
-
-        return o;
-    }
-
-    function updateOmega(dt){
-        const o = D.omega;
-
-        if(!o)return;
-
-        const c = o.c, u = c.omegaScale;
-
-        o.t += dt;
-        c.x = W() / 2 + Math.sin(o.t * .7) * 2;
-        c.y = c.homeY + Math.sin(o.t * .9) * 2 * u;
-        c.alpha = o.reveal;
-        c.rainbow = o.rainbow > .5;
-        c.heartMix = o.rainbow;
-        c.beat = Math.pow(Math.max(0, Math.sin(o.t * 4.6)), 8);
-        c.jaw = .25 + Math.sin(o.t * 2.2) * .08;
-        c.update(dt);
-
-        const core = c.core, arms = soft(o.arms), absorb = soft(o.absorb);
-        const hands = omegaHands(c);
-
-        hands.forEach((hand, i) => {
-            const home = o.homes[i], side = hand.side;
-            const reach = soft(clamp((o.absorb - i * .07) / .72, 0, 1));
-            const baseX = c.x + home.x * u, baseY = c.y + home.y * u;
-            const lift = i < 2 ? 12 : i < 4 ? 24 : 10;
-            let x = baseX + side * (14 * arms - 18 * reach);
-            let y = baseY - lift * arms - 18 * reach;
-            let rot = home.rot + side * .18 * arms + Math.sin(o.t * 2.2 + i) * .1 * reach;
-
-            /* Every pair takes part in the absorption. The inner pair
-               reaches first, then the raised and lower pairs follow. */
-            x = mix(x, core[0] + side * (20 + i * 3) * u, reach * .32);
-            y = mix(y, core[1] + (i < 2 ? -24 : i < 4 ? -38 : 24) * u, reach * .32);
-            rot += Math.atan2(core[1] - y, core[0] - x) * .08 * reach;
-
-            hand.x = x;
-            hand.y = y;
-            hand.rot = rot;
-            hand.pose = reach > .12 || arms > .35 ? (i % 2 ? "claw" : "open") : "open";
-        });
-
-        for(const soul of o.souls){
-            const k = clamp((o.absorb - soul.delay) / soul.duration, 0, 1), e = soft(k);
-
-            soul.x = mix(soul.x0, core[0], e);
-            soul.y = mix(soul.y0, core[1], e) - Math.sin(e * Math.PI) * (28 + soul.i * 5);
-            soul.alpha = k >= 1 ? 0 : clamp(1 - Math.max(0, k - .82) / .18, 0, 1);
-
-            if(k >= 1 && !soul.done){
-                soul.done = true;
-                Sky.ring(core[0], core[1], 34 + soul.i * 9, "#fff0ff", .42);
-                Sky.spark(core[0], core[1], 10, "#ffd0ff", 1.2);
-                snd("heart", {vol:.35, rate:.8 + soul.i * .08, gap:.08});
-            }
-        }
-    }
-
-    function drawOmega(q){
-        const o = D.omega;
-
-        if(!o)return;
-
-        const c = o.c, core = c.core;
-
-        /* Тонкие следы показывают direction каждой души, а не просто
-           пять неподвижных значков вокруг скелета. */
-        for(const soul of o.souls){
-            if(soul.alpha <= 0)continue;
-
-            q.save();
-            q.globalAlpha = .22 * soul.alpha * o.absorb;
-            q.strokeStyle = "#ffd0ff";
-            q.lineWidth = 1;
-            q.beginPath();
-            q.moveTo(soul.x, soul.y);
-            q.lineTo(core[0], core[1]);
-            q.stroke();
-            q.restore();
-        }
-
-        c.draw(q, glow);
-
-        for(const soul of o.souls){
-            if(soul.alpha <= 0)continue;
-            Souls.draw(q, soul.id, soul.x, soul.y, .38 + .04 * Math.sin(o.t * 3 + soul.i), soul.alpha, o.t, true);
-        }
-
-        /* Все шесть кистей светятся во время поглощения. */
-        if(o.arms > 0)for(const hand of omegaHands(c))glow(q, hand.x, hand.y, 12, "#ffb0ff", .16 * o.arms * (1 - o.rainbow * .4));
-    }
-
-    function* omegaAbsorption(c0){
-        const o = startOmegaAbsorption(c0);
-
-        if(!o)return;
-
-        yield tween(.65, k => {
-            o.reveal = soft(k);
-            D.white = 1 - soft(k);
-        });
-        yield tween(.9, k => { o.arms = soft(k); });
-        yield tween(4.6, k => { o.absorb = k; });
-        yield tween(1.0, k => { o.rainbow = soft(k); });
-        omegaHeart = true;
-        yield wait(.65);
-        yield tween(.35, k => { D.white = soft(k); });
-
-        D.omega = null;
-        D.white = 1;
-    }
 
     /* ============================================================
        СЦЕНАРИЙ: ПАДЕНИЕ И РУИНЫ
@@ -1189,86 +997,6 @@
         side(tween(1.6, k => { D.foeMelt = k; }));
         snd("choir", {vol:.7});
         look(() => [hero.x - 10, G - 18], 3.6, 2);
-        yield wait(.7);
-        snd("heart", {vol:.8, rate:.8});
-        yield wait(.8);
-        snd("heart", {vol:.6, rate:.75});
-        yield wait(.5);
-        yield tween(.8, k => { D.white = k * k * 1.05; });
-    }
-
-    /* ============================================================
-       СКЕЛЕТНЫЙ ФИНАЛ ПОСЛЕ OMEGA
-       ------------------------------------------------------------------
-       Омега поглотила пять душ и стала радужной. Теперь остаются только
-       кости: обычный BossActor с бронёй не должен подменять их. Сердце
-       переходит к рыцарю и продолжает светиться на дороге и в эпилоге.
-       ============================================================ */
-
-    function* skeletalRuin(){
-        const w = W(), h = H(), G = h - 46;
-
-        D.act = "ruin";
-        D.skeletal = true;
-        D.G = G;
-        D.bx = w * .5 - 34;
-        D.foe = null;
-        D.foeMelt = 0;
-        D.gem = {k:0};
-        D.cut = false;
-        D.held = null;
-        D.skull = null;
-        D.rocks = [];
-        D.blood = [];
-        D.smoke = [];
-        D.wing2 = 0;
-        D.defeat = null;
-
-        D.hero = new mood.Puppet(D.bx + 104, G, {sword:D.sword});
-        Object.assign(D.hero, {x:D.bx + 104, lastX:D.bx + 104, y:G, face:-1, angle:Math.PI - .12, aloft:false});
-        D.hero.act("kneel", {k:1});
-        D.hero.eyes("");
-
-        D.x = w / 2;
-        D.y = h / 2;
-        D.z = 1;
-        D.r = 0;
-        D.white = .7;
-        look(w / 2, h / 2, 1, 4);
-
-        for(let i = 0; i < 34; i++)D.smoke.push({x:D.bx + 20 + (Math.random() - .5) * 150, y:G - Math.random() * 24, vx:(Math.random() - .5) * 80, vy:-8 - Math.random() * 25, r:5 + Math.random() * 11, t:0, max:.9 + Math.random() * 1.4});
-
-        yield tween(.9, k => { D.white = .7 * (1 - k); });
-        yield wait(.5);
-
-        D.hero.act("");
-        look(() => [mix(D.hero.x, D.bx + 30, .5), G - 34], 1.9, 2.4);
-
-        let foot = 0;
-
-        yield dt => {
-            const goal = D.bx + 47, d = goal - D.hero.x;
-
-            D.hero.face = -1;
-            D.hero.x += Math.sign(d) * Math.min(Math.abs(d), 40 * dt);
-            const step = Math.floor(D.hero.phase / Math.PI);
-
-            if(step !== foot){
-                foot = step;
-                snd("step", {vol:.35, rate:1.5});
-            }
-
-            return Math.abs(d) < .5;
-        };
-
-        look(D.bx + 4, G - 18, 3.2, 4);
-        D.hero.act("reach", {restart:true});
-        snd("heart", {vol:1, rate:.8});
-        yield tween(.75, k => { D.gem.k = soft(k); });
-        D.hero.act("carry", {restart:true});
-        side(tween(1.6, k => { D.foeMelt = k; }));
-        snd("choir", {vol:.55});
-        look(() => [D.hero.x - 10, G - 18], 3.6, 2);
         yield wait(.7);
         snd("heart", {vol:.8, rate:.8});
         yield wait(.8);
@@ -1525,11 +1253,7 @@
         const w = W(), h = H(), t = D.t;
 
         film = T.film(film, w, h);
-        if(D.omega){
-            Sky.backdrop(film, w, h);
-            drawOmega(film);
-            Sky.front(film, w, h);
-        }else Sky.draw(film);
+        Sky.draw(film);
 
         if(D.dim > 0){
             film.globalAlpha = D.dimK * .62;
@@ -1686,17 +1410,17 @@
     /* ---------- руины ---------- */
 
     function heartAt(q, x, y, t, k, dim){
-        const beat = Math.pow(Math.max(0, Math.sin(t * 4.6)), 8), z = (.2 + beat * .03) * (k || 1);
+        const beat = Math.pow(Math.max(0, Math.sin(t * 4.6)), 8), s = Col.build().heart, z = (.2 + beat * .03) * (k || 1);
 
         /* dim — притушить ореол, чтобы не засветить того, кто его держит */
         const f = dim === undefined ? 1 : dim;
 
-        if(Souls && omegaHeart){
-            Souls.draw(q, "omega", x, y, z, f, t, true);
+        /* The heart taken from the boss uses the same realistic heart
+           renderer as the souls; it does not trigger another transformation. */
+        if(Souls){
+            Souls.draw(q, 4, x, y, z * 1.1, f, t, true);
             return;
         }
-
-        const s = Col.build().heart;
 
         glow(q, x, y, 46 + beat * 30, "#ff9a3c", (.55 + beat * .3) * f);
         glow(q, x, y, 18 + beat * 10, "#fff0b0", .7 * f);
@@ -1705,44 +1429,6 @@
         q.translate(Math.round(x * 2) / 2, Math.round(y * 2) / 2);
         q.scale(z, z);
         q.drawImage(s.img, -s.ox, -s.oy);
-        q.restore();
-    }
-
-    function drawSkeletalRemains(q, x, G, t, fade){
-        const a = (Omega || Col).build();
-        const cx = x + 4, cy = G - 18;
-
-        const put = (art, px0, py0, rot, scale, flip) => {
-            if(!art || !art.img)return;
-            q.save();
-            q.translate(Math.round(px0), Math.round(py0));
-            q.rotate(rot);
-            q.scale((flip || 1) * scale, scale);
-            q.drawImage(art.img, -art.ox, -art.oy);
-            q.restore();
-        };
-
-        q.save();
-        q.imageSmoothingEnabled = false;
-        q.globalAlpha = 1 - clamp(fade || 0, 0, 1) * .88;
-
-        /* Разбитая грудная клетка держит последнее радужное сердце. */
-        for(const side of [-1, 1])for(let i = 0; i < 3; i++){
-            put(a.rib[i], cx + side * (20 + i * 4), cy - 12 + i * 11, side * (1.05 + i * .14) + Math.sin(t + i) * .025, .72, side);
-        }
-
-        if(a.scapula){
-            put(a.scapula, cx + 38, cy - 28, -1.1, .68, 1);
-            put(a.scapula, cx - 42, cy - 23, 1.15, .58, -1);
-        }
-        put(a.skull[2], cx - 58, cy - 3, 1.15, .66, -1);
-        put(a.jaw[2], cx - 48, cy + 17, .8, .62, -1);
-
-        for(let i = 0; i < 5; i++)put(a.rib[2], cx + 30 + i * 13, cy + 7 + i * 2, Math.PI / 2, .32, 1);
-        put(a.upper, cx - 78, cy + 13, .25, .72, -1);
-        put(a.fore, cx + 72, cy + 15, 2.7, .62, 1);
-        put(a.hand.open, cx - 88, cy + 22, .5, .65, -1);
-        put(a.hand.open, cx + 86, cy + 24, 2.5, .62, 1);
         q.restore();
     }
 
@@ -1786,27 +1472,22 @@
             }
         }
 
-        if(D.skeletal){
-            /* После Omega остаются кости, а не обычный бронированный
-               BossActor. Воронка постепенно скрывает остатки. */
-            drawSkeletalRemains(q, D.bx, G, t, D.foeMelt);
-        }else{
-            /* Legacy-вызов без Omega сохраняет прежнюю хореографию. */
-            if(D.foe && D.foeMelt < 1){
-                q.save();
-                q.beginPath();
-                q.rect(0, 0, w, G + 5);
-                q.clip();
-                foe(q, D.foe, D.bx, G + 1, {part:D.cut ? "body" : "", melt:D.foeMelt});
-                q.restore();
-            }
-
-            /* отсечённая голова: в руке или на земле */
-            const hx = hero.x - 14.5, hy = G - 23.5;
-
-            if(D.foe && D.held)foe(q, D.foe, hx - 9, hy + 23, {part:"head", r:-.4, py:-22});
-            if(D.foe && D.skull)foe(q, D.foe, D.skull.x, D.skull.y, {part:"head", r:D.skull.r, py:-6});
+        /* поверженный; всё, что ниже земли, прячет воронка */
+        if(D.foeMelt < 1){
+            q.save();
+            q.beginPath();
+            q.rect(0, 0, w, G + 5);
+            q.clip();
+            foe(q, D.foe, D.bx, G + 1, {part:D.cut ? "body" : "", melt:D.foeMelt});
+            q.restore();
         }
+
+        /* отсечённая голова: в руке или на земле */
+        const hx = hero.x - 14.5, hy = G - 23.5;
+
+        if(D.held)foe(q, D.foe, hx - 9, hy + 23, {part:"head", r:-.4, py:-22});
+
+        if(D.skull)foe(q, D.foe, D.skull.x, D.skull.y, {part:"head", r:D.skull.r, py:-6});
 
         if(D.gem && hero.mood.act !== "carry"){
             const k = D.gem.k;
@@ -1836,7 +1517,7 @@
             const k = s.t / s.max;
 
             q.globalAlpha = (1 - k) * .55;
-            disc(q, s.x, s.y, s.r * (.7 + k), D.skeletal ? (k < .3 ? "#8b858e" : "#3b363e") : (k < .3 ? "#8a5a68" : "#4a2c48"));
+            disc(q, s.x, s.y, s.r * (.7 + k), k < .3 ? "#8a5a68" : "#4a2c48");
         }
 
         q.globalAlpha = 1;
@@ -1905,7 +1586,6 @@
         else if(D.act === "fall")falling(dt);
         else grounded(dt);
 
-        if(D.omega)updateOmega(dt);
         camera(dt);
     }
 
@@ -1982,7 +1662,7 @@
     }
 
     function grounded(dt){
-        if(D.foe)feed(D.foe, dt, "broken");
+        feed(D.foe, dt, "broken");
         D.hero.update(dt);
 
         for(const s of D.smoke){
@@ -2051,7 +1731,6 @@
 
     function begin(next, o){
         o = o || {};
-        omegaHeart = false;
 
         b = Sky.create({max:1, hearts:6, sword:o.sword});
         b.lock = b.calm = true;
@@ -2073,20 +1752,12 @@
             stop:0, slow:1, dim:0, dimK:0, blaze:0, bars:1, white:0, flash:0, shake:0, lines:0, kick2:0,
             rec:{x:0, y:0, vx:0, vy:0}, wings:1, wingNow:1, speed:0, course:0, px:b.p.x, py:b.p.y,
             tail:[], stars:[], cuts:[], blocks:[], ghosts:[], smoke:[], rocks:[], blood:[],
-            push:null, grip:null, rush:null, split:null, glint:null, black:null, held:null, skull:null, gem:null, cut:false, foeMelt:0, wing2:0, omega:null,
-            skeletal:false, foe:null, defeat:null
+            push:null, grip:null, rush:null, split:null, glint:null, black:null, held:null, skull:null, gem:null, cut:false, foeMelt:0, wing2:0
         };
         D.main = run(function*(){
             yield* fight();
-            /* The ordinary three-phase fight ends with the legacy rig
-               shattering. With the fourth-phase module present, continue
-               through Omega into skeletal ruins; retain the old fall/ruin
-               path only as a fallback for older builds. */
-            if(Omega && Souls)yield* skeletalRuin();
-            else{
-                yield* plunge();
-                yield* ruin();
-            }
+            yield* plunge();
+            yield* ruin();
         }());
         T.battle = true;
         T.music = "final";
